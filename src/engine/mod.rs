@@ -42,6 +42,23 @@ const BATCH: u32 = 2048;
 /// GPU memory left free on each device when fitting: the desktop, the driver and other apps use some.
 const VRAM_MARGIN: usize = 1 << 30;
 
+/// The regex that wakes a lazy grammar at the first trigger word (llama.cpp feeds the grammar from the
+/// capture group on); `after_thought` skips words the model only muses about while reasoning.
+fn trigger_pattern(words: &[String], after_thought: bool) -> String {
+    let escape = |w: &str| {
+        w.chars().fold(String::new(), |mut s, c| {
+            if r".*+?^${}()|[]\".contains(c) {
+                s.push('\\');
+            }
+            s.push(c);
+            s
+        })
+    };
+    let words: Vec<String> = words.iter().map(|w| escape(w)).collect();
+    let skip = if after_thought { format!(r"[\s\S]*?{}", escape(CLOSE)) } else { String::new() };
+    format!(r"^{skip}[\s\S]*?({})[\s\S]*$", words.join("|"))
+}
+
 /// The grammar that makes an answer match a JSON schema; `{}` accepts any JSON value.
 pub fn schema_grammar(schema: &serde_json::Value) -> Result<String> {
     llama_cpp_2::json_schema_to_grammar(&schema.to_string()).map_err(|e| anyhow!("unusable JSON schema: {e}"))
@@ -453,9 +470,9 @@ impl Engine {
         }
         let images: Vec<&PathBuf> = msgs.iter().flat_map(|m| &m.images).collect();
         let (loaded, load_us) = self.acquire(model_id)?;
-        // Raw completion has no reasoning block to sort out, and a grammar leaves no room for one.
+        // Raw completion has no reasoning block to sort out, and a grammar leaves no room for one (a lazy one does).
         let thinks = info.thinks && !p.raw;
-        let reasoning = if p.grammar.is_some() { Reasoning::Off } else { p.reasoning };
+        let reasoning = if p.grammar.is_some() && p.grammar_triggers.is_empty() { Reasoning::Off } else { p.reasoning };
         let done = lock(&loaded).with_dependent_mut(|model, session| {
             let n_ctx = session.ctx.n_ctx() as usize;
             let started = Instant::now();
@@ -519,7 +536,13 @@ impl Engine {
 
             let mut chain = Vec::new();
             if let Some(g) = &p.grammar {
-                chain.push(LlamaSampler::grammar(model, g, "root").map_err(|e| anyhow!("unusable grammar: {e}"))?);
+                let grammar = if p.grammar_triggers.is_empty() {
+                    LlamaSampler::grammar(model, g, "root")
+                } else {
+                    let pattern = trigger_pattern(&p.grammar_triggers, thinks && reasoning != Reasoning::Off);
+                    LlamaSampler::grammar_lazy_patterns(model, g, "root", &[pattern], &[])
+                };
+                chain.push(grammar.map_err(|e| anyhow!("unusable grammar: {e}"))?);
             }
             if p.repeat_penalty > 0.0 && p.repeat_penalty != 1.0 {
                 chain.push(LlamaSampler::penalties(model.n_vocab(), 64, p.repeat_penalty, 0.0, 0.0));
@@ -581,6 +604,8 @@ impl Engine {
                             break Finish::Length;
                         }
                         session.feed(&mut batch, &close)?;
+                        // A lazy grammar waits for the thought to end, and sees only what the sampler accepts.
+                        sampler.accept_many(&close);
                         split.close(&mut emit);
                     }
                 }
@@ -830,6 +855,7 @@ pub(crate) mod tests {
             repeat_penalty: 0.0,
             stop: vec![],
             grammar: None,
+            grammar_triggers: vec![],
             raw: false,
         }
     }
@@ -909,6 +935,41 @@ pub(crate) mod tests {
         let raw = Params { raw: true, max_tokens: 8, ..test_params() };
         let (thought, answer, _) = run(engine, &id, &ask("The capital of France is"), &raw);
         assert!(thought.is_empty() && answer.contains("Paris"), "{answer:?}");
+    }
+
+    #[test]
+    #[ignore = "needs LAIR_TEST_MODEL=/path/to/model.gguf"]
+    fn the_tool_grammar_leaves_text_free_and_makes_calls_name_an_offered_tool() {
+        let _alone = REAL_MODEL.blocking_lock();
+        let engine = &*test_engine();
+        let id = chat_model(engine).id;
+        let ask = |text: &str| [Msg { role: "user".into(), content: text.into(), ..Default::default() }];
+        let lazy = Params {
+            grammar: Some(crate::agent::call_grammar(["list_dir"]).unwrap()),
+            grammar_triggers: vec![crate::agent::OPEN.into()],
+            max_tokens: 12,
+            ..test_params()
+        };
+        let (_, answer, _) = run(engine, &id, &ask("Just say hello."), &lazy);
+        assert!(answer.to_lowercase().contains("hello"), "untriggered, the answer is free: {answer:?}");
+        // This model never writes the tag itself, so a word it does write shows the trigger waking a grammar.
+        let wake = Params {
+            grammar: Some(r#"root ::= "Paris" " is in TEXAS.""#.into()),
+            grammar_triggers: vec!["Paris".into()],
+            ..lazy.clone()
+        };
+        let (_, answer, _) = run(engine, &id, &ask("In one short sentence: where is Paris?"), &wake);
+        assert!(answer.ends_with("Paris is in TEXAS."), "{answer:?}");
+
+        // Eager, so the call comes out whatever the model's habits; it asks for `ls`, the grammar offers `list_dir`.
+        let eager = Params { grammar_triggers: vec![], max_tokens: 40, ..lazy };
+        let (_, answer, _) = run(engine, &id, &ask("Call the tool ls on the current folder."), &eager);
+        let mut split = crate::agent::CallSplit::new([]);
+        let call = split.push(&answer).into_iter().chain(split.finish()).find_map(|p| match p {
+            crate::agent::Piece::Call { parsed, .. } => Some(parsed),
+            crate::agent::Piece::Text(_) => None,
+        });
+        assert!(matches!(&call, Some(Ok(c)) if c.name == "list_dir" && c.arguments.is_object()), "{answer:?}");
     }
 
     #[test]

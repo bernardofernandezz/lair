@@ -192,6 +192,13 @@ async fn run_inner(lair: &Lair, conv: &str, input: Input, out: &mpsc::UnboundedS
 
     let mut params = lair.params();
     params.reasoning = c.effort.unwrap_or(params.reasoning);
+    if c.agent {
+        // Free text until the model opens a Hermes call, then only a well-formed call to an offered tool.
+        let config = lair.config();
+        let builtin = tools::SPECS.iter().filter(|s| s.ready(&config).is_ok()).map(|s| s.name);
+        params.grammar = Some(agent::call_grammar(builtin.chain(mcp.tools().iter().map(|t| t.name.as_str())))?);
+        params.grammar_triggers = vec![agent::OPEN.into()];
+    }
     let mut step = Step { lair, conv, out, skill, tokens: 0, tps: 0.0, model, agent: c.agent, sources: 0, mcp };
     let max_steps = lair.config().max_steps.unwrap_or(agent::MAX_STEPS);
     let budget = lair.models.ctx(&step.model) as usize * 3 / 2;

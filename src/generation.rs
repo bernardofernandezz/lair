@@ -76,6 +76,10 @@ pub struct Params {
     /// GBNF the answer must match (see [`schema_grammar`]). Turns reasoning off: a thought is not in the grammar.
     #[serde(default)]
     pub grammar: Option<String>,
+    /// Makes `grammar` lazy: the answer is free until the first of these words, and matches the grammar
+    /// from it on (so its root starts with the word). Reasoning stays on; a word inside a thought doesn't count.
+    #[serde(default)]
+    pub grammar_triggers: Vec<String>,
     /// The prompt is the messages' text as it is, with no chat template: plain completion.
     #[serde(default)]
     pub raw: bool,
@@ -95,6 +99,7 @@ impl Default for Params {
             repeat_penalty: 1.0,
             stop: Vec::new(),
             grammar: None,
+            grammar_triggers: Vec::new(),
             raw: false,
         }
     }

@@ -221,10 +221,14 @@ impl Models {
     }
 
     /// Starts a generation, here or on the peer that has the model. Dropping the receiver stops it.
-    pub fn generate(&self, id: &str, msgs: Vec<Msg>, params: Params) -> mpsc::UnboundedReceiver<Event> {
+    pub fn generate(&self, id: &str, msgs: Vec<Msg>, mut params: Params) -> mpsc::UnboundedReceiver<Event> {
         if !self.is_local(id)
             && let Some((base, model)) = self.peers.locate(id)
         {
+            // ponytail: an older peer reads a lazy grammar as a strict one; send it once peers report their version.
+            if !params.grammar_triggers.is_empty() {
+                params.grammar = None;
+            }
             return self.peers.generate(base, model, msgs, params);
         }
         self.generate_local(id, msgs, params)
