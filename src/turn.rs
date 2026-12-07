@@ -39,6 +39,10 @@ pub struct Input {
     /// Optional custom system prompt layered before the conversation (used by CLI `--system`).
     #[serde(default)]
     pub system: Option<String>,
+    /// Where this turn's tools work instead of the workspace (`/best` attempts in throwaway worktrees).
+    /// Never read from a request: an API client must not pick the folder.
+    #[serde(skip)]
+    pub workspace: Option<std::path::PathBuf>,
 }
 
 #[derive(Deserialize)]
@@ -203,8 +207,21 @@ async fn run_inner(lair: &Lair, conv: &str, input: Input, out: &mpsc::UnboundedS
         params.grammar = Some(agent::call_grammar(builtin.chain(mcp.tools().iter().map(|t| t.name.as_str())))?);
         params.grammar_triggers = vec![agent::OPEN.into()];
     }
-    let mut step =
-        Step { lair, conv, out, skill, tokens: 0, tps: 0.0, model, agent: c.agent, sources: 0, mcp, changed: false };
+    let workspace = input.workspace.unwrap_or_else(|| lair.workspace.clone());
+    let mut step = Step {
+        lair,
+        conv,
+        out,
+        skill,
+        tokens: 0,
+        tps: 0.0,
+        model,
+        agent: c.agent,
+        sources: 0,
+        mcp,
+        changed: false,
+        workspace,
+    };
     let max_steps = lair.config().max_steps.unwrap_or(agent::MAX_STEPS);
     let budget = lair.models.ctx(&step.model) as usize * 3 / 2;
     let mut verified = 0;
@@ -291,6 +308,8 @@ struct Step<'a> {
     mcp: std::sync::Arc<crate::agent::mcp::Mcp>,
     /// A file-changing tool succeeded since the last verify.
     changed: bool,
+    /// Where the tools work.
+    workspace: std::path::PathBuf,
 }
 
 impl Step<'_> {
@@ -412,7 +431,9 @@ impl Step<'_> {
                     Some(true) => {
                         let ran = match spec {
                             Some(spec) => {
-                                spec.run(&mut Ctx { lair: self.lair, sources: &mut self.sources }, &arguments).await
+                                let mut ctx =
+                                    Ctx { lair: self.lair, sources: &mut self.sources, workspace: &self.workspace };
+                                spec.run(&mut ctx, &arguments).await
                             }
                             None => self.mcp.call(&name, &arguments).await.map(tools::shorten),
                         };
@@ -454,7 +475,7 @@ impl Step<'_> {
         if self.out.send(shown).is_err() {
             bail!(Gone);
         }
-        let ran = tools::run_command_with(&self.lair.workspace, command, self.lair.config().sandbox()).await;
+        let ran = tools::run_command_with(&self.workspace, command, self.lair.config().sandbox()).await;
         let (status, output) = match ran {
             Ok(text) if text.starts_with("[exit code 0]") => (ToolStatus::Ok, tools::shorten(text)),
             Ok(text) => (ToolStatus::Error, tools::shorten(text)),
@@ -666,6 +687,7 @@ mod tests {
             sources: 0,
             mcp: Default::default(),
             changed: true,
+            workspace: lair.workspace.clone(),
         };
         let (passed, output) = step.verify("echo broken; exit 2").await.unwrap();
         assert!(!passed && output.starts_with("[exit code 2]") && output.contains("broken"), "{output}");

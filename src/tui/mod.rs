@@ -994,6 +994,7 @@ fn submit_prompt(prompt: String, app: &mut App, lair: &Arc<Lair>, turn_rx: &mut 
         agent: Some(app.mode.uses_agent()),
         attachments: Vec::new(),
         system: app.system.clone(),
+        workspace: None,
     };
     tokio::spawn(turn::run(lair.clone(), conv_id, input, tx));
 }

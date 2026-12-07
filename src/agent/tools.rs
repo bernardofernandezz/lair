@@ -26,6 +26,8 @@ pub struct Ctx<'l> {
     pub lair: &'l Lair,
     /// Web results already numbered in this turn, so citations stay unique across searches.
     pub sources: &'l mut usize,
+    /// The folder the file and command tools work in: the workspace, or a turn's own (see `turn::Input`).
+    pub workspace: &'l Path,
 }
 
 type Running<'a> = Pin<Box<dyn Future<Output = Result<String>> + Send + 'a>>;
@@ -61,7 +63,7 @@ pub static SPECS: &[Spec] = &[
         usage: r#"lists a folder in the workspace. {"path": "."}"#,
         needs_approval: false,
         ready: always,
-        run: |c, a| Box::pin(async move { list_dir(&c.lair.workspace, str_arg(a, "path").unwrap_or(".")) }),
+        run: |c, a| Box::pin(async move { list_dir(c.workspace, str_arg(a, "path").unwrap_or(".")) }),
     },
     Spec {
         name: "read_file",
@@ -70,7 +72,7 @@ pub static SPECS: &[Spec] = &[
         usage: r#"reads a text file from the workspace. {"path": "notes.md"}"#,
         needs_approval: false,
         ready: always,
-        run: |c, a| Box::pin(async move { read_file(&c.lair.workspace, req(a, "path")?) }),
+        run: |c, a| Box::pin(async move { read_file(c.workspace, req(a, "path")?) }),
     },
     Spec {
         name: "write_file",
@@ -79,7 +81,7 @@ pub static SPECS: &[Spec] = &[
         usage: r#"creates or replaces a file in the workspace. {"path": "notes.md", "content": "..."}"#,
         needs_approval: true,
         ready: always,
-        run: |c, a| Box::pin(async move { write_file(&c.lair.workspace, req(a, "path")?, req(a, "content")?) }),
+        run: |c, a| Box::pin(async move { write_file(c.workspace, req(a, "path")?, req(a, "content")?) }),
     },
     Spec {
         name: "edit_file",
@@ -90,7 +92,7 @@ pub static SPECS: &[Spec] = &[
         ready: always,
         run: |c, a| {
             Box::pin(async move {
-                edit_file(&c.lair.workspace, req(a, "path")?, req(a, "find")?, str_arg(a, "replace").unwrap_or(""))
+                edit_file(c.workspace, req(a, "path")?, req(a, "find")?, str_arg(a, "replace").unwrap_or(""))
             })
         },
     },
@@ -103,7 +105,7 @@ pub static SPECS: &[Spec] = &[
         ready: always,
         run: |c, a| {
             Box::pin(async move {
-                std::fs::remove_file(jail::existing(&c.lair.workspace, req(a, "path")?)?)?;
+                std::fs::remove_file(jail::existing(c.workspace, req(a, "path")?)?)?;
                 Ok("deleted".into())
             })
         },
@@ -120,9 +122,7 @@ pub static SPECS: &[Spec] = &[
         needs_approval: true,
         ready: always,
         run: |c, a| {
-            Box::pin(
-                async move { run_command_with(&c.lair.workspace, req(a, "command")?, c.lair.config().sandbox()).await },
-            )
+            Box::pin(async move { run_command_with(c.workspace, req(a, "command")?, c.lair.config().sandbox()).await })
         },
     },
     Spec {
