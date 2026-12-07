@@ -1,6 +1,8 @@
-# On every version tag (git tag v0.1.0 && git push --tags): the binaries install.sh downloads, and the
-# images compose.yaml pulls. The release stays a draft until SHA256SUMS is up: /releases/latest skips
-# drafts, so install.sh and `lair update` never see a release they can't verify.
+# On every version tag (git tag -a v1.0.0 -m "Release v1.0.0" && git push origin v1.0.0):
+# builds the binaries install.sh / install.ps1 download, generates SHA256SUMS and packaging
+# manifests, attests SLSA build provenance, updates Formula/lair.rb, and pushes Docker images.
+# The release stays a draft until SHA256SUMS and attestations are ready: /releases/latest skips
+# drafts, so installers and `lair update` never see a release they can't verify.
 name: release
 
 on:
@@ -10,6 +12,8 @@ on:
 permissions:
   contents: write
   packages: write
+  id-token: write
+  attestations: write
 
 # A tag pushed again replaces the run still going for it.
 concurrency:
@@ -90,6 +94,108 @@ jobs:
           "$sdk\Bin" >> $env:GITHUB_PATH
       - uses: dtolnay/rust-toolchain@stable
       - run: cargo build --release ${{ matrix.features && format('--features {0}', matrix.features) || '' }}
+      - name: Sign and notarize (macOS, optional)
+        if: runner.os == 'macOS'
+        env:
+          APPLE_CERTIFICATE_P12: ${{ secrets.APPLE_CERTIFICATE_P12 }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [ -z "$APPLE_CERTIFICATE_P12" ]; then
+            echo "APPLE_CERTIFICATE_P12 not set; skipping macOS signing and notarization."
+            exit 0
+          fi
+          : "${APPLE_SIGNING_IDENTITY:?APPLE_SIGNING_IDENTITY must be set when APPLE_CERTIFICATE_P12 is configured}"
+          tmp=$(mktemp -d)
+          keychain="$tmp/lair-signing.keychain-db"
+          keychain_pw=$(openssl rand -hex 24)
+          existing=()
+          while IFS= read -r kc; do
+            kc=$(printf '%s' "$kc" | sed 's/^[[:space:]]*"//; s/"[[:space:]]*$//')
+            [ -n "$kc" ] && existing+=("$kc")
+          done < <(security list-keychains -d user)
+          cleanup() {
+            if [ "${#existing[@]}" -gt 0 ]; then
+              security list-keychains -d user -s ${existing[@]+"${existing[@]}"} >/dev/null 2>&1 || true
+            fi
+            security delete-keychain "$keychain" >/dev/null 2>&1 || true
+            rm -rf "$tmp"
+          }
+          trap cleanup EXIT
+
+          printf '%s' "$APPLE_CERTIFICATE_P12" | tr -d '[:space:]' | openssl base64 -d -A > "$tmp/cert.p12"
+          security create-keychain -p "$keychain_pw" "$keychain"
+          security set-keychain-settings -lut 21600 "$keychain"
+          security unlock-keychain -p "$keychain_pw" "$keychain"
+          security import "$tmp/cert.p12" \
+            -P "${APPLE_CERTIFICATE_PASSWORD:-}" \
+            -A -t cert -f pkcs12 -k "$keychain"
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -k "$keychain_pw" "$keychain"
+          security list-keychains -d user -s "$keychain" ${existing[@]+"${existing[@]}"}
+
+          codesign --force --options runtime --timestamp \
+            --keychain "$keychain" \
+            --sign "$APPLE_SIGNING_IDENTITY" \
+            target/release/lair
+          codesign --verify --strict --verbose=2 target/release/lair
+
+          if [ -n "$APPLE_ID" ] && [ -n "$APPLE_TEAM_ID" ] && [ -n "$APPLE_APP_PASSWORD" ]; then
+            ditto -c -k --keepParent target/release/lair "$tmp/lair-notarize.zip"
+            xcrun notarytool submit "$tmp/lair-notarize.zip" \
+              --apple-id "$APPLE_ID" \
+              --team-id "$APPLE_TEAM_ID" \
+              --password "$APPLE_APP_PASSWORD" \
+              --wait
+          else
+            echo "APPLE_ID/APPLE_TEAM_ID/APPLE_APP_PASSWORD not all set; signed without notarization."
+          fi
+      - name: Sign binary (Windows, optional)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          WINDOWS_CERTIFICATE_PFX: ${{ secrets.WINDOWS_CERTIFICATE_PFX }}
+          WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ([string]::IsNullOrWhiteSpace($env:WINDOWS_CERTIFICATE_PFX)) {
+            Write-Host 'WINDOWS_CERTIFICATE_PFX not set; skipping Windows Authenticode signing.'
+            exit 0
+          }
+          $pfx = Join-Path ([IO.Path]::GetTempPath()) "lair-signing-$PID.pfx"
+          try {
+            $clean = ($env:WINDOWS_CERTIFICATE_PFX -replace '\s+', '')
+            [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($clean))
+            $signtool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\signtool.exe" -ErrorAction SilentlyContinue |
+              Sort-Object FullName -Descending |
+              Select-Object -First 1 -ExpandProperty FullName
+            if (-not $signtool) {
+              $cmd = Get-Command signtool.exe -ErrorAction SilentlyContinue
+              if ($cmd) { $signtool = $cmd.Source }
+            }
+            if (-not $signtool) {
+              throw 'signtool.exe not found in Windows SDK or PATH.'
+            }
+            $signArgs = @('sign', '/f', $pfx)
+            if (-not [string]::IsNullOrEmpty($env:WINDOWS_CERTIFICATE_PASSWORD)) {
+              $signArgs += @('/p', $env:WINDOWS_CERTIFICATE_PASSWORD)
+            }
+            $signArgs += @('/fd', 'SHA256', '/tr', 'http://timestamp.digicert.com', '/td', 'SHA256', 'target\release\lair.exe')
+            & $signtool @signArgs
+            if ($LASTEXITCODE -ne 0) {
+              throw "signtool failed with exit code $LASTEXITCODE"
+            }
+            & $signtool verify /pa target\release\lair.exe
+            if ($LASTEXITCODE -ne 0) {
+              throw "signtool verify failed with exit code $LASTEXITCODE"
+            }
+          }
+          finally {
+            Remove-Item -Force -ErrorAction SilentlyContinue $pfx
+          }
       # .tar.gz on Windows too: its own tar unpacks it, and `publish` checksums one kind of file.
       - run: tar -czf ${{ matrix.asset }}.tar.gz -C target/release lair${{ runner.os == 'Windows' && '.exe' || '' }}
       - run: gh release upload "$GITHUB_REF_NAME" ${{ matrix.asset }}.tar.gz --clobber
@@ -103,10 +209,36 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
     steps:
-      - run: gh release download "$GITHUB_REF_NAME" --pattern '*.tar.gz'
-      - run: sha256sum *.tar.gz | tee SHA256SUMS
-      - run: gh release upload "$GITHUB_REF_NAME" SHA256SUMS --clobber
-      - run: gh release edit "$GITHUB_REF_NAME" --draft=false
+      - uses: actions/checkout@v7
+      - name: Download release binaries and write SHA256SUMS
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          gh release download "$GITHUB_REF_NAME" --dir dist --pattern '*.tar.gz'
+          # Exclude any manifest bundle from a re-run so SHA256SUMS only lists binary tarballs.
+          rm -f dist/lair-packaging-manifests.tar.gz
+          (cd dist && sha256sum *.tar.gz) | tee dist/SHA256SUMS
+          gh release upload "$GITHUB_REF_NAME" dist/SHA256SUMS --clobber
+      - name: Generate packaging manifests (Scoop, Winget, AUR)
+        run: |
+          set -euo pipefail
+          pkg=$(mktemp -d)
+          trap 'rm -rf "$pkg"' EXIT
+          mkdir -p "$pkg/winget" "$pkg/aur"
+          sh scripts/scoop-manifest.sh "$GITHUB_REF_NAME" dist/SHA256SUMS > "$pkg/lair.json"
+          sh scripts/scoop-manifest.sh "$GITHUB_REF_NAME" dist/SHA256SUMS cpu > "$pkg/lair-cpu.json"
+          sh scripts/winget-manifests.sh "$GITHUB_REF_NAME" dist/SHA256SUMS "$pkg/winget"
+          sh scripts/aur-pkgbuild.sh "$GITHUB_REF_NAME" dist/SHA256SUMS > "$pkg/aur/PKGBUILD"
+          tar -czf dist/lair-packaging-manifests.tar.gz -C "$pkg" lair.json lair-cpu.json winget aur
+          gh release upload "$GITHUB_REF_NAME" dist/lair-packaging-manifests.tar.gz --clobber
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: |
+            dist/*.tar.gz
+            dist/SHA256SUMS
+      - name: Publish release
+        run: gh release edit "$GITHUB_REF_NAME" --draft=false
 
   # `brew tap bernardofernandezz/lair https://github.com/bernardofernandezz/lair` reads Formula/ from main.
   homebrew:
