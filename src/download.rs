@@ -1,7 +1,7 @@
 //! Getting model files onto this machine and off it: downloads that resume where they stopped and
 //! are checked against the hash Hugging Face publishes, and removing an installed model.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
@@ -403,7 +403,7 @@ pub mod cli {
             if let Err(e) = gguf::collect_gguf(p, &mut found) {
                 eprintln!("reading {}: {e}", p.display());
             }
-            found.extend(ollama_store::models(p).into_iter().map(|(_, blob)| blob));
+            found.extend(ollama_store::models(p).into_iter().map(|m| m.path));
         }
         if !found.is_empty() || wanted.is_empty() {
             return Ok(());
@@ -429,22 +429,59 @@ pub mod cli {
         url(&hub::default_model_url(), dir, token).await
     }
 
-    /// `lair list`: the models in `dir`, with their sizes.
-    pub fn list(dir: &Path) -> Result<()> {
+    /// Formats the models in `dir` and (when given) an Ollama store, one line per model.
+    pub fn format_list(dir: &Path, ollama: Option<&Path>) -> Result<Vec<String>> {
         let mut found = Vec::new();
         gguf::collect_gguf(dir, &mut found)?;
         found.sort();
+        let mut seen = HashSet::new();
+        let mut lines = Vec::new();
         for path in &found {
+            let canon = std::fs::canonicalize(path).unwrap_or_else(|_| path.clone());
+            if !seen.insert(canon) {
+                continue;
+            }
             let size = std::fs::metadata(path).map_or(0, |m| m.len());
-            println!("{:<48} {:>6.1} GB", path.strip_prefix(dir).unwrap_or(path).display(), size as f64 / 1e9);
+            lines.push(format!(
+                "{:<48} {:>6.1} GB",
+                path.strip_prefix(dir).unwrap_or(path).display(),
+                size as f64 / 1e9
+            ));
         }
-        if found.is_empty() {
+        if let Some(ollama_dir) = ollama {
+            for m in ollama_store::models(ollama_dir) {
+                let canon = std::fs::canonicalize(&m.path).unwrap_or_else(|_| m.path.clone());
+                if seen.contains(&canon) {
+                    continue;
+                }
+                let size = std::fs::metadata(&m.path).map_or(0, |meta| meta.len());
+                let vision = if m.mmproj.is_some() { " (vision)" } else { "" };
+                let label = format!("{} (ollama){vision}", m.name);
+                lines.push(format!("{label:<48} {:>6.1} GB", size as f64 / 1e9));
+            }
+        }
+        Ok(lines)
+    }
+
+    /// `lair list`: the models in `dir` and an Ollama store (when given), with their sizes.
+    pub fn list_with_ollama(dir: &Path, ollama: Option<&Path>) -> Result<()> {
+        let lines = format_list(dir, ollama)?;
+        for line in &lines {
+            println!("{line}");
+        }
+        if lines.is_empty() {
             eprintln!(
                 "no models in {}; `lair pull <repo>` downloads one, or `lair serve` fetches the best for this machine",
                 dir.display()
             );
         }
         Ok(())
+    }
+
+    /// `lair list`: the models in `dir` (and Ollama's store when present), with their sizes.
+    pub fn list(dir: &Path) -> Result<()> {
+        let ollama = if dir.join("manifests").is_dir() { Some(dir.to_path_buf()) } else { ollama_store::dir() };
+        list_with_ollama(dir, ollama.as_deref())
     }
 
     /// `lair rm`: deletes the one model in `dir` that `name` names, exactly or as part of its id.
@@ -588,6 +625,75 @@ mod tests {
         assert!(!repo.exists());
         assert_eq!(remove(&models, &loose).unwrap(), 5);
         assert!(models.exists(), "the models folder itself stays");
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn format_list_shows_local_and_ollama_models_including_vision() {
+        let root = std::env::temp_dir().join(format!("lair-list-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let (local, empty, ollama) = (root.join("local"), root.join("empty"), root.join("ollama"));
+        std::fs::create_dir_all(&local).unwrap();
+        std::fs::create_dir_all(&empty).unwrap();
+        std::fs::create_dir_all(ollama.join("blobs")).unwrap();
+
+        // Empty folders produce no lines.
+        assert!(cli::format_list(&empty, None).unwrap().is_empty());
+        assert!(cli::format_list(&empty, Some(&ollama)).unwrap().is_empty());
+
+        // Populate Ollama store: one text model and one vision model with a projector blob.
+        std::fs::write(ollama.join("blobs/sha256-aa11"), b"GGUF").unwrap();
+        std::fs::write(ollama.join("blobs/sha256-bb22"), b"GGUF").unwrap();
+        std::fs::write(ollama.join("blobs/sha256-cc33"), b"PROJ").unwrap();
+        let manifest = |dir: &str, tag: &str, layers: serde_json::Value| {
+            let d = ollama.join("manifests").join(dir);
+            std::fs::create_dir_all(&d).unwrap();
+            std::fs::write(d.join(tag), serde_json::json!({ "layers": layers }).to_string()).unwrap();
+        };
+        manifest(
+            "registry.ollama.ai/library/qwen3",
+            "8b",
+            serde_json::json!([{ "mediaType": "application/vnd.ollama.image.model", "digest": "sha256:aa11" }]),
+        );
+        manifest(
+            "registry.ollama.ai/library/gemma3",
+            "4b",
+            serde_json::json!([
+                { "mediaType": "application/vnd.ollama.image.model", "digest": "sha256:bb22" },
+                { "mediaType": "application/vnd.ollama.image.projector", "digest": "sha256:cc33" }
+            ]),
+        );
+
+        // Empty local folder + Ollama store shows Ollama models cleanly (no empty warning).
+        let ollama_only = cli::format_list(&empty, Some(&ollama)).unwrap();
+        assert_eq!(ollama_only.len(), 2, "{ollama_only:?}");
+        assert!(ollama_only[0].starts_with("gemma3:4b (ollama) (vision)"), "{ollama_only:?}");
+        assert!(ollama_only[0].ends_with("0.0 GB"), "{ollama_only:?}");
+        assert!(ollama_only[1].starts_with("qwen3:8b (ollama) "), "{ollama_only:?}");
+        assert!(!ollama_only[1].contains("(vision)"), "{ollama_only:?}");
+        assert!(cli::list_with_ollama(&empty, Some(&ollama)).is_ok());
+
+        // Local models alone, and combined with Ollama models.
+        std::fs::write(local.join("Qwen3-4B-Q4_K_M.gguf"), b"GGUF").unwrap();
+        let local_only = cli::format_list(&local, None).unwrap();
+        assert_eq!(local_only.len(), 1);
+        assert!(local_only[0].starts_with("Qwen3-4B-Q4_K_M.gguf "), "{local_only:?}");
+
+        let both = cli::format_list(&local, Some(&ollama)).unwrap();
+        assert_eq!(both.len(), 3, "{both:?}");
+        assert!(both[0].starts_with("Qwen3-4B-Q4_K_M.gguf "));
+        assert!(both[1].starts_with("gemma3:4b (ollama) (vision)"));
+        assert!(both[2].starts_with("qwen3:8b (ollama) "));
+
+        // A local symlink pointing to an Ollama blob is not listed twice.
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink(ollama.join("blobs/sha256-aa11"), local.join("linked.gguf")).unwrap();
+            let deduped = cli::format_list(&local, Some(&ollama)).unwrap();
+            assert_eq!(deduped.len(), 3, "symlinked blob appears once: {deduped:?}");
+            assert!(!deduped.iter().any(|l| l.starts_with("qwen3:8b (ollama)")), "{deduped:?}");
+        }
+
         std::fs::remove_dir_all(&root).unwrap();
     }
 }

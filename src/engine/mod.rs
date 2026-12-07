@@ -54,7 +54,7 @@ pub struct ModelInfo {
     pub path: PathBuf,
     /// Emits a `<think>` block before answering.
     pub thinks: bool,
-    /// The multimodal projector found next to the model; with it the model sees images.
+    /// The multimodal projector found next to the model or in its Ollama manifest; with it the model sees images.
     pub mmproj: Option<PathBuf>,
     pub meta: Meta,
     /// Bytes on disk, every part of a split model counted.
@@ -656,8 +656,27 @@ fn normalized(v: &[f32]) -> Vec<f32> {
     if norm == 0.0 { v.to_vec() } else { v.iter().map(|x| x / norm).collect() }
 }
 
+/// Pairs non-Ollama models with `.gguf` projectors in their folder; Ollama models keep whatever
+/// projector their manifest named and never pick up unrelated `.gguf` projectors.
+fn assign_projectors(catalog: &mut [ModelInfo], from_ollama: &[bool], projectors: &[PathBuf]) {
+    let gguf_paths: Vec<PathBuf> =
+        catalog.iter().zip(from_ollama).filter(|(_, ollama)| !**ollama).map(|(m, _)| m.path.clone()).collect();
+    for (m, &ollama) in catalog.iter_mut().zip(from_ollama) {
+        if !ollama {
+            m.mmproj = gguf::projector_for(&m.path, &gguf_paths, projectors);
+        }
+    }
+}
+
 /// Every usable model under `paths`. Files already in `known` are not probed again.
 fn scan(backend: &LlamaBackend, paths: &[PathBuf], known: &[ModelInfo]) -> Vec<ModelInfo> {
+    struct Candidate {
+        path: PathBuf,
+        id: Option<String>,
+        mmproj: Option<PathBuf>,
+        from_ollama: bool,
+    }
+
     let mut files = Vec::new();
     for p in paths {
         if let Err(e) = gguf::collect_gguf(p, &mut files) {
@@ -666,32 +685,40 @@ fn scan(backend: &LlamaBackend, paths: &[PathBuf], known: &[ModelInfo]) -> Vec<M
     }
     files.sort();
     let (projectors, files): (Vec<_>, Vec<_>) = files.into_iter().partition(|p| gguf::is_mmproj(&file_name(p)));
-    let ollama = paths.iter().flat_map(|p| ollama_store::models(p)).map(|(id, path)| (path, Some(id)));
+    let gguf_models = files.into_iter().map(|path| Candidate { path, id: None, mmproj: None, from_ollama: false });
+    let ollama = paths.iter().flat_map(|p| ollama_store::models(p)).map(|m| Candidate {
+        path: m.path,
+        id: Some(m.name),
+        mmproj: m.mmproj,
+        from_ollama: true,
+    });
     let mut catalog: Vec<ModelInfo> = Vec::new();
-    for (path, named) in files.into_iter().map(|p| (p, None)).chain(ollama) {
-        let Some(id) = named.or_else(|| gguf::model_id(&file_name(&path)).map(str::to_owned)) else { continue };
-        let Ok(size) = gguf::parts(&path).iter().map(|p| p.metadata().map(|m| m.len())).sum::<std::io::Result<u64>>()
+    let mut from_ollama: Vec<bool> = Vec::new();
+    for c in gguf_models.chain(ollama) {
+        let Some(id) = c.id.or_else(|| gguf::model_id(&file_name(&c.path)).map(str::to_owned)) else { continue };
+        let Ok(size) = gguf::parts(&c.path).iter().map(|p| p.metadata().map(|m| m.len())).sum::<std::io::Result<u64>>()
         else {
-            eprintln!("skipping {}: some of its parts are missing", path.display());
+            eprintln!("skipping {}: some of its parts are missing", c.path.display());
             continue;
         };
         if catalog.iter().any(|m| m.id == id) {
-            eprintln!("skipping {}: another model is already called {id}", path.display());
+            eprintln!("skipping {}: another model is already called {id}", c.path.display());
             continue;
         }
-        if let Some(m) = known.iter().find(|m| m.path == path) {
-            catalog.push(ModelInfo { mmproj: None, size, ..m.clone() });
+        if let Some(m) = known.iter().find(|m| m.path == c.path) {
+            catalog.push(ModelInfo { id, mmproj: c.mmproj, size, ..m.clone() });
+            from_ollama.push(c.from_ollama);
             continue;
         }
-        match probe(backend, &path) {
-            Ok((thinks, meta)) => catalog.push(ModelInfo { id, path, thinks, mmproj: None, meta, size }),
-            Err(e) => eprintln!("skipping {}: {e:#}", path.display()),
+        match probe(backend, &c.path) {
+            Ok((thinks, meta)) => {
+                catalog.push(ModelInfo { id, path: c.path, thinks, mmproj: c.mmproj, meta, size });
+                from_ollama.push(c.from_ollama);
+            }
+            Err(e) => eprintln!("skipping {}: {e:#}", c.path.display()),
         }
     }
-    let all: Vec<PathBuf> = catalog.iter().map(|m| m.path.clone()).collect();
-    for m in &mut catalog {
-        m.mmproj = gguf::projector_for(&m.path, &all, &projectors);
-    }
+    assign_projectors(&mut catalog, &from_ollama, &projectors);
     catalog
 }
 
@@ -741,6 +768,35 @@ pub(crate) mod tests {
         let v = normalized(&[3.0, 4.0]);
         assert!((v[0] - 0.6).abs() < 1e-6 && (v[1] - 0.8).abs() < 1e-6);
         assert_eq!(normalized(&[0.0, 0.0]), [0.0, 0.0]);
+    }
+
+    #[test]
+    fn ollama_projectors_are_preserved_and_isolated_from_gguf_projectors() {
+        let model = |id: &str, path: &str, mmproj: Option<&str>| ModelInfo {
+            id: id.into(),
+            path: PathBuf::from(path),
+            thinks: false,
+            mmproj: mmproj.map(PathBuf::from),
+            meta: Meta::default(),
+            size: 100,
+        };
+        let mut catalog = vec![
+            model("gemma", "/gguf/gemma-Q4_K_M.gguf", None),
+            model("gemma3:4b", "/ollama/blobs/sha256-aaaa", Some("/ollama/blobs/sha256-bbbb")),
+            model("qwen3:8b", "/ollama/blobs/sha256-cccc", None),
+        ];
+        let from_ollama = [false, true, true];
+        let projectors =
+            vec![PathBuf::from("/gguf/mmproj-model-f16.gguf"), PathBuf::from("/ollama/blobs/mmproj-stray-f16.gguf")];
+        assign_projectors(&mut catalog, &from_ollama, &projectors);
+
+        assert_eq!(catalog[0].mmproj, Some(PathBuf::from("/gguf/mmproj-model-f16.gguf")));
+        assert_eq!(
+            catalog[1].mmproj,
+            Some(PathBuf::from("/ollama/blobs/sha256-bbbb")),
+            "Ollama vision model keeps its manifest projector"
+        );
+        assert_eq!(catalog[2].mmproj, None, "Ollama text model never picks up a stray .gguf projector");
     }
 
     /// The one engine a test process may have (llama.cpp allows a single backend), with the models
