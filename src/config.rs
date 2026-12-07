@@ -44,6 +44,9 @@ pub struct Config {
     /// OS-level sandbox for the agent's `run_command`: `auto`, `strict` or `off`; unset means `auto`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub sandbox: Option<SandboxMode>,
+    /// Shell command that checks the agent's edits (e.g. `cargo check`); a failure goes back to the model.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub verify: Option<String>,
 }
 
 impl Config {
@@ -136,6 +139,7 @@ impl Config {
         self.searxng = url(self.searxng, "the SearXNG URL")?;
         self.skills_index = url(self.skills_index, "the skills index")?;
         self.hf_token = text(self.hf_token);
+        self.verify = text(self.verify);
         Ok(self)
     }
 }

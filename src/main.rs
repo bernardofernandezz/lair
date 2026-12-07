@@ -185,6 +185,9 @@ struct TuiArgs {
     /// Tool steps the agent may take in one reply (default: 20)
     #[arg(long, env = "LAIR_MAX_STEPS")]
     max_steps: Option<usize>,
+    /// Command that checks the agent's edits before it answers, e.g. "cargo check" (failures go back to the model)
+    #[arg(long, env = "LAIR_VERIFY")]
+    verify: Option<String>,
     /// Sandbox mode for the agent's run_command tool: auto, strict, or off
     #[arg(long, env = "LAIR_SANDBOX")]
     sandbox: Option<agent::sandbox::SandboxMode>,
@@ -226,6 +229,9 @@ struct ServeArgs {
     /// Tool steps the agent may take in one reply (default: 20)
     #[arg(long, env = "LAIR_MAX_STEPS")]
     max_steps: Option<usize>,
+    /// Command that checks the agent's edits before it answers, e.g. "cargo check" (failures go back to the model)
+    #[arg(long, env = "LAIR_VERIFY")]
+    verify: Option<String>,
     /// Sandbox mode for the agent's run_command tool: auto, strict, or off
     #[arg(long, env = "LAIR_SANDBOX")]
     sandbox: Option<agent::sandbox::SandboxMode>,
@@ -441,6 +447,7 @@ async fn run_serve(
         hf_token,
         max_steps: args.max_steps,
         sandbox: args.sandbox,
+        verify: args.verify,
         ..Config::default()
     }
     .validated()?;
@@ -507,6 +514,7 @@ async fn run_tui(mut args: TuiArgs, data: Option<PathBuf>, hf_token: Option<Stri
         hf_token,
         max_steps: args.max_steps,
         sandbox: args.sandbox,
+        verify: args.verify,
         ..Config::default()
     }
     .validated()?;
