@@ -1175,6 +1175,43 @@ fn execute_slash(
             app.overlay = Some(Overlay::Help);
             app.dirty = true;
         }
+        "verify" => {
+            let change = match arg {
+                "" => None,
+                "off" => Some(serde_json::Value::Null),
+                command => Some(command.into()),
+            };
+            if let Some(v) = change
+                && let Err(e) = lair.save(serde_json::json!({ "verify": v }))
+            {
+                app.set_toast(format!("Could not save: {e:#}"), CORAL);
+                return;
+            }
+            // Read back: a --verify flag outranks what is saved.
+            match lair.config().verify {
+                Some(command) => app.set_toast(format!("✓ verify: {command}"), MINT),
+                None => app.set_toast("verify is off — /verify <command> turns it on", GOLD),
+            }
+        }
+        "escalate" | "bigger" => {
+            if app.is_busy() {
+                app.set_toast("Wait for the current reply or press Esc to stop it", GOLD);
+                return;
+            }
+            app.models_cache = lair.models.list();
+            let Some(target) = app.bigger_model().map(|m| m.id.clone()) else {
+                app.set_toast(format!("No chat model bigger than {}", app.model), GOLD);
+                return;
+            };
+            let last = app.blocks.iter().rev().find_map(|b| match &b.block {
+                state::Block::User { content } => Some(content.clone()),
+                _ => None,
+            });
+            switch_model(target, app, lair, bg_tx, warm_task);
+            if let Some(prompt) = last {
+                submit_prompt(prompt, app, lair, turn_rx);
+            }
+        }
         other => {
             app.set_toast(format!("Unknown command /{other} — type /help"), CORAL);
         }

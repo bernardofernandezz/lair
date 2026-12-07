@@ -87,6 +87,8 @@ pub static COMMANDS: &[SlashCommand] = &[
     SlashCommand { name: "tools", aliases: &[], args: "", desc: "Show workspace & MCP tools" },
     SlashCommand { name: "skills", aliases: &[], args: "", desc: "Show loaded skills and triggers" },
     SlashCommand { name: "status", aliases: &["hw"], args: "", desc: "Hardware, GPU offload & memory status" },
+    SlashCommand { name: "verify", aliases: &[], args: "[command|off]", desc: "Check agent edits with a command" },
+    SlashCommand { name: "escalate", aliases: &["bigger"], args: "", desc: "Retry the last prompt on a bigger model" },
     SlashCommand { name: "help", aliases: &["?"], args: "", desc: "Keyboard shortcuts & commands" },
     SlashCommand { name: "exit", aliases: &["quit", "q"], args: "", desc: "Exit lair" },
 ];
@@ -800,6 +802,13 @@ impl App {
     pub fn current_model_entry(&self) -> Option<&ModelEntry> {
         self.models_cache.iter().find(|m| m.id == self.model)
     }
+
+    /// The largest chat model bigger than the current one (by parameters, then file size); any is bigger than `auto`.
+    pub fn bigger_model(&self) -> Option<&ModelEntry> {
+        let key = |m: &ModelEntry| (m.params, m.size);
+        let here = self.current_model_entry().map(key);
+        self.models_cache.iter().filter(|m| !m.embedding && here.is_none_or(|h| key(m) > h)).max_by_key(|m| key(m))
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -1164,6 +1173,24 @@ mod tests {
         assert_eq!(all[1].id, "Qwen3-8B-Q4_K_M");
         assert_eq!(app.filtered_models("bge").len(), 0);
         assert_eq!(app.filtered_models("qwen").len(), 1);
+    }
+
+    #[test]
+    fn escalating_picks_the_largest_bigger_chat_model() {
+        let mut app = sample_app();
+        let chat = |id: &str, params: u64, size: u64| ModelEntry { id: id.into(), params, size, ..Default::default() };
+        app.models_cache = vec![
+            chat("small", 1, 9),
+            chat("mid", 8, 5),
+            chat("big@node", 14, 8),
+            ModelEntry { id: "huge-embed".into(), params: 99, embedding: true, ..Default::default() },
+        ];
+        app.model = "mid".into();
+        assert_eq!(app.bigger_model().map(|m| m.id.as_str()), Some("big@node"));
+        app.model = "big@node".into();
+        assert!(app.bigger_model().is_none(), "nothing bigger");
+        app.model = AUTO.into();
+        assert_eq!(app.bigger_model().map(|m| m.id.as_str()), Some("big@node"));
     }
 
     #[test]

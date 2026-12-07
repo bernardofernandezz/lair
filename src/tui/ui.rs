@@ -974,6 +974,8 @@ fn render_help_modal(frame: &mut Frame, area: Rect) {
         row("/tools", "List workspace & MCP tools"),
         row("/skills", "Show loaded skills & triggers"),
         row("/status", "Inspect hardware & loaded models"),
+        row("/verify [cmd]", "Check agent edits; off to stop"),
+        row("/escalate", "Retry last prompt on a bigger model"),
         row("/exit", "Quit lair cleanly"),
         Line::default(),
         Line::from(Span::styled(" Type @ to autocomplete workspace files.", theme::muted())),
