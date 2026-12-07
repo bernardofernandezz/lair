@@ -1220,6 +1220,18 @@ fn execute_slash(
             }
         }
         "best" => best::command(arg, app, lair, bg_tx),
+        "privacy" => {
+            app.push_notice("⛨", format!("egress: {}", crate::egress::breakdown(&crate::egress::tally())), TEAL);
+            app.push_notice("⛨", format!("sandbox: {}", app.sandbox_summary), TEAL);
+            let Some(path) = crate::audit::path() else { return };
+            let recent = crate::audit::recent(path, 10).unwrap_or_default();
+            let none = if recent.is_empty() { " (no agent actions yet)" } else { "" };
+            app.push_notice("⛨", format!("audit log: {}{none}", path.display()), TEAL);
+            let now = crate::audit::now();
+            for e in recent {
+                app.push_notice("·", e.line(now), theme::SUBTEXT);
+            }
+        }
         other => {
             app.set_toast(format!("Unknown command /{other} — type /help"), CORAL);
         }

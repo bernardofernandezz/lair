@@ -324,6 +324,9 @@ pub async fn query_ollama(
             "num_predict": max_tokens,
         }
     });
+    if !crate::egress::is_loopback(&url) {
+        crate::egress::request(crate::egress::Kind::Web);
+    }
     let resp = http
         .post(&url)
         .timeout(OLLAMA_TIMEOUT)

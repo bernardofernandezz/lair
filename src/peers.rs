@@ -168,6 +168,7 @@ impl Peers {
         for base in candidates {
             let http = self.http.clone();
             probes.spawn(async move {
+                crate::egress::request(crate::egress::Kind::Peers);
                 let info: NodeInfo = http
                     .get(format!("{base}/lair/v1/node"))
                     .timeout(PROBE_TIMEOUT)
@@ -253,6 +254,7 @@ impl Peers {
         tokio::spawn(async move {
             let body = json!({ "model": model, "messages": msgs, "params": params });
             let result = async {
+                crate::egress::request(crate::egress::Kind::Peers);
                 let mut resp = http
                     .post(format!("{base}/lair/v1/generate"))
                     .json(&body)
@@ -264,6 +266,7 @@ impl Peers {
                 }
                 let mut buf = String::new();
                 while let Some(chunk) = resp.chunk().await? {
+                    crate::egress::received(crate::egress::Kind::Peers, chunk.len());
                     buf.push_str(&String::from_utf8_lossy(&chunk));
                     while let Some(end) = buf.find("\n\n") {
                         let frame: String = buf.drain(..end + 2).collect();

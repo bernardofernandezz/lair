@@ -1,11 +1,13 @@
 mod agent;
 mod assets;
 mod attach;
+mod audit;
 mod bench;
 mod chat;
 mod config;
 mod desktop;
 mod download;
+mod egress;
 mod engine;
 mod generation;
 mod gguf;
@@ -147,6 +149,15 @@ enum Cmd {
     /// Update lair to the latest release
     #[command(visible_alias = "self-update")]
     Update,
+    /// Show the most recent tools the agent ran, from <data>/audit.jsonl
+    Audit {
+        /// How many entries to show
+        #[arg(short = 'n', default_value_t = 50)]
+        n: usize,
+        /// Print the entries as JSON lines
+        #[arg(long)]
+        json: bool,
+    },
 }
 
 #[derive(Subcommand)]
@@ -437,6 +448,7 @@ async fn run_serve(
         eprintln!("warning: serving on {} without --token; anyone who can reach it can use it", args.host);
     }
     let data = config::data_dir(data)?;
+    audit::open(&data);
     let workspace = util::ensure_dir(args.workspace.unwrap_or_else(|| data.join("workspace")))?;
     let flags = Config {
         searxng: args.searxng,
@@ -501,6 +513,7 @@ async fn run_serve(
 /// Boots the local engine, SQLite store, workspace tools, and launches the interactive TUI.
 async fn run_tui(mut args: TuiArgs, data: Option<PathBuf>, hf_token: Option<String>) -> Result<()> {
     let data = config::data_dir(data)?;
+    audit::open(&data);
     let workspace = match args.workspace {
         Some(dir) => util::ensure_dir(dir)?,
         None => std::env::current_dir().unwrap_or_else(|_| data.join("workspace")),
@@ -595,6 +608,17 @@ async fn main() -> Result<()> {
             })
         }
         Cmd::Update => update::run().await,
+        Cmd::Audit { n, json } => {
+            let path = audit::file(&config::data_dir(data)?);
+            let (entries, now) = (audit::recent(&path, n)?, audit::now());
+            if entries.is_empty() {
+                println!("no agent actions logged yet in {}", path.display());
+            }
+            for e in entries {
+                println!("{}", if json { serde_json::to_string(&e)? } else { e.line(now) });
+            }
+            Ok(())
+        }
         Cmd::Pull { model, node: Some(node), server, .. } => {
             cli::pull_on(&server, &node, &model, std::env::var("LAIR_TOKEN").ok().as_deref()).await
         }
@@ -758,6 +782,20 @@ mod tests {
             Cli::try_parse_from(["lair", "service", "uninstall"]).unwrap().cmd,
             Cmd::Service { action: ServiceCmd::Uninstall }
         ));
+    }
+
+    #[test]
+    fn cli_parses_audit_flags() {
+        let Cli { cmd: Cmd::Audit { n, json }, .. } = Cli::try_parse_from(["lair", "audit"]).unwrap() else {
+            unreachable!()
+        };
+        assert_eq!((n, json), (50, false));
+        let Cli { cmd: Cmd::Audit { n, json }, .. } =
+            Cli::try_parse_from(["lair", "audit", "-n", "5", "--json"]).unwrap()
+        else {
+            unreachable!()
+        };
+        assert_eq!((n, json), (5, true));
     }
 
     #[test]

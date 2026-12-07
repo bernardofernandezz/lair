@@ -450,6 +450,8 @@ impl Step<'_> {
             }
         };
         self.changed |= status == ToolStatus::Ok && matches!(name.as_str(), "write_file" | "edit_file");
+        let sandbox = (name == "run_command").then(|| self.lair.config().sandbox().to_string());
+        crate::audit::record(self.conv, &name, &subject, &arguments, status, sandbox);
         let _ = self.out.send(Out::ToolResult { id: id.clone(), status, output: output.clone() });
         let tool = ToolStep { id, name: name.clone(), label, subject, arguments, raw: raw.to_owned(), status };
         self.lair.store.append(

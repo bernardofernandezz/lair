@@ -90,6 +90,7 @@ pub static COMMANDS: &[SlashCommand] = &[
     SlashCommand { name: "verify", aliases: &[], args: "[command|off]", desc: "Check agent edits with a command" },
     SlashCommand { name: "escalate", aliases: &["bigger"], args: "", desc: "Retry the last prompt on a bigger model" },
     SlashCommand { name: "best", aliases: &[], args: "[N] <prompt>|apply|discard", desc: "Best of N tries by verify" },
+    SlashCommand { name: "privacy", aliases: &[], args: "", desc: "What left this machine & what the agent did" },
     SlashCommand { name: "help", aliases: &["?"], args: "", desc: "Keyboard shortcuts & commands" },
     SlashCommand { name: "exit", aliases: &["quit", "q"], args: "", desc: "Exit lair" },
 ];

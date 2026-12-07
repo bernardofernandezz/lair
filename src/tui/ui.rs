@@ -483,6 +483,18 @@ fn render_footer(frame: &mut Frame, area: Rect, app: &App) {
         right.push(Span::raw(" "));
     }
 
+    // What left this machine, always in view; on a narrow footer it shrinks to fit, down to its icon.
+    let (badge, left_machine) = crate::egress::badge(&crate::egress::tally());
+    let room = (area.width as usize)
+        .saturating_sub(left.iter().map(Span::width).sum::<usize>() + right.iter().map(Span::width).sum::<usize>() + 4);
+    if room > 0 {
+        let fit = badge.width() <= room || room >= 12;
+        let badge = if fit { truncate_display(&badge, room) } else { badge.chars().take(1).collect() };
+        let style = if left_machine { theme::gold() } else { theme::teal() };
+        let sep = if right.is_empty() { " " } else { " · " };
+        right.splice(0..0, [Span::styled(badge, style), Span::styled(sep, theme::muted())]);
+    }
+
     let left_w: usize = left.iter().map(Span::width).sum();
     let right_w: usize = right.iter().map(Span::width).sum();
     let total_w = area.width as usize;

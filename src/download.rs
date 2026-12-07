@@ -172,7 +172,9 @@ pub async fn fetch(
     }
     let part = part_of(dest);
     let have = tokio::fs::metadata(&part).await.map_or(0, |m| m.len());
+    let kind = if hub::is_hf(url) { crate::egress::Kind::Hub } else { crate::egress::Kind::Web };
     let request = |from: u64| {
+        crate::egress::request(kind);
         let mut req = http.get(url);
         if from > 0 {
             req = req.header(RANGE, format!("bytes={from}-"));
@@ -217,6 +219,7 @@ pub async fn fetch(
             .await
             .with_context(|| format!("{} is not writable", part.display()))?;
         while let Some(chunk) = resp.chunk().await.with_context(|| format!("downloading {url}"))? {
+            crate::egress::received(kind, chunk.len());
             file.write_all(&chunk).await?;
             done += chunk.len() as u64;
             progress(done, total);
