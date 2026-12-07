@@ -32,6 +32,9 @@ pub struct Input {
     /// Files uploaded for this question, by the id the upload answered and their display name.
     #[serde(default)]
     pub attachments: Vec<Attach>,
+    /// Optional custom system prompt layered before the conversation (used by CLI `--system`).
+    #[serde(default)]
+    pub system: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -172,6 +175,9 @@ async fn run_inner(lair: &Lair, conv: &str, input: Input, out: &mpsc::UnboundedS
     // ~3 characters per token; half the context for history, half for the reply.
     trim(&mut history, lair.models.ctx(&model) as usize * 3 / 2);
     let (skill, mut prompt) = lair.skills.read().unwrap().apply(&history);
+    if let Some(sys) = input.system.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+        prompt = with_system(&prompt, sys);
+    }
     let mcp = if c.agent { lair.mcp.get().await } else { Default::default() };
     if c.agent {
         let mut system = tools::system_prompt(&lair.config());
