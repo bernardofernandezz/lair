@@ -332,7 +332,7 @@ fn edit_file(ws: &Path, path: &str, find: &str, replace: &str) -> Result<String>
     }
 }
 
-async fn run_command_with(ws: &Path, command: &str, mode: SandboxMode) -> Result<String> {
+pub(crate) async fn run_command_with(ws: &Path, command: &str, mode: SandboxMode) -> Result<String> {
     let mut cmd = super::sandbox::command(ws, command, mode)?;
     let child = cmd.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).kill_on_drop(true).spawn()?;
     let out = tokio::time::timeout(COMMAND_TIMEOUT, child.wait_with_output())

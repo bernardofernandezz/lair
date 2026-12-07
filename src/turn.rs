@@ -20,6 +20,10 @@ use crate::store::{Message, Named, Ref, Settings, ToolStatus, ToolStep};
 const MEMORY_CHARS: usize = 3000;
 /// Characters of a referenced conversation copied into the prompt (its most recent part).
 const REF_CHARS: usize = 4500;
+/// Times one turn runs the verify command; past it, the last answer stands.
+const MAX_VERIFY: usize = 3;
+/// What the model reads after a failed verify, below the command's output.
+const VERIFY_FIX: &str = "The verify command failed on your changes. Fix the problems above, then answer again.";
 
 #[derive(Deserialize)]
 pub struct Input {
@@ -199,14 +203,31 @@ async fn run_inner(lair: &Lair, conv: &str, input: Input, out: &mpsc::UnboundedS
         params.grammar = Some(agent::call_grammar(builtin.chain(mcp.tools().iter().map(|t| t.name.as_str())))?);
         params.grammar_triggers = vec![agent::OPEN.into()];
     }
-    let mut step = Step { lair, conv, out, skill, tokens: 0, tps: 0.0, model, agent: c.agent, sources: 0, mcp };
+    let mut step =
+        Step { lair, conv, out, skill, tokens: 0, tps: 0.0, model, agent: c.agent, sources: 0, mcp, changed: false };
     let max_steps = lair.config().max_steps.unwrap_or(agent::MAX_STEPS);
     let budget = lair.models.ctx(&step.model) as usize * 3 / 2;
+    let mut verified = 0;
     for _ in 0..max_steps {
         elide(&mut prompt, budget);
         let Generated { text, reasoning, call, finish } = step.generate(prompt.clone(), params.clone()).await?;
         let Some((raw, call)) = call else {
-            return step.finish(text, reasoning, finish);
+            let verify = lair.config().verify.filter(|_| step.agent && step.changed && verified < MAX_VERIFY);
+            let Some(command) = verify else {
+                return step.finish(text, reasoning, finish);
+            };
+            verified += 1;
+            step.changed = false;
+            // Saved before the check, so the transcript shows the answer, then whether it held.
+            step.save(text.clone(), reasoning)?;
+            let (passed, output) = step.verify(&command).await?;
+            if passed {
+                return step.finish(String::new(), None, finish);
+            }
+            prompt.push(Msg { role: "assistant".into(), content: text, ..Default::default() });
+            let fix = format!("{}\n{VERIFY_FIX}", agent::render_result("verify", &output));
+            prompt.push(Msg { role: "user".into(), content: fix, ..Default::default() });
+            continue;
         };
         if !text.trim().is_empty() || reasoning.is_some() {
             let said = Message { role: "assistant".into(), content: text.clone(), reasoning, ..Default::default() };
@@ -268,6 +289,8 @@ struct Step<'a> {
     sources: usize,
     /// MCP tools as they were when the turn started.
     mcp: std::sync::Arc<crate::agent::mcp::Mcp>,
+    /// A file-changing tool succeeded since the last verify.
+    changed: bool,
 }
 
 impl Step<'_> {
@@ -405,6 +428,7 @@ impl Step<'_> {
                 }
             }
         };
+        self.changed |= status == ToolStatus::Ok && matches!(name.as_str(), "write_file" | "edit_file");
         let _ = self.out.send(Out::ToolResult { id: id.clone(), status, output: output.clone() });
         let tool = ToolStep { id, name: name.clone(), label, subject, arguments, raw: raw.to_owned(), status };
         self.lair.store.append(
@@ -412,6 +436,45 @@ impl Step<'_> {
             &Message { role: "tool".into(), content: output.clone(), tool: Some(tool), ..Default::default() },
         )?;
         Ok((name, output))
+    }
+
+    /// Runs the user's verify command, unasked since they set it, shown and saved as a tool step.
+    /// Whether it exited 0, and what the model reads back.
+    async fn verify(&mut self, command: &str) -> Result<(bool, String)> {
+        let id = crate::util::random_id();
+        let (name, label, arguments) = ("verify", "Verify", serde_json::json!({ "command": command }));
+        let shown = Out::ToolCall {
+            id: id.clone(),
+            name: name.into(),
+            label: label.into(),
+            subject: command.into(),
+            arguments: arguments.clone(),
+            needs_approval: false,
+        };
+        if self.out.send(shown).is_err() {
+            bail!(Gone);
+        }
+        let ran = tools::run_command_with(&self.lair.workspace, command, self.lair.config().sandbox()).await;
+        let (status, output) = match ran {
+            Ok(text) if text.starts_with("[exit code 0]") => (ToolStatus::Ok, tools::shorten(text)),
+            Ok(text) => (ToolStatus::Error, tools::shorten(text)),
+            Err(e) => (ToolStatus::Error, format!("{e:#}")),
+        };
+        let _ = self.out.send(Out::ToolResult { id: id.clone(), status, output: output.clone() });
+        let tool = ToolStep {
+            id,
+            name: name.into(),
+            label: label.into(),
+            subject: command.into(),
+            arguments,
+            raw: String::new(),
+            status,
+        };
+        self.lair.store.append(
+            self.conv,
+            &Message { role: "tool".into(), content: output.clone(), tool: Some(tool), ..Default::default() },
+        )?;
+        Ok((status == ToolStatus::Ok, output))
     }
 
     fn finish(&mut self, text: String, reasoning: Option<String>, finish: Finish) -> Result<()> {
@@ -584,5 +647,34 @@ mod tests {
         assert_eq!(p.iter().map(|m| m.role.as_str()).collect::<Vec<_>>(), ["user", "assistant", "user", "assistant"]);
         assert_eq!(p[1].content, "Vou olhar.\n[list_dir(path='.')]", "calls replay exactly as the model wrote them");
         assert!(p[2].content.contains("<tool_response name=\"list_dir\">\na.md\n</tool_response>"));
+    }
+
+    #[tokio::test]
+    async fn verify_runs_unasked_and_is_saved_as_a_tool_step() {
+        let lair = crate::server::tests::state(None).lair.clone();
+        let conv = lair.store.create(Settings::default()).unwrap().id;
+        let (tx, mut rx) = mpsc::unbounded_channel();
+        let mut step = Step {
+            lair: &lair,
+            conv: &conv,
+            out: &tx,
+            skill: None,
+            tokens: 0,
+            tps: 0.0,
+            model: String::new(),
+            agent: true,
+            sources: 0,
+            mcp: Default::default(),
+            changed: true,
+        };
+        let (passed, output) = step.verify("echo broken; exit 2").await.unwrap();
+        assert!(!passed && output.starts_with("[exit code 2]") && output.contains("broken"), "{output}");
+        assert!(step.verify("echo fine").await.unwrap().0);
+        assert!(
+            matches!(rx.recv().await, Some(Out::ToolCall { needs_approval: false, ref name, .. }) if name == "verify")
+        );
+        let steps: Vec<ToolStatus> =
+            lair.store.messages(&conv).unwrap().iter().filter_map(|m| m.tool.as_ref()).map(|t| t.status).collect();
+        assert_eq!(steps, [ToolStatus::Error, ToolStatus::Ok]);
     }
 }

@@ -19,7 +19,7 @@ use crate::lair::{Lair, Parts};
 use crate::peers::Peers;
 use crate::store::Store;
 
-fn state(token: Option<&str>) -> Arc<AppState> {
+pub(crate) fn state(token: Option<&str>) -> Arc<AppState> {
     let http = reqwest::Client::new();
     // One workspace per server: tests run side by side, and some count the files in theirs.
     static N: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
