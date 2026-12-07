@@ -83,3 +83,15 @@ No results have been added yet. Run `./scripts/bench-vs-ollama.sh <model>` on yo
 | Date | Hardware (GPU / CPU / RAM) | OS & Backend | Model | lair (Load / Prompt / Gen) | Ollama (Load / Prompt / Gen) | Speedup | Notes |
 | --- | --- | --- | --- | --- | --- | ---: | --- |
 | *(pending community measurements)* | | | | | | | |
+
+## TUI
+
+`scripts/tui-bench.py <lair binary>` (Python stdlib, Linux) starts `lair --data <tmp> tui -m ~/.local/share/lair/models --gpu-layers 0` in a 120×40 `xterm-256color` pseudo-terminal and measures time to the first frame, key press to the end of the frame that shows it (50 keys), CPU over 3 s of idle once the model has warmed up, and resident memory (`VmRSS`).
+
+Release build, 2026-12-07, i7-12700T (20 threads), 15 GB RAM, WSL2 (Linux 6.18), Qwen2.5-Coder-7B Q4_K_M on CPU. Median of 3 runs; the machine was compiling other work at the time, which accounts for the outliers in brackets.
+
+| First frame | Key → frame (median / p95) | Idle CPU | Frames drawn while idle | RSS at first frame | RSS idle, model loaded |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 286 ms (190–2542) | 0.4 ms / 1.6 ms (p95 up to 140) | 0.0 % | 0 | 56 MB | 3.3–7.1 GB (the mapped model; varies with the page cache) |
+
+The idle TUI redraws nothing and uses no measurable CPU: it only wakes for input, turn events, or while a spinner or toast is on screen.
