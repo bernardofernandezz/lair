@@ -1,41 +1,98 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { AuthError, client, convPath, type Api, type Conversation, type Effort, type FileTypes, type ModelInfo } from "./api";
+import {
+  AuthError,
+  client,
+  convPath,
+  type Api,
+  type Conversation,
+  type Effort,
+  type FileTypes,
+  type Hardware,
+  type ModelInfo,
+} from "./api";
+import { BrandMark } from "./Brand";
 import { Chat } from "./Chat";
 import { Sidebar } from "./conversations/Sidebar";
 import { SettingsPanel, type Tab } from "./settings/SettingsPanel";
 import { Gate } from "./Gate";
-import { newSignal, Orb, type OrbSignal } from "./Orb";
+import { newSignal, type OrbSignal } from "./Orb";
 import { watchFavicon } from "./favicon";
-import { load, save } from "./storage";
+import { applyTheme, load, loadTheme, save, type ThemePref } from "./storage";
 import { pick } from "./i18n";
 
 const T = pick({
-  en: { offline: "The lair server didn't answer. Check that it's running.", retry: "Try again", expired: "The token stopped working. Sign in again." },
-  pt: { offline: "O servidor lair não respondeu. Confira se ele está rodando.", retry: "Tentar de novo", expired: "O token deixou de valer. Entre de novo." },
+  en: {
+    offline: "lair server isn't responding",
+    offlineHint1: "Check that ",
+    offlineHint2: " is running on this machine and try again.",
+    retry: "Reconnect",
+    expired: "The token stopped working. Sign in again.",
+  },
+  pt: {
+    offline: "O servidor lair não respondeu",
+    offlineHint1: "Confira se o ",
+    offlineHint2: " está rodando nesta máquina e tente de novo.",
+    retry: "Reconectar",
+    expired: "O token deixou de valer. Entre de novo.",
+  },
 });
 
 type Phase =
   | { kind: "connecting" }
   | { kind: "gate"; error?: string; attempt: number }
   | { kind: "offline" }
-  | { kind: "ready"; api: Api; models: ModelInfo[]; fileTypes: FileTypes; defaultEffort: Effort };
+  | {
+      kind: "ready";
+      api: Api;
+      models: ModelInfo[];
+      fileTypes: FileTypes;
+      defaultEffort: Effort;
+      nodeName: string;
+      peerCount: number;
+      hardware: Hardware | null;
+    };
 
 const idFromPath = () => /^\/c\/([^/]+)/.exec(location.pathname)?.[1] ?? null;
+
+const NEXT_THEME: Record<ThemePref, ThemePref> = { system: "dark", dark: "light", light: "system" };
 
 export function App() {
   const signal = useRef<OrbSignal>(newSignal());
   const [phase, setPhase] = useState<Phase>({ kind: "connecting" });
-  const [active, setActive] = useState(false);
+  const [theme, setTheme] = useState<ThemePref>(loadTheme);
 
   useEffect(() => watchFavicon(() => signal.current), []);
+
+  const cycleTheme = useCallback(() => {
+    setTheme((prev) => {
+      const next = NEXT_THEME[prev];
+      save("theme", next === "system" ? "" : next);
+      applyTheme(next);
+      return next;
+    });
+  }, []);
 
   const connect = useCallback(async (token: string) => {
     const api = client(token);
     try {
-      const [models, fileTypes, settings] = await Promise.all([api.models(), api.fileTypes(), api.settings()]);
+      const [models, fileTypes, settings, hardware] = await Promise.all([
+        api.models(),
+        api.fileTypes(),
+        api.settings(),
+        api.hardware().catch(() => null),
+      ]);
       save("token", token);
       await api.session().catch(() => {});
-      setPhase({ kind: "ready", api, models, fileTypes, defaultEffort: settings.system.reasoning });
+      setPhase({
+        kind: "ready",
+        api,
+        models,
+        fileTypes,
+        defaultEffort: settings.system.reasoning,
+        nodeName: settings.system.name || settings.system.autoName || "local",
+        peerCount: settings.discovered.length,
+        hardware,
+      });
     } catch (e) {
       if (!(e instanceof AuthError)) return setPhase({ kind: "offline" });
       save("token", "");
@@ -53,28 +110,45 @@ export function App() {
 
   const authLost = useCallback(() => {
     save("token", "");
-    setActive(false);
     setPhase({ kind: "gate", error: T.expired, attempt: 0 });
   }, []);
 
   return (
     <>
-      <Orb signal={signal} docked={phase.kind === "ready" && active} />
-      <span className="mark">
-        <span className="pearl" aria-hidden />
-        lair
-      </span>
       {phase.kind === "gate" && <Gate error={phase.error} attempt={phase.attempt} onSubmit={connect} />}
       {phase.kind === "offline" && (
-        <div className="center notice" role="alert">
-          <p>{T.offline}</p>
-          <button className="ghost" onClick={() => connect(load("token"))}>
-            {T.retry}
-          </button>
+        <div className="standalone">
+          <div className="gate-card" role="alert">
+            <div className="standalone-brand">
+              <BrandMark size={30} />
+              <span className="wordmark">lair</span>
+            </div>
+            <p className="gate-title">{T.offline}</p>
+            <p className="gate-sub">
+              {T.offlineHint1}
+              <code>lair serve</code>
+              {T.offlineHint2}
+            </p>
+            <button className="solid" onClick={() => connect(load("token"))}>
+              {T.retry}
+            </button>
+          </div>
         </div>
       )}
       {phase.kind === "ready" && (
-        <Workspace api={phase.api} models={phase.models} fileTypes={phase.fileTypes} defaultEffort={phase.defaultEffort} signal={signal} onActive={setActive} onAuthLost={authLost} />
+        <Workspace
+          api={phase.api}
+          models={phase.models}
+          fileTypes={phase.fileTypes}
+          defaultEffort={phase.defaultEffort}
+          nodeName={phase.nodeName}
+          peerCount={phase.peerCount}
+          hardware={phase.hardware}
+          signal={signal}
+          theme={theme}
+          onCycleTheme={cycleTheme}
+          onAuthLost={authLost}
+        />
       )}
     </>
   );
@@ -85,13 +159,29 @@ type WorkspaceProps = {
   models: ModelInfo[];
   fileTypes: FileTypes;
   defaultEffort: Effort;
+  nodeName: string;
+  peerCount: number;
+  hardware: Hardware | null;
   signal: React.RefObject<OrbSignal>;
-  onActive: (active: boolean) => void;
+  theme: ThemePref;
+  onCycleTheme: () => void;
   onAuthLost: () => void;
 };
 
-/** The signed-in app: conversation list on the side, the open conversation in the middle. */
-function Workspace({ api, models, fileTypes, defaultEffort, signal, onActive, onAuthLost }: WorkspaceProps) {
+/** The signed-in shell: recessed matte sidebar rail on the left, main instrument workspace on the right. */
+function Workspace({
+  api,
+  models,
+  fileTypes,
+  defaultEffort,
+  nodeName,
+  peerCount,
+  hardware,
+  signal,
+  theme,
+  onCycleTheme,
+  onAuthLost,
+}: WorkspaceProps) {
   const [current, setCurrent] = useState(idFromPath);
   // Remounts the chat on navigation only; creating a conversation mid-turn must not cut the stream.
   const [visit, setVisit] = useState(0);
@@ -124,18 +214,18 @@ function Workspace({ api, models, fileTypes, defaultEffort, signal, onActive, on
     return () => removeEventListener("popstate", onPop);
   }, []);
 
-  const go = useCallback(
-    (id: string | null) => {
-      history.pushState(null, "", id ? convPath(id) : "/");
-      setCurrent(id);
-      setVisit((v) => v + 1);
-      if (innerWidth <= 900) setOpen(false);
-    },
-    [],
-  );
+  const go = useCallback((id: string | null) => {
+    history.pushState(null, "", id ? convPath(id) : "/");
+    setCurrent(id);
+    setVisit((v) => v + 1);
+    if (innerWidth <= 900) setOpen(false);
+  }, []);
+
+  const activeTitle = current ? conversations.find((c) => c.id === current)?.title || null : null;
 
   return (
     <div className={`workspace${open ? " has-sidebar" : ""}`}>
+      {open && <div className="sidebar-scrim" aria-hidden onClick={() => setOpen(false)} />}
       <Sidebar
         api={api}
         open={open}
@@ -145,6 +235,11 @@ function Workspace({ api, models, fileTypes, defaultEffort, signal, onActive, on
         onOpen={go}
         onChanged={refresh}
         onSettings={() => openSettings()}
+        onModels={() => openSettings("models")}
+        nodeName={nodeName}
+        hardware={hardware}
+        theme={theme}
+        onCycleTheme={onCycleTheme}
       />
       <SettingsPanel
         api={api}
@@ -159,11 +254,15 @@ function Workspace({ api, models, fileTypes, defaultEffort, signal, onActive, on
         models={models}
         fileTypes={fileTypes}
         defaultEffort={defaultEffort}
+        hardware={hardware}
+        peerCount={peerCount}
+        sidebarOpen={open}
+        onToggleSidebar={() => setOpen((o) => !o)}
+        chatTitle={activeTitle}
         onOpen={go}
         conversationId={current}
         conversations={conversations}
         signal={signal}
-        onActive={onActive}
         onCreated={(id) => {
           history.replaceState(null, "", convPath(id));
           setCurrent(id);

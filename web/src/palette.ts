@@ -1,5 +1,11 @@
-/** The Pearl's thin-film colours. The 3D sphere, the favicon and the page's accents all take them from here. */
-export const PEARL = { teal: "#40b8b0", violet: "#7a5cd6", gold: "#e3b857", red: "#d05a5a" } as const;
+/** Brand & semantic palette for lair's anodized basalt instrument aesthetic.
+ *  One locked brand accent (`ember`) plus three strictly semantic status hues. */
+export const BRAND = {
+  ember: "#e05a2b",
+  sage: "#4a9e6f",
+  amber: "#d49b38",
+  crimson: "#d45247",
+} as const;
 
 /** A colour as a GLSL `vec3` literal. */
 export function vec3(hex: string): string {
@@ -7,7 +13,7 @@ export function vec3(hex: string): string {
   return `vec3(${r}, ${g}, ${b})`;
 }
 
-/** Exposes the palette to the stylesheet as `--teal`, `--violet`, `--gold`, `--red`. */
+/** Exposes the brand and semantic hues to the stylesheet. */
 export function paintTokens(root: HTMLElement) {
-  for (const [name, hex] of Object.entries(PEARL)) root.style.setProperty(`--${name}`, hex);
+  for (const [name, hex] of Object.entries(BRAND)) root.style.setProperty(`--${name}`, hex);
 }

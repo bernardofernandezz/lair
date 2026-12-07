@@ -1,26 +1,25 @@
-/** The Pearl as the favicon: a small obsidian sphere whose rim takes the current turn state.
+/** Dynamic Hearth Monolith favicon: chamfered housing whose lit core reflects the current turn state.
  *
  * Chat writes state into the shared signal ref; this module watches it cheaply and redraws the
  * 32×32 icon only when the discrete state actually changes. */
 import type { OrbSignal } from "./Orb";
-import { PEARL } from "./palette";
+import { BRAND } from "./palette";
 
-type OrbPic = "idle" | "thinking" | "tool" | "waiting" | "error";
+type CoreState = "idle" | "thinking" | "tool" | "waiting" | "error";
 
-const RIM: Record<OrbPic, string> = {
-  idle: PEARL.teal,
-  thinking: PEARL.violet,
-  // A blue apart from the film, so a running tool reads differently from plain thinking at 16 px.
-  tool: "#60a5e0",
-  waiting: PEARL.gold,
-  error: PEARL.red,
+const CORE: Record<CoreState, string> = {
+  idle: BRAND.ember,
+  thinking: "#f27e4c",
+  tool: BRAND.sage,
+  waiting: BRAND.amber,
+  error: BRAND.crimson,
 };
 
-let last: OrbPic | null = null;
+let last: CoreState | null = null;
 let link: HTMLLinkElement | null = null;
 
 /** What the shadowed signal means for an icon; bad news outranks an approval, which outranks work. */
-function orbPic(sig: OrbSignal): OrbPic {
+function coreState(sig: OrbSignal): CoreState {
   if (sig.error) return "error";
   if (sig.waiting) return "waiting";
   if (sig.tool) return "tool";
@@ -28,31 +27,44 @@ function orbPic(sig: OrbSignal): OrbPic {
   return "idle";
 }
 
-function draw(state: OrbPic): string {
+function draw(state: CoreState): string {
   const c = document.createElement("canvas");
   c.width = c.height = 32;
   const g = c.getContext("2d")!;
-  const rim = RIM[state];
-  const disc = g.createRadialGradient(13, 11, 2, 16, 16, 15);
-  disc.addColorStop(0, "#2c2834");
-  disc.addColorStop(0.72, "#161420");
-  disc.addColorStop(1, rim);
-  g.fillStyle = disc;
+  const core = CORE[state];
+
+  // Rounded dark basalt tile.
+  g.fillStyle = "#11100e";
   g.beginPath();
-  g.arc(16, 16, 13, 0, 7);
+  g.roundRect(1, 1, 30, 30, 7);
   g.fill();
-  const glow = g.createRadialGradient(22, 22, 0, 22, 22, 10);
-  glow.addColorStop(0, `${rim}66`);
-  glow.addColorStop(1, "#0000");
-  g.globalCompositeOperation = "screen";
-  g.fillStyle = glow;
+
+  // Chamfered octagon frame in warm bone.
+  g.strokeStyle = "#f3efe7";
+  g.lineWidth = 2.6;
+  g.lineJoin = "round";
   g.beginPath();
-  g.arc(22, 22, 10, Math.PI * 0.4, Math.PI, false);
+  g.moveTo(10, 5);
+  g.lineTo(22, 5);
+  g.lineTo(27, 10);
+  g.lineTo(27, 22);
+  g.lineTo(22, 27);
+  g.lineTo(10, 27);
+  g.lineTo(5, 22);
+  g.lineTo(5, 10);
+  g.closePath();
+  g.stroke();
+
+  // Lit inner core in the active state colour.
+  g.fillStyle = core;
+  g.beginPath();
+  g.roundRect(11.5, 11.5, 9, 9, 2);
   g.fill();
+
   return c.toDataURL();
 }
 
-function show(state: OrbPic) {
+function show(state: CoreState) {
   if (!link) {
     link = document.querySelector<HTMLLinkElement>('link[rel="icon"]') ?? null;
     if (!link) {
@@ -70,7 +82,7 @@ function show(state: OrbPic) {
 export function watchFavicon(signal: () => OrbSignal | null) {
   const tick = () => {
     const sig = signal();
-    if (sig) show(orbPic(sig));
+    if (sig) show(coreState(sig));
   };
   tick();
   const timer = setInterval(tick, 600);

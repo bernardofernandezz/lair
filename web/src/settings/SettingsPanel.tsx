@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import type { Api, Config, MemoryStatus, SandboxMode, Settings } from "../api";
 import { modelName } from "../api";
+import { BrandMark } from "../Brand";
 import { isEffort, MODES, num } from "../models";
 import { SkillsTab } from "../skills/SkillsPanel";
 import { ModelsTab } from "./ModelsTab";
@@ -150,7 +151,7 @@ export function SettingsPanel({ api, open, onClose, tab: openOn, onModelsChanged
     <dialog ref={dialog} className="panel" onClose={onClose} aria-labelledby="settings-title">
       <header className="panel-head">
         <h2 id="settings-title">
-          <span className="pearl" aria-hidden />
+          <BrandMark size={22} />
           {T.settings}
         </h2>
         <button className="ghost" onClick={onClose}>

@@ -1,12 +1,11 @@
 {
   "name": "lair",
   "short_name": "lair",
-  "description": "Your own AI on your own hardware",
+  "description": "Your own AI, on your own metal.",
   "start_url": "/",
-  "scope": "/",
   "display": "standalone",
-  "background_color": "#1c1a22",
-  "theme_color": "#1c1a22",
+  "background_color": "#11100e",
+  "theme_color": "#11100e",
   "icons": [
     {
       "src": "/icon.svg",
