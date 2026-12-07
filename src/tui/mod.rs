@@ -40,7 +40,7 @@ use crate::store::Settings;
 use crate::turn::{self, Out};
 
 use state::{App, Mode, Overlay, TurnEffect, WarmStatus, filter_commands, filter_files, osc52_sequence};
-use theme::{CORAL, GOLD, LAVENDER, MINT, TEAL};
+use theme::{CORAL, GOLD, LAVENDER, MINT, MUTED, TEAL};
 
 /// Maximum redraw cadence during rapid token streaming (~60 fps).
 const STREAM_FRAME: Duration = Duration::from_millis(16);
@@ -48,6 +48,8 @@ const STREAM_FRAME: Duration = Duration::from_millis(16);
 const ANIM_TICK: Duration = Duration::from_millis(80);
 /// Workspace file cap for `@` mention autocomplete.
 const MAX_WORKSPACE_FILES: usize = 2000;
+/// How often the HUD re-reads memory and GPU offload.
+const HW_REFRESH: Duration = Duration::from_secs(3);
 
 #[derive(Clone, Debug)]
 pub enum Resume {
@@ -69,6 +71,7 @@ enum BgEvent {
     PeersUpdated,
     ModelsRescanned,
     Best(best::Event),
+    Hardware(crate::hw::Hardware, Vec<crate::engine::LoadedInfo>),
 }
 
 /// Restores terminal state unconditionally on drop or panic.
@@ -135,6 +138,7 @@ pub async fn run(lair: Arc<Lair>, opts: TuiOpts) -> Result<()> {
     if !initial_messages.is_empty() {
         app.hydrate_messages(&initial_messages);
     }
+    app.node_name = lair.node_name();
 
     // Install a panic hook that restores the user's terminal before printing a panic message.
     let prev_hook = std::panic::take_hook();
@@ -158,6 +162,7 @@ pub async fn run(lair: Arc<Lair>, opts: TuiOpts) -> Result<()> {
     let peer_task = spawn_peer_discovery(lair.clone(), bg_tx.clone());
     let mem_task = tokio::spawn(crate::memory::run(lair.clone()));
     let mut warm_task = start_model_warmup(&lair, &mut app, &bg_tx);
+    let hw_task = spawn_hw_refresh(lair.clone(), bg_tx.clone());
 
     let mut turn_rx: Option<mpsc::UnboundedReceiver<Out>> = None;
     let mut anim_interval = tokio::time::interval(ANIM_TICK);
@@ -258,6 +263,7 @@ pub async fn run(lair: Arc<Lair>, opts: TuiOpts) -> Result<()> {
     }
     peer_task.abort();
     mem_task.abort();
+    hw_task.abort();
     lair.stopping.send_replace(true);
     if let Some(run) = app.best.take() {
         run.close();
@@ -378,6 +384,22 @@ fn spawn_peer_discovery(lair: Arc<Lair>, tx: mpsc::UnboundedSender<BgEvent>) -> 
     })
 }
 
+/// Re-reads memory and loaded models off the UI thread: both can block (driver calls, the engine's slot lock).
+fn spawn_hw_refresh(lair: Arc<Lair>, tx: mpsc::UnboundedSender<BgEvent>) -> tokio::task::JoinHandle<()> {
+    tokio::spawn(async move {
+        loop {
+            tokio::time::sleep(HW_REFRESH).await;
+            let l = lair.clone();
+            let Ok((hw, loaded)) = tokio::task::spawn_blocking(move || (crate::hw::now(), l.models.ps())).await else {
+                continue;
+            };
+            if tx.send(BgEvent::Hardware(hw, loaded)).is_err() {
+                break;
+            }
+        }
+    })
+}
+
 fn start_model_warmup(
     lair: &Arc<Lair>,
     app: &mut App,
@@ -436,6 +458,19 @@ fn handle_bg_event(bg: BgEvent, app: &mut App, lair: &Lair) {
             app.set_toast("Models rescanned", TEAL);
         }
         BgEvent::Best(ev) => best::handle(ev, app),
+        BgEvent::Hardware(hw, loaded) => {
+            let layers: Vec<_> = loaded.into_iter().map(|l| (l.id, l.gpu_layers, l.layers)).collect();
+            let node = lair.node_name();
+            // Redraw only when something on screen changes: free memory moves on every read.
+            let changed = theme::mem_label(&hw) != theme::mem_label(&app.hw)
+                || layers != app.loaded_layers
+                || node != app.node_name
+                || matches!(app.overlay, Some(Overlay::Status));
+            app.hw = hw;
+            app.loaded_layers = layers;
+            app.node_name = node;
+            app.dirty |= changed;
+        }
     }
 }
 
@@ -1230,6 +1265,34 @@ fn execute_slash(
             let now = crate::audit::now();
             for e in recent {
                 app.push_notice("·", e.line(now), theme::SUBTEXT);
+            }
+        }
+        "machine" => {
+            app.models_cache = lair.models.list();
+            app.node_name = lair.node_name();
+            let peers: Vec<String> = lair.peers.found().into_iter().map(|p| p.name).collect();
+            if arg.is_empty() {
+                let here = std::iter::once((app.node_name.clone(), None));
+                for (name, node) in here.chain(peers.iter().map(|p| (p.clone(), Some(p.as_str())))) {
+                    let model = match state::machine_model(&app.models_cache, node) {
+                        Some(m) => format!("{}{}", m.id, if m.loaded { " · loaded" } else { "" }),
+                        None => "no chat models".to_owned(),
+                    };
+                    let (icon, place) = if node.is_none() { ("◆", " (here)") } else { ("⇄", "") };
+                    app.push_notice(icon, format!("{name}{place} · {model}"), TEAL);
+                }
+                app.push_notice("·", "/machine <name> switches to its model", MUTED);
+            } else {
+                let node = if arg.eq_ignore_ascii_case(&app.node_name) {
+                    Some(None)
+                } else {
+                    peers.iter().find(|p| p.eq_ignore_ascii_case(arg)).map(|p| Some(p.as_str()))
+                };
+                match node.map(|n| state::machine_model(&app.models_cache, n).map(|m| m.id.clone())) {
+                    Some(Some(id)) => switch_model(id, app, lair, bg_tx, warm_task),
+                    Some(None) => app.set_toast(format!("{arg} has no chat models"), GOLD),
+                    None => app.set_toast(format!("No machine {arg:?} online — /machine lists them"), CORAL),
+                }
             }
         }
         other => {

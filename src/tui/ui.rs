@@ -136,7 +136,7 @@ fn render_welcome(frame: &mut Frame, area: Rect, app: &App) {
         x: area.x.saturating_add(1),
         y: area.y.saturating_add(1),
         width: area.width.saturating_sub(2),
-        height: 3,
+        height: area.height.saturating_sub(1).min(4),
     };
     let cols = Layout::default()
         .direction(Direction::Horizontal)
@@ -186,10 +186,6 @@ fn render_welcome(frame: &mut Frame, area: Rect, app: &App) {
                 if entry.ctx > 0 {
                     line2.push(Span::styled(format!(" · {} ctx", theme::format_ctx(entry.ctx)), theme::muted()));
                 }
-                if entry.tps > 0.0 {
-                    let prefix = if entry.measured { "" } else { "~" };
-                    line2.push(Span::styled(format!(" · {prefix}{:.0} tok/s", entry.tps), theme::muted()));
-                }
             }
         }
     }
@@ -201,12 +197,12 @@ fn render_welcome(frame: &mut Frame, area: Rect, app: &App) {
         line3.push(Span::styled("  ⎇ ", Style::default().fg(LAVENDER)));
         line3.push(Span::styled(truncate_display(branch, 24), Style::default().fg(LAVENDER)));
     }
-    if app.peer_count > 0 {
-        let noun = if app.peer_count == 1 { "peer" } else { "peers" };
-        line3.push(Span::styled(format!("  ·  {} tailnet {noun}", app.peer_count), theme::teal()));
-    }
 
-    frame.render_widget(Paragraph::new(vec![Line::from(line1), Line::from(line2), Line::from(line3)]), cols[1]);
+    let line4 = hud_spans(app, info_w);
+    frame.render_widget(
+        Paragraph::new(vec![Line::from(line1), Line::from(line2), Line::from(line3), Line::from(line4)]),
+        cols[1],
+    );
 }
 
 /// Renders the compact top chrome + cached visible transcript window + minimal scrollbar.
@@ -219,9 +215,9 @@ fn render_transcript(frame: &mut Frame, area: Rect, app: &mut App) {
     // Compact 1-row top chrome bar
     let top = layout[0];
     let left_label = if app.conv_title.is_empty() { &app.workspace_short } else { &app.conv_title };
-    let model_short = truncate_display(&app.model, 28);
-    let right_text = format!("{model_short} · {} ", app.hw.backend);
-    let right_w = UnicodeWidthStr::width(right_text.as_str());
+    let mut right = hud_spans(app, (top.width as usize).saturating_sub(24));
+    right.push(Span::raw(" "));
+    let right_w: usize = right.iter().map(Span::width).sum();
     let left_budget = (top.width as usize).saturating_sub(right_w + 12);
 
     let left_spans = vec![
@@ -234,8 +230,7 @@ fn render_transcript(frame: &mut Frame, area: Rect, app: &mut App) {
     let gap = (top.width as usize).saturating_sub(left_w + right_w);
     let mut top_spans = left_spans;
     top_spans.push(Span::raw(" ".repeat(gap)));
-    top_spans.push(Span::styled(model_short, theme::teal()));
-    top_spans.push(Span::styled(format!(" · {} ", app.hw.backend), theme::muted()));
+    top_spans.extend(right);
     frame.render_widget(Paragraph::new(Line::from(top_spans)), top);
 
     // Subtle hairline separator under top chrome
@@ -396,7 +391,8 @@ fn render_status_strip(frame: &mut Frame, area: Rect, app: &App) {
         } else {
             SUBTEXT
         };
-        right.push(Span::styled(format!("{pct}% ctx"), Style::default().fg(pct_color)));
+        right.push(Span::styled("ctx ", theme::muted()));
+        right.push(Span::styled(theme::ctx_bar(pct), Style::default().fg(pct_color)));
         right.push(Span::styled("  ·  ", theme::muted()));
     }
     let (dot, effort_name, effort_color) = theme::effort_badge(app.effort);
@@ -910,6 +906,7 @@ fn render_status_modal(frame: &mut Frame, area: Rect, app: &App, lair: &Lair) {
 
     lines.push(Line::default());
     lines.push(Line::from(Span::styled(" Session & Environment", theme::bold_teal())));
+    lines.push(kv("Node", app.node_name.clone(), TEAL));
     lines.push(kv("Workspace", app.workspace_short.clone(), INK));
     lines.push(kv("Sandbox", app.sandbox_summary.clone(), GOLD));
     let peers = lair.peers.found();
@@ -988,6 +985,7 @@ fn render_help_modal(frame: &mut Frame, area: Rect) {
         row("/status", "Inspect hardware & loaded models"),
         row("/verify [cmd]", "Check agent edits; off to stop"),
         row("/escalate", "Retry last prompt on a bigger model"),
+        row("/machine [n]", "List machines / use one's model"),
         row("/exit", "Quit lair cleanly"),
         Line::default(),
         Line::from(Span::styled(" Type @ to autocomplete workspace files.", theme::muted())),
@@ -996,6 +994,53 @@ fn render_help_modal(frame: &mut Frame, area: Rect) {
 
     frame.render_widget(Paragraph::new(keys), cols[0]);
     frame.render_widget(Paragraph::new(cmds), cols[1]);
+}
+
+/// The live HUD: where the model runs, memory, GPU layers, speed and peers online, dropping the
+/// least telling parts first so it fits `max_w`.
+fn hud_spans(app: &App, max_w: usize) -> Vec<Span<'static>> {
+    let model = app.running_model();
+    let entry = app.models_cache.iter().find(|m| m.id == model);
+    // (priority: lower survives narrower terminals, spans), in display order.
+    let mut parts: Vec<(u8, Vec<Span<'static>>)> = Vec::new();
+    match entry.and_then(|m| m.node.clone()) {
+        Some(peer) => parts.push((0, vec![Span::styled(format!("⇢ {peer}"), theme::violet())])),
+        None => {
+            let here = if app.node_name.is_empty() { "local".to_owned() } else { app.node_name.clone() };
+            parts.push((0, vec![Span::styled("◆ ", theme::teal()), Span::styled(here, theme::subtext())]));
+            // Memory and layers are this machine's, so only shown when the model runs here.
+            if let Some(mem) = theme::mem_label(&app.hw) {
+                parts.push((2, vec![Span::styled(mem, theme::muted())]));
+            }
+            if let Some((_, gpu, layers)) = app.loaded_layers.iter().find(|(id, ..)| id == model) {
+                parts.push((4, vec![Span::styled(format!("{gpu}/{layers} GPU layers"), theme::muted())]));
+            }
+        }
+    }
+    let live = app.active_turn.as_ref().map_or(0.0, |t| t.live_tps());
+    let tps = [live, app.last_tps, entry.map_or(0.0, |m| m.tps)].into_iter().find(|&t| t > 0.0);
+    if let Some(tps) = tps {
+        parts.push((1, vec![Span::styled(format!("{tps:.0} tok/s"), theme::teal())]));
+    }
+    if app.peer_count > 0 {
+        let noun = if app.peer_count == 1 { "peer" } else { "peers" };
+        parts.push((3, vec![Span::styled(format!("⇄ {} {noun}", app.peer_count), theme::teal())]));
+    }
+    let width = |parts: &[(u8, Vec<Span>)]| -> usize {
+        parts.iter().flat_map(|(_, s)| s).map(Span::width).sum::<usize>() + 3 * parts.len().saturating_sub(1)
+    };
+    while width(&parts) > max_w {
+        let Some(drop) = parts.iter().enumerate().max_by_key(|(_, (p, _))| *p).map(|(i, _)| i) else { break };
+        parts.remove(drop);
+    }
+    let mut spans = Vec::new();
+    for (i, (_, part)) in parts.into_iter().enumerate() {
+        if i > 0 {
+            spans.push(Span::styled(" · ", theme::muted()));
+        }
+        spans.extend(part);
+    }
+    spans
 }
 
 fn hardware_badge(app: &App) -> String {
@@ -1087,10 +1132,19 @@ mod tests {
             Mode::Auto,
             None,
             PathBuf::from("/tmp/project"),
-            Hardware { backend: "vulkan", ram: 32_000_000_000, cores: 16, ..Default::default() },
+            Hardware {
+                backend: "vulkan",
+                ram: 32 * 1_073_741_824,
+                ram_free: 20 * 1_073_741_824,
+                cores: 16,
+                ..Default::default()
+            },
             models,
             "bubblewrap (auto)".into(),
         );
+        app.node_name = "atlas".into();
+        app.peer_count = 2;
+        app.loaded_layers = vec![("Qwen2.5-Coder-7B-Q4_K_M".into(), 20, 28)];
 
         // 1. Welcome state
         let mut term = Terminal::new(TestBackend::new(100, 28)).unwrap();
@@ -1100,6 +1154,16 @@ mod tests {
         assert!(screen.contains("Qwen2.5-Coder-7B-Q4_K_M"), "model name missing");
         assert!(screen.contains("high · /effort"), "effort pill missing");
         assert!(screen.contains("auto mode on"), "footer mode indicator missing");
+        assert!(screen.contains("◆ atlas · RAM 12.0/32.0 GB · 20/28 GPU layers · 48 tok/s · ⇄ 2 peers"), "{screen}");
+
+        // HUD degrades on narrow terminals: where the model runs and its speed stay.
+        for (w, gone) in [(60, "⇄"), (80, "GPU layers"), (120, "")] {
+            let mut t = Terminal::new(TestBackend::new(w, 24)).unwrap();
+            t.draw(|f| draw(f, &mut app, &lair)).unwrap();
+            let s = buffer_text(&t);
+            assert!(s.contains("◆ atlas") && s.contains("48 tok/s"), "{w} cols:\n{s}");
+            assert!(gone.is_empty() || !s.contains(gone), "{w} cols:\n{s}");
+        }
 
         // 2. Slash popup
         app.input.set("/mod");
@@ -1120,6 +1184,15 @@ mod tests {
         let chat_screen = buffer_text(&term);
         assert!(chat_screen.contains("Write a test"));
         assert!(chat_screen.contains("╭─ rust"));
+        assert!(chat_screen.contains("◆ atlas · RAM 12.0/32.0 GB"), "{chat_screen}");
+        for w in [60, 80, 120] {
+            let mut t = Terminal::new(TestBackend::new(w, 24)).unwrap();
+            t.draw(|f| draw(f, &mut app, &lair)).unwrap();
+            assert!(buffer_text(&t).contains("◆ atlas"), "{w} cols");
+        }
+        app.last_tokens = 13_763;
+        term.draw(|f| draw(f, &mut app, &lair)).unwrap();
+        assert!(buffer_text(&term).contains("ctx ▰▰▰▱▱ 42%"), "context bar missing");
 
         for overlay in [
             Overlay::Models { filter: String::new(), selected: 0 },

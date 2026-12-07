@@ -248,6 +248,25 @@ pub fn format_ctx(ctx: u32) -> String {
     }
 }
 
+/// Context fill as a 5-cell bar (`▰▰▰▱▱ 42%`); any use lights the first cell.
+pub fn ctx_bar(pct: u8) -> String {
+    let filled = usize::from(pct.min(100)).div_ceil(20);
+    format!("{}{} {pct}%", "▰".repeat(filled), "▱".repeat(5 - filled))
+}
+
+/// Memory the models run in, used / total: VRAM when there is a GPU, else RAM. `None` when unknown.
+pub fn mem_label(hw: &crate::hw::Hardware) -> Option<String> {
+    const GB: f64 = 1_073_741_824.0;
+    let (kind, total, free) =
+        if hw.gpus.is_empty() { ("RAM", hw.ram, hw.ram_free) } else { ("VRAM", hw.vram, hw.vram_free) };
+    match (total, free) {
+        (0, _) => None,
+        // macOS doesn't say how much RAM is free.
+        (t, 0) => Some(format!("{kind} {:.1} GB", t as f64 / GB)),
+        (t, f) => Some(format!("{kind} {:.1}/{:.1} GB", t.saturating_sub(f) as f64 / GB, t as f64 / GB)),
+    }
+}
+
 /// Formats an integer with thousands separators (`1,284`).
 pub fn format_count(n: usize) -> String {
     let s = n.to_string();
@@ -351,6 +370,23 @@ mod tests {
         assert_eq!(format_count(1_234_567), "1,234,567");
         assert_eq!(format_duration(Duration::from_millis(1450)), "1.5s");
         assert_eq!(format_duration(Duration::from_secs(75)), "1m 15s");
+    }
+
+    #[test]
+    fn hud_formatters() {
+        assert_eq!(ctx_bar(0), "▱▱▱▱▱ 0%");
+        assert_eq!(ctx_bar(1), "▰▱▱▱▱ 1%");
+        assert_eq!(ctx_bar(42), "▰▰▰▱▱ 42%");
+        assert_eq!(ctx_bar(100), "▰▰▰▰▰ 100%");
+        let gb = 1_073_741_824;
+        let mut hw = crate::hw::Hardware { ram: 32 * gb, ram_free: 20 * gb, ..Default::default() };
+        assert_eq!(mem_label(&hw).as_deref(), Some("RAM 12.0/32.0 GB"));
+        hw.gpus.push(crate::hw::Gpu::default());
+        hw.vram = 8 * gb;
+        hw.vram_free = 3 * gb;
+        assert_eq!(mem_label(&hw).as_deref(), Some("VRAM 5.0/8.0 GB"));
+        hw.vram = 0;
+        assert_eq!(mem_label(&hw), None);
     }
 
     #[test]

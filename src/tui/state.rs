@@ -91,6 +91,7 @@ pub static COMMANDS: &[SlashCommand] = &[
     SlashCommand { name: "escalate", aliases: &["bigger"], args: "", desc: "Retry the last prompt on a bigger model" },
     SlashCommand { name: "best", aliases: &[], args: "[N] <prompt>|apply|discard", desc: "Best of N tries by verify" },
     SlashCommand { name: "privacy", aliases: &[], args: "", desc: "What left this machine & what the agent did" },
+    SlashCommand { name: "machine", aliases: &[], args: "[name]", desc: "List machines or switch to one's model" },
     SlashCommand { name: "help", aliases: &["?"], args: "", desc: "Keyboard shortcuts & commands" },
     SlashCommand { name: "exit", aliases: &["quit", "q"], args: "", desc: "Exit lair" },
 ];
@@ -363,6 +364,10 @@ pub struct App {
     pub force_full_redraw: bool,
     /// A `/best` run waiting for `/best apply` or `/best discard`.
     pub best: Option<super::best::Run>,
+    /// This node's name, for the HUD.
+    pub node_name: String,
+    /// `(model, gpu_layers, layers)` of each locally loaded model, refreshed in the background.
+    pub loaded_layers: Vec<(String, u32, u32)>,
 }
 
 impl App {
@@ -418,6 +423,8 @@ impl App {
             dirty: true,
             force_full_redraw: false,
             best: None,
+            node_name: String::new(),
+            loaded_layers: Vec::new(),
         }
     }
 
@@ -814,6 +821,21 @@ impl App {
         let here = self.current_model_entry().map(key);
         self.models_cache.iter().filter(|m| !m.embedding && here.is_none_or(|h| key(m) > h)).max_by_key(|m| key(m))
     }
+
+    /// The concrete model behind `model`: itself, or what `auto` last routed to.
+    pub fn running_model(&self) -> &str {
+        if self.model != AUTO {
+            return &self.model;
+        }
+        self.blocks
+            .iter()
+            .rev()
+            .find_map(|b| match &b.block {
+                Block::Assistant { stats: Some(s), .. } => Some(s.model.as_str()),
+                _ => None,
+            })
+            .unwrap_or(AUTO)
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -828,6 +850,11 @@ pub struct ModelPickerRow {
     pub tps: f32,
     pub measured: bool,
     pub is_auto: bool,
+}
+
+/// The model `/machine` switches to on `node` (`None` is this one): its loaded chat model, else its largest.
+pub fn machine_model<'a>(models: &'a [ModelEntry], node: Option<&str>) -> Option<&'a ModelEntry> {
+    models.iter().filter(|m| !m.embedding && m.node.as_deref() == node).max_by_key(|m| (m.loaded, m.params, m.size))
 }
 
 /// Encodes `text` as an OSC 52 clipboard escape sequence supported by modern terminals, tmux, and SSH.
@@ -1209,5 +1236,30 @@ mod tests {
 
         let seq = osc52_sequence("hi");
         assert_eq!(seq, "\x1b]52;c;aGk=\x07");
+    }
+
+    #[test]
+    fn machine_model_prefers_loaded_then_largest_chat_model() {
+        let m = |id: &str, node: Option<&str>, loaded: bool, params: u64, size: u64, embedding: bool| ModelEntry {
+            id: id.into(),
+            node: node.map(Into::into),
+            loaded,
+            params,
+            size,
+            embedding,
+            ..Default::default()
+        };
+        let mut models = vec![
+            m("small", None, false, 1, 9, false),
+            m("big", None, false, 8, 5, false),
+            m("big-q8", None, false, 8, 8, false),
+            m("embed", None, false, 99, 99, true),
+            m("far@box", Some("box"), false, 70, 40, false),
+        ];
+        assert_eq!(machine_model(&models, None).unwrap().id, "big-q8");
+        assert_eq!(machine_model(&models, Some("box")).unwrap().id, "far@box");
+        assert!(machine_model(&models, Some("gone")).is_none());
+        models[0].loaded = true;
+        assert_eq!(machine_model(&models, None).unwrap().id, "small");
     }
 }
