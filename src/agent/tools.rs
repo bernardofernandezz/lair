@@ -10,6 +10,7 @@ use anyhow::{Context, Result, bail};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
+use crate::agent::sandbox::SandboxMode;
 use crate::config::Config;
 use crate::jail;
 use crate::lair::Lair;
@@ -25,6 +26,8 @@ pub struct Ctx<'l> {
     pub lair: &'l Lair,
     /// Web results already numbered in this turn, so citations stay unique across searches.
     pub sources: &'l mut usize,
+    /// The folder the file and command tools work in: the workspace, or a turn's own (see `turn::Input`).
+    pub workspace: &'l Path,
 }
 
 type Running<'a> = Pin<Box<dyn Future<Output = Result<String>> + Send + 'a>>;
@@ -60,7 +63,7 @@ pub static SPECS: &[Spec] = &[
         usage: r#"lists a folder in the workspace. {"path": "."}"#,
         needs_approval: false,
         ready: always,
-        run: |c, a| Box::pin(async move { list_dir(&c.lair.workspace, str_arg(a, "path").unwrap_or(".")) }),
+        run: |c, a| Box::pin(async move { list_dir(c.workspace, str_arg(a, "path").unwrap_or(".")) }),
     },
     Spec {
         name: "read_file",
@@ -69,7 +72,7 @@ pub static SPECS: &[Spec] = &[
         usage: r#"reads a text file from the workspace. {"path": "notes.md"}"#,
         needs_approval: false,
         ready: always,
-        run: |c, a| Box::pin(async move { read_file(&c.lair.workspace, req(a, "path")?) }),
+        run: |c, a| Box::pin(async move { read_file(c.workspace, req(a, "path")?) }),
     },
     Spec {
         name: "write_file",
@@ -78,7 +81,7 @@ pub static SPECS: &[Spec] = &[
         usage: r#"creates or replaces a file in the workspace. {"path": "notes.md", "content": "..."}"#,
         needs_approval: true,
         ready: always,
-        run: |c, a| Box::pin(async move { write_file(&c.lair.workspace, req(a, "path")?, req(a, "content")?) }),
+        run: |c, a| Box::pin(async move { write_file(c.workspace, req(a, "path")?, req(a, "content")?) }),
     },
     Spec {
         name: "edit_file",
@@ -89,7 +92,7 @@ pub static SPECS: &[Spec] = &[
         ready: always,
         run: |c, a| {
             Box::pin(async move {
-                edit_file(&c.lair.workspace, req(a, "path")?, req(a, "find")?, str_arg(a, "replace").unwrap_or(""))
+                edit_file(c.workspace, req(a, "path")?, req(a, "find")?, str_arg(a, "replace").unwrap_or(""))
             })
         },
     },
@@ -102,7 +105,7 @@ pub static SPECS: &[Spec] = &[
         ready: always,
         run: |c, a| {
             Box::pin(async move {
-                std::fs::remove_file(jail::existing(&c.lair.workspace, req(a, "path")?)?)?;
+                std::fs::remove_file(jail::existing(c.workspace, req(a, "path")?)?)?;
                 Ok("deleted".into())
             })
         },
@@ -118,7 +121,9 @@ pub static SPECS: &[Spec] = &[
         },
         needs_approval: true,
         ready: always,
-        run: |c, a| Box::pin(async move { run_command(&c.lair.workspace, req(a, "command")?).await }),
+        run: |c, a| {
+            Box::pin(async move { run_command_with(c.workspace, req(a, "command")?, c.lair.config().sandbox()).await })
+        },
     },
     Spec {
         name: "web_search",
@@ -327,18 +332,9 @@ fn edit_file(ws: &Path, path: &str, find: &str, replace: &str) -> Result<String>
     }
 }
 
-async fn run_command(ws: &Path, command: &str) -> Result<String> {
-    let shell = if cfg!(windows) { "powershell" } else { "sh" };
-    let flags: &[&str] = if cfg!(windows) { &["-NoProfile", "-NonInteractive", "-Command"] } else { &["-c"] };
-    let child = tokio::process::Command::new(shell)
-        .args(flags)
-        .arg(command)
-        .current_dir(ws)
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .kill_on_drop(true)
-        .spawn()?;
+pub(crate) async fn run_command_with(ws: &Path, command: &str, mode: SandboxMode) -> Result<String> {
+    let mut cmd = super::sandbox::command(ws, command, mode)?;
+    let child = cmd.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).kill_on_drop(true).spawn()?;
     let out = tokio::time::timeout(COMMAND_TIMEOUT, child.wait_with_output())
         .await
         .map_err(|_| anyhow::anyhow!("the command ran past {} s and was stopped", COMMAND_TIMEOUT.as_secs()))??;
@@ -362,6 +358,7 @@ async fn web_search(searxng: &str, http: &reqwest::Client, query: &str, sources:
         #[serde(default)]
         content: String,
     }
+    crate::egress::request(crate::egress::Kind::Web);
     let r: Results = http
         .get(format!("{}/search", searxng.trim_end_matches('/')))
         .query(&[("q", query), ("format", "json")])
@@ -399,7 +396,9 @@ async fn fetch_url(http: &reqwest::Client, url: &str) -> Result<String> {
         bail!("only http(s) URLs");
     }
     // A cut page still reads well enough; the model only sees the first few thousand characters anyway.
+    crate::egress::request(crate::egress::Kind::Web);
     let (headers, body, _) = crate::net::get_capped(http, url, FETCH_LIMIT).await?;
+    crate::egress::received(crate::egress::Kind::Web, body.len());
     let html = headers.get("content-type").and_then(|v| v.to_str().ok()).is_some_and(|t| t.contains("html"));
     Ok(if html {
         let text = html2text::from_read(body.as_slice(), 100).unwrap_or_default();
@@ -480,10 +479,12 @@ mod tests {
             true => "(Get-Location).Path; [Console]::Error.WriteLine('oops'); exit 3",
             false => "pwd; echo oops >&2; exit 3",
         };
-        let out = run_command(&t, script).await.unwrap();
-        assert!(out.starts_with("[exit code 3]"));
-        assert!(out.contains(t.file_name().unwrap().to_str().unwrap()));
-        assert!(out.contains("[stderr]\noops"));
+        for mode in [SandboxMode::default(), SandboxMode::Off] {
+            let out = run_command_with(&t, script, mode).await.unwrap();
+            assert!(out.starts_with("[exit code 3]"), "{mode}: {out}");
+            assert!(out.contains(t.file_name().unwrap().to_str().unwrap()), "{mode}: {out}");
+            assert!(out.contains("[stderr]\noops"), "{mode}: {out}");
+        }
     }
 
     #[test]

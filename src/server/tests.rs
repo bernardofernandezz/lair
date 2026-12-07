@@ -19,7 +19,7 @@ use crate::lair::{Lair, Parts};
 use crate::peers::Peers;
 use crate::store::Store;
 
-fn state(token: Option<&str>) -> Arc<AppState> {
+pub(crate) fn state(token: Option<&str>) -> Arc<AppState> {
     let http = reqwest::Client::new();
     // One workspace per server: tests run side by side, and some count the files in theirs.
     static N: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
@@ -51,14 +51,14 @@ fn state(token: Option<&str>) -> Arc<AppState> {
     Arc::new(AppState { lair: Arc::new(lair), token: token.map(str::to_owned), addr: "127.0.0.1:0".into() })
 }
 
-/// One request through the whole router; the body comes back as JSON (or a string, if it isn't).
-async fn call(
+/// One request through the whole router; returns status, headers, and JSON (or raw text).
+async fn call_raw(
     s: &Arc<AppState>,
     method: &str,
     path: &str,
     token: Option<&str>,
     body: Option<Value>,
-) -> (StatusCode, Value) {
+) -> (StatusCode, header::HeaderMap, Value) {
     let mut req = Request::builder().method(method).uri(path);
     if let Some(t) = token {
         req = req.header(header::AUTHORIZATION, format!("Bearer {t}"));
@@ -71,9 +71,22 @@ async fn call(
     let app = router(s.clone()).layer(MockConnectInfo(SocketAddr::from(([127, 0, 0, 1], 9))));
     let resp = app.oneshot(req).await.unwrap();
     let status = resp.status();
+    let headers = resp.headers().clone();
     let bytes = axum::body::to_bytes(resp.into_body(), 64 * 1024 * 1024).await.unwrap();
     let text = String::from_utf8_lossy(&bytes).into_owned();
-    (status, serde_json::from_str(&text).unwrap_or(Value::String(text)))
+    (status, headers, serde_json::from_str(&text).unwrap_or(Value::String(text)))
+}
+
+/// One request through the whole router; the body comes back as JSON (or a string, if it isn't).
+async fn call(
+    s: &Arc<AppState>,
+    method: &str,
+    path: &str,
+    token: Option<&str>,
+    body: Option<Value>,
+) -> (StatusCode, Value) {
+    let (status, _, body) = call_raw(s, method, path, token, body).await;
+    (status, body)
 }
 
 fn chat_model(s: &AppState) -> String {
@@ -152,6 +165,57 @@ async fn bad_requests_are_refused_before_anything_runs() {
             status == StatusCode::BAD_REQUEST && e["error"]["message"].as_str().unwrap().contains("embedding model")
         );
     }
+}
+
+#[tokio::test]
+async fn cors_opens_public_apis_and_preflights_before_auth_while_keeping_native_same_origin() {
+    let check_cors = |headers: &header::HeaderMap, label: &str| {
+        assert_eq!(
+            headers.get(header::ACCESS_CONTROL_ALLOW_ORIGIN).and_then(|v| v.to_str().ok()),
+            Some("*"),
+            "{label}"
+        );
+        assert_eq!(
+            headers.get(header::ACCESS_CONTROL_ALLOW_METHODS).and_then(|v| v.to_str().ok()),
+            Some("GET, POST, DELETE, OPTIONS"),
+            "{label}"
+        );
+        assert_eq!(
+            headers.get(header::ACCESS_CONTROL_ALLOW_HEADERS).and_then(|v| v.to_str().ok()),
+            Some("authorization, content-type, x-api-key, anthropic-version"),
+            "{label}"
+        );
+        assert_eq!(headers.get(header::ACCESS_CONTROL_MAX_AGE).and_then(|v| v.to_str().ok()), Some("86400"), "{label}");
+    };
+
+    // Preflight OPTIONS requests must succeed without credentials even when a token is configured.
+    let secured = state(Some("secret"));
+    for path in ["/v1/chat/completions", "/v1/messages", "/api/chat"] {
+        let (status, headers, _) = call_raw(&secured, "OPTIONS", path, None, None).await;
+        assert_eq!(status, StatusCode::NO_CONTENT, "{path}");
+        check_cors(&headers, path);
+    }
+
+    // Normal responses (including 401s) on /v1 and /api carry CORS headers.
+    let (status, headers, _) = call_raw(&secured, "GET", "/v1/models", None, None).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    check_cors(&headers, "GET /v1/models unauthorized");
+
+    let open = state(None);
+    for path in ["/v1/models", "/api/tags"] {
+        let (status, headers, _) = call_raw(&open, "GET", path, None, None).await;
+        assert_eq!(status, StatusCode::OK, "{path}");
+        check_cors(&headers, path);
+    }
+
+    // Native management routes stay same-origin (never emit wildcard CORS headers).
+    let (status, headers, _) = call_raw(&open, "GET", "/lair/v1/settings", None, None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(headers.get(header::ACCESS_CONTROL_ALLOW_ORIGIN).is_none());
+
+    let (status, headers, _) = call_raw(&secured, "OPTIONS", "/lair/v1/settings", None, None).await;
+    assert_ne!(status, StatusCode::NO_CONTENT);
+    assert!(headers.get(header::ACCESS_CONTROL_ALLOW_ORIGIN).is_none());
 }
 
 #[tokio::test]

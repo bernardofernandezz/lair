@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState, type CSSProperties, type FocusEvent, type KeyboardEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type FocusEvent, type KeyboardEvent } from "react";
 import { AUTO, modelName, type Effort, type ModelInfo } from "./api";
 import { pick } from "./i18n";
 import { ModelTags } from "./ModelTags";
 import { bareName, displayName, groupByNode, MODES, thousands } from "./models";
+import { computePickerLayout, type PickerLayout } from "./pickerLayout";
 
 const T = pick({
   en: {
@@ -12,7 +13,7 @@ const T = pick({
     on: (n: string) => `On ${n}`,
     here: "This machine",
     reasoning: "Reasoning",
-    more: "Get more models…",
+    more: "Manage & download models…",
     used: (u: string, s: string) => `${u} of ${s} context tokens used`,
     autoHint: "lair picks per message: the biggest model that is fast right now, here or on your other machines",
   },
@@ -23,7 +24,7 @@ const T = pick({
     on: (n: string) => `Em ${n}`,
     here: "Esta máquina",
     reasoning: "Raciocínio",
-    more: "Baixar mais modelos…",
+    more: "Gerenciar e baixar modelos…",
     used: (u: string, s: string) => `${u} de ${s} tokens de contexto usados`,
     autoHint: "o lair escolhe a cada mensagem: o maior modelo que está rápido agora, aqui ou nas suas outras máquinas",
   },
@@ -36,20 +37,40 @@ type Props = {
   effort: Effort;
   onEffort: (e: Effort) => void;
   disabled: boolean;
-  /** Opens the place to download more models; the link is hidden without it. */
   onMore?: () => void;
 };
 
-/** One chip for the model and its reasoning: "Qwen3 8B · Profundo". */
+/** One chip for the model and its reasoning: "Qwen3 30B-A3B · Deep". */
 export function ModelChip({ models, value, onChange, effort, onEffort, disabled, onMore }: Props) {
   const current = models.find((m) => m.id === value);
   const groups = groupByNode(models);
   const ordered = groups.flatMap(([, ms]) => ms);
   const [open, setOpen] = useState(false);
   const [hi, setHi] = useState(0);
+  const [layout, setLayout] = useState<PickerLayout>({ placement: "above", maxHeight: 440 });
   const root = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
   const list = useRef<HTMLUListElement>(null);
+
+  useLayoutEffect(() => {
+    if (!open) return;
+    const measure = () => {
+      const rect = button.current?.getBoundingClientRect();
+      if (!rect) return;
+      const viewportHeight = Math.min(window.innerHeight, window.visualViewport?.height ?? window.innerHeight);
+      const next = computePickerLayout(rect, viewportHeight);
+      setLayout((prev) =>
+        prev.placement === next.placement && prev.maxHeight === next.maxHeight ? prev : next,
+      );
+    };
+    measure();
+    window.addEventListener("resize", measure);
+    window.visualViewport?.addEventListener("resize", measure);
+    return () => {
+      window.removeEventListener("resize", measure);
+      window.visualViewport?.removeEventListener("resize", measure);
+    };
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;
@@ -67,9 +88,8 @@ export function ModelChip({ models, value, onChange, effort, onEffort, disabled,
     button.current?.focus();
   }
 
-  function pick(i: number) {
+  function pickModel(i: number) {
     onChange(ordered[i].id);
-    // A thinking model keeps the panel open so its reasoning can be set right away.
     if (!ordered[i].thinks) close();
   }
 
@@ -80,8 +100,8 @@ export function ModelChip({ models, value, onChange, effort, onEffort, disabled,
       ArrowUp: () => setHi((h) => Math.max(0, h - 1)),
       Home: () => setHi(0),
       End: () => setHi(last),
-      Enter: () => pick(hi),
-      " ": () => pick(hi),
+      Enter: () => pickModel(hi),
+      " ": () => pickModel(hi),
     };
     if (!moves[e.key]) return;
     e.preventDefault();
@@ -110,13 +130,25 @@ export function ModelChip({ models, value, onChange, effort, onEffort, disabled,
         onClick={() => setOpen((o) => !o)}
       >
         <span className="chip-label">{name}</span>
-        {current?.thinks && mode && <span className="chip-mode">{mode.label}</span>}
+        {current?.thinks && mode && (
+          <span className="chip-mode">
+            <span className="chip-dot" aria-hidden>
+              ·
+            </span>
+            {mode.label}
+          </span>
+        )}
         <svg viewBox="0 0 24 24" aria-hidden>
           <path d="M7 10l5 5 5-5" />
         </svg>
       </button>
       {open && (
-        <div className="picker-panel" role="dialog" aria-label={T.modelAndReasoning}>
+        <div
+          className={`picker-panel${layout.placement === "below" ? " is-below" : ""}`}
+          style={{ "--picker-max-h": `${layout.maxHeight}px` } as CSSProperties}
+          role="dialog"
+          aria-label={T.modelAndReasoning}
+        >
           <ul ref={list} role="listbox" tabIndex={0} aria-label={T.model} aria-activedescendant={`model-${hi}`} onKeyDown={onKey}>
             {groups.map(([node, ms]) => [
               groups.length > 1 && (
@@ -134,7 +166,7 @@ export function ModelChip({ models, value, onChange, effort, onEffort, disabled,
                     aria-selected={m.id === value}
                     className={i === hi ? "is-hi" : undefined}
                     onPointerEnter={() => setHi(i)}
-                    onClick={() => pick(i)}
+                    onClick={() => pickModel(i)}
                   >
                     <span className="option-name" title={m.id === AUTO ? T.autoHint : undefined}>
                       {displayName(m)}

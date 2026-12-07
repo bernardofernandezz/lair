@@ -6,6 +6,7 @@
 //! Results return in a `<tool_response>` user message, since older chat templates have no `tool` role.
 
 pub mod mcp;
+pub mod sandbox;
 pub mod tools;
 
 use std::collections::{HashMap, HashSet};
@@ -18,7 +19,7 @@ use tokio::sync::oneshot;
 
 use crate::util::partial_suffix;
 
-const OPEN: &str = "<tool_call>";
+pub(crate) const OPEN: &str = "<tool_call>";
 const CLOSE: &str = "</tool_call>";
 /// How a model calls a tool; shared by agent mode and the chat APIs' `tools`.
 pub const PROTOCOL: &str = "# Tools\n\
@@ -290,6 +291,21 @@ impl Py {
     }
 }
 
+/// GBNF for one Hermes call to a tool in `tools`, for a lazy grammar woken by [`OPEN`]: small models
+/// otherwise misspell tool names or break the JSON. The arguments stay any JSON object.
+pub fn call_grammar<'a>(tools: impl IntoIterator<Item = &'a str>) -> anyhow::Result<String> {
+    let names = serde_json::to_string(&tools.into_iter().collect::<Vec<_>>())?;
+    // Written by hand: properties keep this order, "name" first as models write it (a `Value` sorts keys).
+    let schema = format!(
+        r#"{{"type": "object", "properties": {{"name": {{"enum": {names}}}, "arguments": {{"type": "object"}}}},
+            "required": ["name", "arguments"], "additionalProperties": false}}"#
+    );
+    let call = llama_cpp_2::json_schema_to_grammar(&schema)
+        .map_err(|e| anyhow::anyhow!("tool call grammar: {e}"))?
+        .replacen("root ::=", "call ::=", 1);
+    Ok(format!("root ::= \"{OPEN}\" space call space \"{CLOSE}\"\n{call}"))
+}
+
 /// A call as the protocol writes it, for a conversation that carries one.
 pub fn render_call(name: &str, arguments: &Value) -> String {
     format!("{OPEN}{}{CLOSE}", serde_json::json!({ "name": name, "arguments": arguments }))
@@ -330,6 +346,11 @@ impl Approvals {
             self.always.lock().unwrap().entry(conv.to_owned()).or_default().insert(tool.to_owned());
         }
         Some(decision)
+    }
+
+    /// Allows `tool` in `conv` for good without asking, for turns nobody is there to approve.
+    pub fn allow(&self, conv: &str, tool: &str) {
+        self.always.lock().unwrap().entry(conv.to_owned()).or_default().insert(tool.to_owned());
     }
 
     /// Delivers the user's answer; false when no call with that id is waiting.
@@ -428,6 +449,15 @@ mod tests {
             .collect();
         assert_eq!(text, "Veja [o guia](http://x) e [list](1).");
         assert!(parsed(&run(&["[read_file(path=)]"])[0]).is_err());
+    }
+
+    #[test]
+    fn the_call_grammar_starts_at_the_trigger_and_names_only_offered_tools() {
+        let g = call_grammar(["list_dir", "my-mcp.tool"]).unwrap();
+        assert!(g.starts_with("root ::= \"<tool_call>\" space call space \"</tool_call>\"\n"), "{g}");
+        assert!(g.contains("call ::=") && !g[1..].contains("\nroot ::="), "{g}");
+        assert!(g.contains(r#"\"list_dir\""#) && g.contains(r#"\"my-mcp.tool\""#), "{g}");
+        assert!(g.contains(r#"call ::= "{" space name-kv "," space arguments-kv"#), "name first: {g}");
     }
 
     #[tokio::test]

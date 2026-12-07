@@ -59,9 +59,11 @@
         Write-Host "Added it to your PATH (new terminals pick it up)."
     }
     Write-Host ''
-    Write-Host '  lair serve     web UI and API on http://localhost:8080 (downloads a starter model the first time)'
-    Write-Host '  lair run       chat in the terminal'
-    Write-Host '  lair pull URL  download a .gguf model'
-    Write-Host '  lair list      show your models'
-    Write-Host '  lair update    switch to the latest release'
+    Write-Host '  lair serve            web UI and API on http://localhost:8080 (downloads a starter model the first time)'
+    Write-Host '  lair app              start lair and open it as a desktop app'
+    Write-Host '  lair run              chat in the terminal'
+    Write-Host '  lair pull <model>     download a model (Hugging Face, Ollama name, or .gguf URL)'
+    Write-Host '  lair list             show your models'
+    Write-Host '  lair service install  start lair automatically in the background'
+    Write-Host '  lair update           switch to the latest release'
 }

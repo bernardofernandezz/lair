@@ -1,0 +1,13 @@
+<pre class="term"><span class="p">$</span> lair list
+<span class="f">NAME              SOURCE     SIZE     QUANT</span>
+qwen3:8b          <span class="tag">ollama</span>     5.2 GB   Q4_K_M
+llama3.2:3b       <span class="tag">ollama</span>     2.0 GB   Q4_K_M
+gemma3:12b        <span class="tag">ollama</span>     8.1 GB   Q4_K_M  <span class="m">+ vision projector</span>
+Qwen3-30B-A3B     <span class="tag acc">lair</span>       18.6 GB  Q4_K_M
+
+<span class="m"># read in place from ~/.ollama/models — never copied, never modified</span>
+<span class="p">$</span> lair serve --port 11434
+<span class="ok">●</span> ready on <span class="b">http://localhost:11434</span>
+
+<span class="p">$</span> curl -s localhost:11434/api/chat -d '&#123;"model":"qwen3:8b","messages":[…]&#125;'
+<span class="m">&#123;"model":"qwen3:8b","message":&#123;"role":"assistant","content":"Sure — …"&#125;,"done":true&#125;</span></pre>

@@ -31,6 +31,7 @@ pub async fn run() -> Result<()> {
     let asset = asset()?;
     let http = net::download_client();
     // /releases/latest redirects to /releases/tag/<tag>, with no API token or rate limit involved.
+    crate::egress::request(crate::egress::Kind::Update);
     let resp = http.head(format!("{REPO}/releases/latest")).send().await?.error_for_status()?;
     let tag = resp.url().path_segments().and_then(|mut s| s.next_back()).unwrap_or_default().to_owned();
     if !tag.starts_with('v') {
@@ -63,11 +64,14 @@ pub async fn run() -> Result<()> {
 
 async fn install(http: &reqwest::Client, base: &str, asset: &str, tmp: &Path, exe: &Path) -> Result<()> {
     let file = format!("{asset}.tar.gz");
+    crate::egress::request(crate::egress::Kind::Update);
     let sums = http.get(format!("{base}/SHA256SUMS")).send().await?.error_for_status();
     let sums = sums.context("this release has no SHA256SUMS, so the download can't be verified")?.text().await?;
     let expected = checksum_for(&sums, &file).with_context(|| format!("SHA256SUMS doesn't list {file}"))?;
     let url = format!("{base}/{file}");
+    crate::egress::request(crate::egress::Kind::Update);
     let body = http.get(&url).send().await?.error_for_status()?.bytes().await?;
+    crate::egress::received(crate::egress::Kind::Update, body.len());
     if format!("{:x}", Sha256::digest(&body)) != expected {
         bail!("{file} doesn't match its checksum; the download is corrupted or was tampered with");
     }

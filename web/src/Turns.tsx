@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps } from "react";
+import { isValidElement, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type ReactElement } from "react";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { ToolCard } from "./agent/ToolCard";
@@ -10,23 +10,43 @@ import { hasText, type AssistantTurn, type Attached, type Turn } from "./parts";
 import { pick } from "./i18n";
 
 const T = pick({
-  en: { attached: "Document attached to the message", loading: "Loading ", preparing: "Getting the answer ready", skill: "Skill in use", sources: "Sources", thinking: "Thinking", thought: (s: number) => `Thought for ${s} s`, reasoning: "Reasoning" },
-  pt: { attached: "Documento anexado à mensagem", loading: "Carregando ", preparing: "Preparando a resposta", skill: "Skill ativada", sources: "Fontes", thinking: "Pensando", thought: (s: number) => `Pensou por ${s} s`, reasoning: "Raciocínio" },
+  en: {
+    attached: "Document attached to the message",
+    loading: "Loading ",
+    preparing: "Getting the answer ready",
+    skill: "Skill in use",
+    sources: "Sources",
+    thinking: "Thinking",
+    thought: (s: number) => `Thought for ${s} s`,
+    reasoning: "Reasoning",
+    copy: "Copy",
+    copied: "Copied",
+    code: "code",
+  },
+  pt: {
+    attached: "Documento anexado à mensagem",
+    loading: "Carregando ",
+    preparing: "Preparando a resposta",
+    skill: "Skill ativada",
+    sources: "Fontes",
+    thinking: "Pensando",
+    thought: (s: number) => `Pensou por ${s} s`,
+    reasoning: "Raciocínio",
+    copy: "Copiar",
+    copied: "Copiado",
+    code: "código",
+  },
 });
 
 type Props = {
   turns: Turn[];
-  /** The last turn is still streaming. */
   live: boolean;
-  /** Name of the model being loaded for this reply, if it is not in memory yet. */
   loading: string | false;
   onDecide: (callId: string, allow: boolean, always: boolean) => void;
-  /** Fetches a stored attachment as a blob URL (the token can't ride on an `<img>`). */
   fileUrl: (id: string) => Promise<string>;
   onOpen: (id: string) => void;
 };
 
-/** An attached image on a user turn: the local preview right after sending, the stored file later. */
 function Thumb({ a, fileUrl }: { a: Attached; fileUrl: Props["fileUrl"] }) {
   const [src, setSrc] = useState(a.src ?? null);
   useEffect(() => {
@@ -43,6 +63,41 @@ function Thumb({ a, fileUrl }: { a: Attached; fileUrl: Props["fileUrl"] }) {
     <span className="thumb" title={a.name}>
       {src ? <img src={src} alt={a.name} loading="lazy" /> : <span className="thumb-missing">{a.name}</span>}
     </span>
+  );
+}
+
+/** Framed code block with language indicator and one-click copy. */
+function CodeBlock({ children }: ComponentProps<"pre">) {
+  const [copied, setCopied] = useState(false);
+  let lang = "";
+  let raw = "";
+  if (isValidElement(children)) {
+    const el = children as ReactElement<{ className?: string; children?: unknown }>;
+    const match = /language-([^\s]+)/.exec(el.props.className ?? "");
+    if (match) lang = match[1];
+    raw = typeof el.props.children === "string" ? el.props.children.replace(/\n$/, "") : "";
+  }
+
+  function copy() {
+    if (!raw) return;
+    navigator.clipboard?.writeText(raw).then(() => {
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1600);
+    }, () => {});
+  }
+
+  return (
+    <div className="code-block">
+      <div className="code-head">
+        <span className="code-lang">{lang || T.code}</span>
+        {raw && (
+          <button type="button" className="code-copy" onClick={copy}>
+            {copied ? T.copied : T.copy}
+          </button>
+        )}
+      </div>
+      <pre>{children}</pre>
+    </div>
   );
 }
 
@@ -82,7 +137,7 @@ export function Turns({ turns, live, loading, onDecide, fileUrl, onOpen }: Props
                     </a>
                   ))}
                   {t.attachments?.filter((a) => !a.image).map((a, j) => (
-                    <span key={`${j}-${a.name}`} className={`ref-chip is-file`} title={T.attached}>
+                    <span key={`${j}-${a.name}`} className="ref-chip is-file" title={T.attached}>
                       <svg viewBox="0 0 24 24" aria-hidden>
                         <path d="M7 5h7l5 5v9a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zM13 5v6h6" />
                       </svg>
@@ -91,7 +146,7 @@ export function Turns({ turns, live, loading, onDecide, fileUrl, onOpen }: Props
                   ))}
                 </span>
               )}
-              {t.content}
+              {t.content && <div className="user-bubble">{t.content}</div>}
             </li>
           );
         }
@@ -133,7 +188,6 @@ function Reply({
   const sources = useMemo(() => sourcesOf(turn.parts), [turn.parts]);
   const text = turn.parts.map((p) => (p.kind === "text" ? p.text : "")).join("\n");
   const cited = citedIn(text, sources);
-  // Small models often skip citing: then every result searched is listed.
   const listed = (cited.length ? cited : [...sources.keys()]).map((n) => sources.get(n)!);
   const components = useMemo(
     () => ({
@@ -141,6 +195,7 @@ function Reply({
         const src = href?.startsWith("#src-") ? sources.get(Number(href.slice(5))) : undefined;
         return src ? <Cite source={src} /> : <a href={href} {...rest}>{children}</a>;
       },
+      pre: CodeBlock,
     }),
     [sources],
   );
@@ -190,7 +245,6 @@ function Reply({
   );
 }
 
-/** A source as a small badge with its domain, linking to the page. */
 function Cite({ source }: { source: Source }) {
   return (
     <a className="cite" href={source.url} target="_blank" rel="noreferrer noopener" title={`${source.n}. ${source.title}`}>
@@ -199,7 +253,6 @@ function Cite({ source }: { source: Source }) {
   );
 }
 
-/** The model's reasoning, kept visually apart from its answer: open while it thinks, folded once it answers. */
 function Reasoning({ text, thinking, ms }: { text: string; thinking: boolean; ms?: number }) {
   const [open, setOpen] = useState(thinking);
   const body = useRef<HTMLDivElement>(null);

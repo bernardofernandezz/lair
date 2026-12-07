@@ -286,6 +286,7 @@ async fn on_node(State(s): S, Query(q): Query<Vec<(String, String)>>, req: Reque
     if let Some(kind) = kind {
         out = out.header(header::CONTENT_TYPE, kind);
     }
+    crate::egress::request(crate::egress::Kind::Peers);
     let answer = match out.send().await {
         Ok(a) => a,
         Err(e) => return bad_gateway(anyhow::anyhow!("{node} didn't answer: {e}")).into_response(),

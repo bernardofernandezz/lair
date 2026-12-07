@@ -1,0 +1,36 @@
+---
+/** A page section: eyebrow + big title on the left, lede on the right, content below. */
+interface Props {
+  id: string;
+  eyebrow: string;
+  title: string;
+}
+const { id, eyebrow, title } = Astro.props;
+---
+<section class="sec" id={id}>
+  <div class="wrap">
+    <div class="head">
+      <div>
+        <div class="eyebrow">{eyebrow}</div>
+        <h2 set:html={title} />
+      </div>
+      <p><slot name="lede" /></p>
+    </div>
+    <slot />
+  </div>
+</section>
+
+<style>
+  .sec { border-bottom: 1px solid var(--line); padding: 120px 0; }
+  .head { display: grid; grid-template-columns: 1.1fr 1fr; gap: 48px 80px; align-items: end; }
+  .head > * { min-width: 0; }
+  .eyebrow { display: flex; align-items: center; gap: 12px; font: 500 13px/1 var(--mono); color: var(--ink-muted); margin-bottom: 28px; }
+  .eyebrow::after { content: ""; width: 48px; height: 1px; background: var(--line-strong); }
+  h2 { margin: 0; font-size: clamp(36px, 5vw, 60px); line-height: 1.04; letter-spacing: -0.03em; font-weight: 650; text-wrap: balance; }
+  p { margin: 0; font-size: 19px; line-height: 1.6; color: var(--ink-muted); text-wrap: pretty; }
+  @media (max-width: 1000px) { .head { grid-template-columns: 1fr; } }
+  @media (max-width: 640px) {
+    .sec { padding: 88px 0; }
+    p { font-size: 17px; }
+  }
+</style>

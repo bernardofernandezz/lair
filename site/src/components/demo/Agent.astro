@@ -1,0 +1,12 @@
+<pre class="term"><span class="f">AGENT · STEP 3 / 20</span>   <span class="m">workspace ~/.local/share/lair/workspace</span>
+
+<span class="ok">●</span> update_plan        <span class="m">1. read failing test  2. patch parser  3. run tests</span>
+<span class="ok">●</span> read_file          <span class="m">src/parser.rs</span>                              <span class="f">read-only · ran</span>
+<span class="ok">●</span> search_memory      <span class="m">"tokenizer edge case"</span>  <span class="m">→ 3 chats, 1 PDF</span>      <span class="f">read-only · ran</span>
+<span class="w">◆</span> run_command        <span class="b">cargo test parser</span>                          <span class="w">needs approval</span>
+
+  <span class="f">sandbox</span>   bwrap   <span class="f">writes</span>  workspace, /tmp   <span class="f">network</span>  <span class="w">blocked</span>
+
+  <span class="key acc">Allow once</span>  <span class="key">Allow for this chat</span>  <span class="key">Deny</span>
+
+<span class="m">  mcp.json · 2 servers hot-reloaded · every mcp__* call asks first</span></pre>

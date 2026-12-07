@@ -47,6 +47,10 @@ pub struct Lair {
     config: RwLock<Config>,
     /// This node's name when no setting names it.
     auto_name: String,
+    /// What the agent's file tools changed, so it can be undone.
+    pub checkpoints: crate::checkpoint::Checkpoints,
+    /// The last prompt each conversation sent a model, for the TUI's `/prompt`.
+    pub prompts: std::sync::Mutex<std::collections::HashMap<String, crate::turn::Sent>>,
 }
 
 /// What a node is made of; everything else in [`Lair`] starts empty.
@@ -90,6 +94,8 @@ impl Lair {
             config: RwLock::new(config),
             auto_name: p.auto_name,
             store: p.store,
+            checkpoints: Default::default(),
+            prompts: Default::default(),
         })
     }
 
@@ -118,6 +124,16 @@ impl Lair {
     /// This node's name when no setting names it: its Tailscale host name, else the host name.
     pub fn auto_name(&self) -> &str {
         &self.auto_name
+    }
+
+    /// Keeps `sent` as what `conv` last sent a model.
+    pub fn remember_prompt(&self, conv: &str, sent: crate::turn::Sent) {
+        let mut prompts = self.prompts.lock().unwrap();
+        // ponytail: a long-running server forgets them all past 64 conversations; an LRU if that bites.
+        if prompts.len() >= 64 && !prompts.contains_key(conv) {
+            prompts.clear();
+        }
+        prompts.insert(conv.to_owned(), sent);
     }
 
     pub fn node_name(&self) -> String {

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import type { Api, Config, MemoryStatus, Settings } from "../api";
+import type { Api, Config, MemoryStatus, SandboxMode, Settings } from "../api";
 import { modelName } from "../api";
+import { BrandMark } from "../Brand";
 import { isEffort, MODES, num } from "../models";
 import { SkillsTab } from "../skills/SkillsPanel";
 import { ModelsTab } from "./ModelsTab";
@@ -15,6 +16,15 @@ const T = pick({
     indexSaved: "Skills index saved.", index: "Skills index", indexHint: "Link to a JSON listing skills to browse and install; empty means no index.", save: "Save",
     generalSaved: "General settings saved.", searxng: "Web search (SearXNG)", searxngHint: "Link to a SearXNG instance set to answer in JSON. Without one, the agent can't search the web.",
     reasoning: "Default reasoning", reasoningHint: "Used when a chat doesn't pick a reasoning level.",
+    sandbox: "Agent command sandbox",
+    sandboxHint: "Isolates shell commands run by the agent to the workspace without network access.",
+    sandboxModes: [
+      { value: "auto" as SandboxMode, label: "Auto", hint: "use the OS sandbox when available" },
+      { value: "strict" as SandboxMode, label: "Strict", hint: "require an OS sandbox; refuse commands without one" },
+      { value: "off" as SandboxMode, label: "Off", hint: "run commands directly as your user" },
+    ],
+    sandboxActive: (backend: string) => `Active · ${backend}`,
+    sandboxInactive: "Inactive",
     hfToken: "Hugging Face token", hfTokenHint: "For gated or private models. Sent to huggingface.co only, and never shown again once saved.",
     hfTokenSet: "A token is saved; type a new one to replace it", hfTokenClear: "Remove token", hfTokenCleared: "Hugging Face token removed.",
     memory: "Memory", memoryOn: "Remember my chats and workspace files",
@@ -51,6 +61,15 @@ const T = pick({
     indexSaved: "Índice de skills salvo.", index: "Índice de skills", indexHint: "Endereço de um JSON que lista skills para navegar e instalar; vazio deixa sem índice.", save: "Salvar",
     generalSaved: "Configurações gerais salvas.", searxng: "Busca na web (SearXNG)", searxngHint: "Endereço de uma instância SearXNG configurada para responder em JSON. Sem ela, o agente não busca na web.",
     reasoning: "Raciocínio padrão", reasoningHint: "Usado quando a conversa não escolhe um nível de raciocínio.",
+    sandbox: "Sandbox de comandos do agente",
+    sandboxHint: "Isola comandos de shell do agente dentro do workspace e sem acesso à rede.",
+    sandboxModes: [
+      { value: "auto" as SandboxMode, label: "Automático", hint: "usar o sandbox do sistema quando disponível" },
+      { value: "strict" as SandboxMode, label: "Estrito", hint: "exigir um sandbox do sistema; recusar comandos sem ele" },
+      { value: "off" as SandboxMode, label: "Desligado", hint: "executar comandos diretamente como seu usuário" },
+    ],
+    sandboxActive: (backend: string) => `Ativo · ${backend}`,
+    sandboxInactive: "Inativo",
     hfToken: "Token do Hugging Face", hfTokenHint: "Para modelos restritos ou privados. Enviado só para huggingface.co, e nunca mais exibido depois de salvo.",
     hfTokenSet: "Há um token salvo; digite outro para substituir", hfTokenClear: "Remover token", hfTokenCleared: "Token do Hugging Face removido.",
     memory: "Memória", memoryOn: "Lembrar das minhas conversas e dos arquivos do workspace",
@@ -132,7 +151,7 @@ export function SettingsPanel({ api, open, onClose, tab: openOn, onModelsChanged
     <dialog ref={dialog} className="panel" onClose={onClose} aria-labelledby="settings-title">
       <header className="panel-head">
         <h2 id="settings-title">
-          <span className="pearl" aria-hidden />
+          <BrandMark size={22} />
           {T.settings}
         </h2>
         <button className="ghost" onClick={onClose}>
@@ -223,16 +242,28 @@ function SkillsIndex({ st, save }: { st: Settings; save: Save }) {
   );
 }
 
+const isSandboxMode = (v: string): v is SandboxMode => v === "auto" || v === "strict" || v === "off";
+
 function General({ st, save }: { st: Settings; save: Save }) {
+  const sb = st.system.sandbox;
   return (
     <form
       className="set-grid"
       onSubmit={(e) => {
         e.preventDefault();
         const reasoning = text(e.currentTarget, "reasoning");
+        const sandbox = text(e.currentTarget, "sandbox");
         // An empty token field means "leave it as it is": the saved one is never shown to be edited.
         const hfToken = text(e.currentTarget, "hfToken") || undefined;
-        save({ searxng: text(e.currentTarget, "searxng"), reasoning: reasoning && isEffort(reasoning) ? reasoning : undefined, hfToken }, T.generalSaved);
+        save(
+          {
+            searxng: text(e.currentTarget, "searxng"),
+            reasoning: reasoning && isEffort(reasoning) ? reasoning : undefined,
+            sandbox: sandbox && isSandboxMode(sandbox) ? sandbox : undefined,
+            hfToken,
+          },
+          T.generalSaved,
+        );
         e.currentTarget.querySelector<HTMLInputElement>("#set-hf-token")!.value = "";
       }}
     >
@@ -248,6 +279,21 @@ function General({ st, save }: { st: Settings; save: Save }) {
           ))}
         </select>
       </Field>
+      <Field id="set-sandbox" label={T.sandbox} hint={T.sandboxHint} flag={locked(st, "sandbox")}>
+        <select id="set-sandbox" name="sandbox" key={sb.mode} defaultValue={sb.mode} disabled={locked(st, "sandbox")}>
+          {T.sandboxModes.map((m) => (
+            <option key={m.value} value={m.value}>
+              {m.label}: {m.hint}
+            </option>
+          ))}
+        </select>
+      </Field>
+      <p className="sandbox-status" aria-live="polite">
+        <span className={`badge${sb.active ? " is-live" : sb.mode === "strict" ? " is-warn" : ""}`}>
+          {sb.active ? T.sandboxActive(sb.backend ?? "sandbox") : T.sandboxInactive}
+        </span>
+        <span>{sb.detail}</span>
+      </p>
       <Field id="set-hf-token" label={T.hfToken} hint={T.hfTokenHint} flag={locked(st, "hfToken")}>
         <input
           id="set-hf-token"
@@ -463,6 +509,14 @@ function System({ st }: { st: Settings }) {
         <div>
           <dt>{T.workspace}</dt>
           <dd className="mono">{st.system.workspace}</dd>
+        </div>
+        <div>
+          <dt>{T.sandbox}</dt>
+          <dd>
+            {st.system.sandbox.active
+              ? `${st.system.sandbox.backend} (${st.system.sandbox.mode})`
+              : `${T.sandboxInactive.toLowerCase()} (${st.system.sandbox.mode})`}
+          </dd>
         </div>
       </dl>
       <h3>{T.models}</h3>

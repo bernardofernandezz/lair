@@ -1,0 +1,61 @@
+---
+import Icon from "../components/Icon.astro";
+import InstallSwitcher from "../components/InstallSwitcher.astro";
+import Demo from "../components/Demo.astro";
+import { REPO } from "../data/site";
+---
+<section class="hero">
+  <div class="wrap frame">
+    <div class="copy">
+      <span class="pill"><span class="led" aria-hidden="true"></span><span>Zero telemetry · MIT licensed<span class="hide-sm"> · one Rust binary</span></span></span>
+      <h1>Your hardware picks the model.<br /><span class="dim">Your machines become one AI.</span></h1>
+      <p class="lede">lair reads your CPU, RAM and every GPU, downloads the best model that fits, and serves it with <strong>OpenAI, Ollama and Anthropic APIs</strong> on one port. Built on llama.cpp. Nothing leaves hardware you own.</p>
+      <InstallSwitcher id="hero" />
+      <div class="ctas">
+        <a class="btn btn-ink" href={REPO}><Icon name="gh" size={19} />View on GitHub</a>
+        <a class="btn btn-line" href="#ollama">Switch from Ollama<Icon name="arrow" /></a>
+      </div>
+      <ul class="facts">
+        <li><Icon name="chip" size={16} />Metal · Vulkan · CUDA · CPU</li>
+        <li><Icon name="box" size={16} />Linux · macOS · Windows</li>
+        <li><Icon name="seal" size={16} />SHA-256 verified, SLSA provenance</li>
+      </ul>
+    </div>
+    <Demo />
+  </div>
+</section>
+
+<style>
+  .hero { position: relative; border-bottom: 1px solid var(--line); overflow: hidden; }
+  .hero::before {
+    content: ""; position: absolute; inset: 0; pointer-events: none; opacity: 0.55;
+    background-image: radial-gradient(var(--line-strong) 1px, transparent 1px);
+    background-size: 28px 28px;
+    mask-image: radial-gradient(ellipse 70% 55% at 50% 30%, black, transparent 80%);
+  }
+  .frame { position: relative; border-inline: 1px solid var(--line); padding-top: 88px; }
+  .copy { text-align: center; padding-inline: 24px; }
+  .pill {
+    display: inline-flex; align-items: center; gap: 10px;
+    padding: 6px 14px; border: 1px solid var(--line-strong); border-radius: var(--r-md);
+    background: var(--surface); font-size: 14px; color: var(--ink-muted);
+  }
+  h1 {
+    margin: 28px auto 0; max-width: 1000px;
+    font-size: clamp(38px, 5.6vw, 64px); line-height: 1.02; letter-spacing: -0.035em; font-weight: 650;
+    text-wrap: balance;
+  }
+  .dim { color: var(--ink-muted); }
+  .lede { margin: 26px auto 0; max-width: 640px; font-size: 19px; line-height: 1.6; color: var(--ink-muted); text-wrap: pretty; }
+  .lede strong { color: var(--ink); font-weight: 600; }
+  .ctas { display: flex; justify-content: center; gap: 12px; margin-top: 22px; flex-wrap: wrap; }
+  .facts { display: flex; justify-content: center; flex-wrap: wrap; gap: 8px 28px; margin: 30px 0 0; padding: 0; list-style: none; font-size: 15px; color: var(--ink-muted); }
+  .facts li { display: flex; align-items: center; gap: 8px; }
+  .facts :global(svg) { color: var(--ink-faint); }
+  @media (max-width: 640px) {
+    .frame { padding-top: 88px; border-inline: 0; }
+    .lede { font-size: 17px; }
+    .pill { font-size: 13px; }
+    .hide-sm { display: none; }
+  }
+</style>

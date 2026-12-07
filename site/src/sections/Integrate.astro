@@ -1,0 +1,34 @@
+---
+import Section from "../components/Section.astro";
+import Rows from "../components/Rows.astro";
+import { doc } from "../data/site";
+---
+<Section id="integrate" eyebrow="Integrate" title="Point the tools you already use at one port">
+  <Fragment slot="lede">OpenAI, Ollama and Anthropic APIs on <code>:8080</code> with CORS, tool calling on any chat model, grammar-constrained JSON and local embeddings.</Fragment>
+  <div class="split">
+    <div>
+      <h3>Claude Code, locally</h3>
+      <p class="sub">Native Messages API with streaming, tools, thinking and images.</p>
+      <pre class="code"><span class="p">$</span> lair serve --ctx 32768
+<span class="p">$</span> ANTHROPIC_BASE_URL=http://localhost:8080 \
+  ANTHROPIC_API_KEY=local claude
+
+<span class="f"># claude-* names map to auto, or pin one:</span>
+<span class="p">$</span> ANTHROPIC_MODEL=Qwen3-8B-Q4_K_M claude</pre>
+      <Rows rows={[["Endpoints", "/v1/messages · /count_tokens"], ["Prefix cache", "cache_read_input_tokens"]]} />
+    </div>
+    <div>
+      <h3>Any OpenAI SDK</h3>
+      <p class="sub">Change the base URL. Keep your code.</p>
+      <pre class="code"><span class="k">from</span> openai <span class="k">import</span> OpenAI
+
+client = OpenAI(base_url=<span class="s">"http://localhost:8080/v1"</span>,
+                api_key=<span class="s">"local"</span>)
+client.chat.completions.create(
+    model=<span class="s">"auto"</span>,
+    response_format=&#123;<span class="s">"type"</span>: <span class="s">"json_object"</span>&#125;,
+    messages=[&#123;<span class="s">"role"</span>: <span class="s">"user"</span>, <span class="s">"content"</span>: <span class="s">"…"</span>&#125;])</pre>
+      <Rows rows={[["Endpoints", "/v1/chat/completions · /embeddings · /models"], ["Configs", "Continue, Zed, Aider, Cline", doc("docs/integrations.md")]]} />
+    </div>
+  </div>
+</Section>

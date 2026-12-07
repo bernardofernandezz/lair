@@ -1,0 +1,57 @@
+---
+import Icon from "./Icon.astro";
+import { NAV, REPO, VERSION, doc } from "../data/site";
+---
+<header>
+  <div class="wrap">
+    <a class="logo" href="#" aria-label="lair home"><Icon name="mark" size={26} />lair</a>
+    <a class="ver" href={doc("CHANGELOG.md")} aria-label={`What changed in version ${VERSION}`}>v{VERSION} →</a>
+    <nav aria-label="Primary">
+      {NAV.map((n) => <a href={n.href}>{n.label}</a>)}
+    </nav>
+    <div class="actions">
+      <button class="icon-btn" id="theme" type="button" aria-label="Toggle color theme">
+        <Icon name="sun" class="to-light" />
+        <Icon name="moon" class="to-dark" />
+      </button>
+      <a class="icon-btn" href={REPO} aria-label="lair on GitHub"><Icon name="gh" /></a>
+      <a class="btn btn-accent btn-sm" href="#install">Install lair</a>
+    </div>
+  </div>
+</header>
+
+<style>
+  header {
+    position: sticky; top: 0; z-index: 50;
+    background: var(--glass); backdrop-filter: blur(14px) saturate(1.2);
+    border-bottom: 1px solid var(--line);
+  }
+  .wrap { display: flex; align-items: center; gap: 24px; height: 64px; position: relative; }
+  .logo { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 21px; letter-spacing: -0.02em; }
+  .ver {
+    position: absolute; left: 0; top: 100%;
+    font: 500 12px/1 var(--mono); background: var(--ink); color: var(--bg);
+    padding: 9px 14px; border-radius: 0 0 var(--r-md) var(--r-md);
+    transition: background 0.15s var(--ease);
+  }
+  .ver:hover { background: var(--accent); color: var(--accent-ink); }
+  nav { display: flex; gap: 2px; margin-left: auto; }
+  nav a { padding: 7px 12px; border-radius: var(--r-md); font-size: 15px; color: var(--ink-muted); transition: color 0.15s, background 0.15s; }
+  nav a:hover { color: var(--ink); background: var(--raised); }
+  .actions { display: flex; align-items: center; gap: 8px; }
+  :global([data-theme="light"] .to-light, [data-theme="dark"] .to-dark) { display: none; }
+  @media (max-width: 1000px) {
+    nav { display: none; }
+    .actions { margin-left: auto; }
+  }
+</style>
+
+<script>
+  const root = document.documentElement;
+  document.getElementById("theme")!.addEventListener("click", () => {
+    root.dataset.theme = root.dataset.theme === "light" ? "dark" : "light";
+    try {
+      localStorage.setItem("lair-theme", root.dataset.theme);
+    } catch {}
+  });
+</script>

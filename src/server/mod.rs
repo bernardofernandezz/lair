@@ -3,7 +3,7 @@ use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use axum::extract::{ConnectInfo, DefaultBodyLimit, OriginalUri, Path, Request, State};
-use axum::http::{StatusCode, Uri, header};
+use axum::http::{HeaderValue, Method, StatusCode, Uri, header};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
@@ -45,6 +45,7 @@ pub struct AppState {
 /// Every route: the APIs behind the token check, and the web UI for the rest.
 fn router(state: Arc<AppState>) -> Router {
     let auth = middleware::from_fn_with_state(state.clone(), require_token);
+    let cors_layer = middleware::from_fn(cors);
     let v1 = Router::new()
         .route("/models", get(openai::models))
         .route("/models/{id}", get(openai::model))
@@ -57,8 +58,13 @@ fn router(state: Arc<AppState>) -> Router {
         .route("/session", post(create_session))
         .route_layer(auth.clone())
         .fallback(no_route)
-        .layer(DefaultBodyLimit::max(API_BODY));
-    let ollama = ollama::routes().route_layer(auth.clone()).fallback(no_route).layer(DefaultBodyLimit::max(API_BODY));
+        .layer(DefaultBodyLimit::max(API_BODY))
+        .layer(cors_layer.clone());
+    let ollama = ollama::routes()
+        .route_layer(auth.clone())
+        .fallback(no_route)
+        .layer(DefaultBodyLimit::max(API_BODY))
+        .layer(cors_layer);
     let native = native::routes(&state).route_layer(auth).fallback(no_route);
     Router::new().nest("/v1", v1).nest("/api", ollama).nest("/lair/v1", native).fallback(web_ui).with_state(state)
 }
@@ -128,6 +134,22 @@ async fn terminated() {
 #[cfg(not(unix))]
 async fn terminated() {
     std::future::pending().await
+}
+
+/// Allows browser-based local clients (Open WebUI, custom frontends) to call `/v1` and `/api` from
+/// another origin. Runs outside `require_token` because browsers never send credentials on preflight.
+async fn cors(req: Request, next: Next) -> Response {
+    let mut resp =
+        if req.method() == Method::OPTIONS { StatusCode::NO_CONTENT.into_response() } else { next.run(req).await };
+    let h = resp.headers_mut();
+    h.insert(header::ACCESS_CONTROL_ALLOW_ORIGIN, HeaderValue::from_static("*"));
+    h.insert(header::ACCESS_CONTROL_ALLOW_METHODS, HeaderValue::from_static("GET, POST, DELETE, OPTIONS"));
+    h.insert(
+        header::ACCESS_CONTROL_ALLOW_HEADERS,
+        HeaderValue::from_static("authorization, content-type, x-api-key, anthropic-version"),
+    );
+    h.insert(header::ACCESS_CONTROL_MAX_AGE, HeaderValue::from_static("86400"));
+    resp
 }
 
 /// With a token set, a request needs it, unless it comes from a machine in this node's tailnet.

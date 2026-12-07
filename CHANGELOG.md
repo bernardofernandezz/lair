@@ -2,69 +2,70 @@
 
 ## Unreleased
 
-- Anthropic API: `/v1/messages` (streaming, tools, thinking, images) and `/v1/messages/count_tokens`,
-  so Claude Code and other Anthropic clients run on local models. `x-api-key` is accepted as the
-  token, and `claude-…` model names mean `auto`.
-- Ollama names: `lair pull qwen3`, `/api/pull` with `llama3.2:3b` and the like map to fixed Hugging
-  Face repos. Models Ollama already downloaded are listed under their Ollama names, read in place.
-- Linux arm64 builds (Raspberry Pi 4 and later, Jetson, Graviton), picked by `install.sh` and `lair update`.
-- Homebrew: `brew tap bernardofernandezz/lair https://github.com/bernardofernandezz/lair && brew install bernardofernandezz/lair/lair`.
-  Each release regenerates `Formula/lair.rb`.
-- The agent takes up to 20 tool steps per reply instead of 8; `--max-steps` (`LAIR_MAX_STEPS`) sets it.
+- **Refreshed web UI:** new lair emblem, favicon and PWA icon, a basalt-and-ember palette, and a system/dark/light theme switch. The empty screen now shows a hardware and models summary, and the model picker opens above or below so it is never clipped.
+- **Full-screen interactive TUI (`lair tui` and `lair run`):** Claude Code-inspired terminal interface styled with lair's Obsidian + Pearl palette, backed directly by local GGUF/Ollama models and Tailscale peers. Features cached streaming Markdown and syntax-highlighted code blocks, collapsible reasoning blocks (`Ctrl+T`), cycleable `agent` / `auto` / `chat` modes (`Shift+Tab`), inline tool approval cards with mini diffs, `/` command and `@` workspace file autocomplete, `/model` and `/resume` pickers, `/status` hardware & GPU offload inspector, OSC 52 `/copy`, synchronized 60 fps rendering, and `--plain` fallback for line-by-line or piped output.
+- **Reliable agent on small models:** tool calls are constrained by a lazy llama.cpp grammar once the model opens `<tool_call>` (only offered tools, valid JSON arguments; reasoning stays on). `--verify "<cmd>"` (or `/verify` in the TUI) checks the agent's file edits before it answers and feeds failures back, up to 3 rounds. `/escalate` retries the last prompt on the largest model available, local or on a peer.
+- **Live hardware & mesh HUD in the TUI:** where the model runs, VRAM/RAM used, GPU layers offloaded, tok/s, peers online and a context bar, refreshed in the background. `/machine [name]` lists your machines or switches to one's model mid-conversation.
+- **Best of N (`/best [N] <prompt>`):** runs 2–4 agent attempts in parallel throwaway git worktrees, judges them with the verify command, and offers the smallest passing diff to `/best apply`.
+- **Visible privacy:** an egress meter (`⛨ local` in the TUI footer until something leaves the machine), an append-only audit log of every agent tool call (`<data>/audit.jsonl`, `lair audit`), and `/privacy` to see both.
+- **Undo & transparency:** `/undo [N]` reverts the agent's file edits per tool call, `/timeline` lists them, and `/prompt` shows exactly what the model last received with its sampling params. `scripts/tui-bench.py` measures first frame, key latency, idle CPU and memory (see docs/benchmarks.md).
 
 ## 1.0.0
 
-lair now works out what to run and how. It reads the hardware, ranks what is on Hugging Face for it,
-estimates speed before a download, fits each model to the memory that is free, keeps several models
-in memory, and can pick the model per message.
+First major release. lair now reads your hardware, picks and tunes the right GGUF models automatically, shares them across your Tailscale machines, speaks OpenAI, Ollama, and Anthropic APIs on one port, runs an OS-sandboxed MCP-capable agent with local semantic memory, and integrates smoothly into desktop workflows.
 
-### The right model for your machine
+### Hardware auto-pick, tuning & MoE speed estimates
 
-- **Hardware:** CPU, cores, total and free RAM (macOS included), each GPU with total and free
-  memory, the backend in use and whether lair runs inside WSL. Shown in Settings → Models.
-- **Live recommendations:** the suggestions come from what is trending and most downloaded on
-  Hugging Face plus the repos lair curates, each judged against the machine and listed with its
-  reasons. The best pick is the biggest model from a trusted publisher that runs fully and fast at
-  4 bits or better. The fixed list of nine repos remains as the offline fallback.
-- **First run:** `lair serve` on an empty folder downloads the best model for the machine (6 GB at
-  most) instead of always Qwen3 4B, which is now the fallback.
-- **Speed estimates:** every generation is timed; from those measurements lair estimates tokens per
-  second for models not installed yet. `lair bench` measures on purpose.
-- **Per-model tuning:** GPU layers and context size are fitted per model when it loads (llama.cpp's
-  own fit), from 8,192 up to 32,768 tokens of context. `--gpu-layers` and `--ctx` no longer default
-  to 99 and 8192; set them to override the fit for every model. New `--threads`.
-- **Several models in memory:** as many as fit; different models generate at the same time, and the
-  one idle longest is unloaded when a new one needs the room.
-- **`auto`:** a model id that picks, per request, among local models and the ones on other nodes.
-  Nodes now tell each other how busy and how fast they are.
+- **Hardware probing:** detects CPU, cores, total and free RAM, each GPU with total and free memory, active backend (Metal, Vulkan, CUDA, or CPU), and WSL environments; shown in **Settings → Models**.
+- **Live Hugging Face recommendations:** ranks trending and most-downloaded GGUF repos alongside curated picks against your machine, with clear fit reasons and an offline fallback.
+- **Smart first run:** `lair serve` on an empty models folder downloads the best model for your machine (up to 6 GB, falling back to Qwen3 4B offline) — and skips downloading automatically if Ollama models are already present.
+- **MoE-aware pre-download speed estimates:** every generation calibrates local GPU/CPU bandwidth so lair estimates `~tok/s` for models before you download them, pricing Mixture-of-Experts models (`Qwen3-30B-A3B`, `gpt-oss`, etc.) by their active weights per token instead of total file size.
+- **Per-model VRAM & context fitting:** fits GPU offload layers and context length (`8,192` up to `32,768` tokens) per model against live free memory at load time. `--gpu-layers`, `--ctx`, and `--threads` override the automatic fit.
+- **Multi-model memory pool:** keeps multiple models resident concurrently, serves different models at the same time, reuses KV-cache prompt prefixes across turns, and evicts the longest-idle model when a new one needs room.
 
-### Downloads
+### Multi-machine Tailscale mesh & `auto` routing
 
-- Resume: an interrupted download continues from where it stopped.
-- Verified: files are checked against the SHA-256 Hugging Face publishes before they become models.
-- Gated and private repos, with `HF_TOKEN` or a token saved in Settings (sent to huggingface.co only).
-- Models split into several files are listed and downloaded as one.
-- `lair rm`, and delete and unload buttons in Settings → Models.
+- **`auto` per-message routing:** choosing **Auto** (or `"model": "auto"`) picks the largest fast model available across your local machine and Tailscale peers, factoring in what is loaded and how busy each node is (images always route to a local vision model).
+- **Remote node management:** inspect a peer's hardware and installed models from **Settings → Models**, download/load/unload/delete remotely, or pull straight onto another node from the CLI with `lair pull <model> --node <name>`.
 
-### APIs
+### APIs (Anthropic, OpenAI & Ollama) & CORS
 
-- OpenAI: `/v1/completions`, `/v1/embeddings`, `/v1/models/{id}`; `response_format` (`json_object`,
-  `json_schema`), `stop`, `top_k`, `min_p`, `repeat_penalty`, `tool_choice`,
-  `stream_options.include_usage`; several tool calls in one reply; real token counts on replies that
-  end in a tool call; timings on every response.
-- Ollama: `/api/pull`, `/api/ps`, `/api/delete`, `/api/embed`, `/api/embeddings`; `format`,
-  `keep_alive`, `raw`, durations; `/api/tags` and `/api/show` report family, parameter count and
-  quantization read from the GGUF.
+- **Anthropic Messages API (Claude Code):** native `POST /v1/messages` (streaming, tools, thinking, inline images, KV-cache `cache_read_input_tokens`) and `POST /v1/messages/count_tokens`. Accepts `x-api-key` for `LAIR_TOKEN`, and maps `claude-*` model names to `auto`.
+- **OpenAI API:** `/v1/chat/completions`, `/v1/completions`, `/v1/embeddings`, `/v1/models`, and `/v1/models/{id}` with `response_format` (`json_object` and grammar-constrained `json_schema`), `stop`, `top_k`, `min_p`, `repeat_penalty`, `tool_choice`, `reasoning_effort`, `stream_options.include_usage`, parallel tool calls, and response timings.
+- **Ollama API:** `/api/chat`, `/api/generate`, `/api/embed`, `/api/embeddings`, `/api/tags`, `/api/show`, `/api/ps`, `/api/pull`, `/api/delete`, and `/api/version`, including `format`, `think`, `keep_alive`, `raw`, GGUF family/parameter/quant details, and durations.
+- **CORS support:** API endpoints handle CORS headers and preflight requests cleanly for browser-based clients and local tools.
 
-### Memory
+### Ollama zero-copy store & downloads
 
-- Chats and workspace documents are indexed in SQLite and searched by words and, with an embedding
-  model, by meaning. The agent has a `search_memory` tool, and a chat is shown clearly related
-  passages before it answers. On by default; turn it off or clear it in Settings → General.
+- **Zero-copy `~/.ollama/models` support:** reads models Ollama already downloaded directly in place (including `OLLAMA_MODELS`), **including vision projectors (`mmproj`)**, without duplicating or ever modifying Ollama's blobs. `lair list` displays them alongside lair models tagged `(ollama)` and `(vision)`.
+- **Ollama library names:** `lair pull qwen3`, `llama3.2:3b`, `gemma3`, `deepseek-r1:7b`, `gpt-oss`, `bge-m3`, and `/api/pull` map common Ollama names to trusted Hugging Face GGUF repos.
+- **Resumable, SHA-256 verified downloads:** interrupted Hugging Face downloads resume from `.part` files, every file is verified against Hugging Face's published SHA-256 LFS digest before activation, split multi-file GGUFs download and list as one model, gated/private repos work with `HF_TOKEN` (sent to `huggingface.co` only), and `lair rm` / **Settings → Models** manage deletion and unloading.
+
+### Agent, MCP, OS sandboxing & local memory
+
+- **MCP servers:** reads `<data>/mcp.json` (Claude Desktop / Cursor format), exposes tools as `mcp__<server>__<tool>` behind explicit approval cards, and hot-reloads whenever `mcp.json` changes.
+- **Longer, structured agent runs:** `update_plan` checklist tool, automatic compaction of older tool results so long tasks stay within context, and up to 20 tool steps per reply by default (`--max-steps` / `LAIR_MAX_STEPS`).
+- **OS-level `run_command` sandboxing:** `--sandbox auto|strict|off` (`LAIR_SANDBOX`, configurable in Settings, default `auto`) isolates approved shell commands with Linux `bwrap` (read-only root, writable workspace, ephemeral `/tmp`, `--unshare-net`) and macOS `/usr/bin/sandbox-exec` (Seatbelt), with live status reported under `/lair/v1/settings`.
+- **Local hybrid memory:** indexes SQLite conversations and workspace files (text, code, Markdown, PDFs) with FTS5 full-text search and optional local embeddings (`bge-m3`). Exposed via `search_memory` in agent mode and automatic relevant-passage recall in chat, toggleable and clearable in **Settings → General**.
+
+### Benchmarking (`lair bench`)
+
+- **Reproducible Ollama comparison & JSON output:** `lair bench` adds `--compare-ollama <url>`, `--ollama-model <name>`, `--runs <n>`, `--tokens <n>`, and `--json` for deterministic cold-load and median throughput comparisons, alongside `scripts/bench-vs-ollama.sh` and `docs/benchmarks.md`.
+
+### Desktop mode, autostart & tray helpers
+
+- **One-command desktop launch:** `lair app` starts lair in the background if needed and opens it in a standalone browser app window; `lair serve --open` opens the UI once listening.
+- **Background autostart service:** `lair service install|status|uninstall` installs and manages native user services across macOS (LaunchAgent), Linux (`systemd --user` + `.desktop` launcher), and Windows (hidden Startup launcher).
+- **PWA & native tray helpers:** added Web App Manifest and app icon for browser PWA installation, plus lightweight native menu-bar / system-tray helpers under `packaging/desktop/` (macOS Swift app, Windows PowerShell tray, Linux GTK/AppIndicator tray).
+
+### Platforms, packaging & supply-chain security
+
+- **Linux arm64 builds:** prebuilt binaries for Raspberry Pi 4+, Jetson, and AWS Graviton, auto-selected by `install.sh` and `lair update`.
+- **Package manager support:** automated Homebrew formula updates (`Formula/lair.rb`), Nix flake (`flake.nix`), and release-generated Scoop (`lair.json`, `lair-cpu.json`), Winget (`winget/*.yaml`), and AUR (`aur/PKGBUILD`) manifests bundled in `lair-packaging-manifests.tar.gz`.
+- **SLSA provenance & optional code signing:** GitHub Releases attach verifiable SLSA build provenance attestations (`actions/attest-build-provenance`) for all release tarballs and `SHA256SUMS`, and support optional macOS Developer ID signing/notarization and Windows Authenticode signing via repository secrets.
 
 ### Changed
 
-- The server starts with no models (download one from the UI) instead of exiting.
-- Text the backend sends to models and API clients is in English throughout.
-- `DELETE /lair/v1/hub/downloads` takes `repo` and `file` as query parameters; downloads are told
-  apart by repo as well as file name.
+- The server starts cleanly even with an empty models folder (so you can download a model from **Settings → Models**) instead of exiting.
+- Backend prompts, errors, and API messages are in English throughout.
+- `DELETE /lair/v1/hub/downloads` takes `repo` and `file` as query parameters so downloads are identified by both repo and filename.

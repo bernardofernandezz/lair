@@ -1,0 +1,35 @@
+---
+import Section from "../components/Section.astro";
+import { FEATURES } from "../data/site";
+---
+<Section id="features" eyebrow="Everything else" title="One binary.<br />No accounts, no seats, no cloud.">
+  <Fragment slot="lede">Everything here ships in the MIT-licensed release. Run <code>lair serve</code> and open <code>localhost:8080</code>.</Fragment>
+  <div class="list">
+    {FEATURES.map((f) => (
+      <div class="feat">
+        <div>
+          <h4>{f.title}<span>{f.items.length}</span></h4>
+          <p>{f.blurb}</p>
+        </div>
+        <ul>{f.items.map((i) => <li>{i}</li>)}</ul>
+      </div>
+    ))}
+  </div>
+</Section>
+
+<style>
+  .list { margin-top: 72px; border-top: 1px solid var(--line); }
+  .feat { display: grid; grid-template-columns: 1fr 2.4fr; gap: 40px; padding: 36px 0; border-bottom: 1px solid var(--line); }
+  h4 { margin: 0; font-size: 21px; font-weight: 600; letter-spacing: -0.015em; }
+  h4 span { color: var(--ink-faint); font-weight: 400; margin-left: 8px; font-size: 16px; }
+  p { margin: 8px 0 0; color: var(--ink-muted); font-size: 15.5px; }
+  ul { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0 28px; margin: 0; padding: 0; list-style: none; }
+  li { padding: 12px 0; border-bottom: 1px solid var(--line); font-size: 15.5px; }
+  li:nth-last-child(-n + 3) { border-bottom: 0; }
+  @media (max-width: 1000px) { .feat { grid-template-columns: 1fr; gap: 20px; } }
+  @media (max-width: 640px) {
+    ul { grid-template-columns: 1fr; }
+    li:nth-last-child(-n + 3) { border-bottom: 1px solid var(--line); }
+    li:last-child { border-bottom: 0; }
+  }
+</style>

@@ -1,0 +1,26 @@
+---
+import type { Row } from "../data/site";
+
+/** Spec rows: a term on the left, a mono value on the right. */
+interface Props {
+  rows: Row[];
+  flush?: boolean;
+}
+const { rows, flush } = Astro.props;
+---
+<dl class:list={["rows", { flush }]}>
+  {rows.map(([dt, dd, href]) => <div class="row"><dt>{dt}</dt><dd>{href ? <a href={href}>{dd} →</a> : dd}</dd></div>)}
+</dl>
+
+<style>
+  .rows { margin: 28px 0 0; }
+  .rows.flush { margin: 0; }
+  .row { display: flex; align-items: baseline; justify-content: space-between; gap: 24px; padding: 18px 0; border-top: 1px solid var(--line); }
+  dt { font-size: 19px; font-weight: 600; flex: none; }
+  dd { margin: 0; font: 13.5px/1.5 var(--mono); color: var(--ink-muted); text-align: right; }
+  dd a:hover { color: var(--ink); }
+  @media (max-width: 640px) {
+    .row { flex-direction: column; gap: 4px; }
+    dd { text-align: left; }
+  }
+</style>

@@ -42,6 +42,23 @@ const BATCH: u32 = 2048;
 /// GPU memory left free on each device when fitting: the desktop, the driver and other apps use some.
 const VRAM_MARGIN: usize = 1 << 30;
 
+/// The regex that wakes a lazy grammar at the first trigger word (llama.cpp feeds the grammar from the
+/// capture group on); `after_thought` skips words the model only muses about while reasoning.
+fn trigger_pattern(words: &[String], after_thought: bool) -> String {
+    let escape = |w: &str| {
+        w.chars().fold(String::new(), |mut s, c| {
+            if r".*+?^${}()|[]\".contains(c) {
+                s.push('\\');
+            }
+            s.push(c);
+            s
+        })
+    };
+    let words: Vec<String> = words.iter().map(|w| escape(w)).collect();
+    let skip = if after_thought { format!(r"[\s\S]*?{}", escape(CLOSE)) } else { String::new() };
+    format!(r"^{skip}[\s\S]*?({})[\s\S]*$", words.join("|"))
+}
+
 /// The grammar that makes an answer match a JSON schema; `{}` accepts any JSON value.
 pub fn schema_grammar(schema: &serde_json::Value) -> Result<String> {
     llama_cpp_2::json_schema_to_grammar(&schema.to_string()).map_err(|e| anyhow!("unusable JSON schema: {e}"))
@@ -54,7 +71,7 @@ pub struct ModelInfo {
     pub path: PathBuf,
     /// Emits a `<think>` block before answering.
     pub thinks: bool,
-    /// The multimodal projector found next to the model; with it the model sees images.
+    /// The multimodal projector found next to the model or in its Ollama manifest; with it the model sees images.
     pub mmproj: Option<PathBuf>,
     pub meta: Meta,
     /// Bytes on disk, every part of a split model counted.
@@ -453,9 +470,9 @@ impl Engine {
         }
         let images: Vec<&PathBuf> = msgs.iter().flat_map(|m| &m.images).collect();
         let (loaded, load_us) = self.acquire(model_id)?;
-        // Raw completion has no reasoning block to sort out, and a grammar leaves no room for one.
+        // Raw completion has no reasoning block to sort out, and a grammar leaves no room for one (a lazy one does).
         let thinks = info.thinks && !p.raw;
-        let reasoning = if p.grammar.is_some() { Reasoning::Off } else { p.reasoning };
+        let reasoning = if p.grammar.is_some() && p.grammar_triggers.is_empty() { Reasoning::Off } else { p.reasoning };
         let done = lock(&loaded).with_dependent_mut(|model, session| {
             let n_ctx = session.ctx.n_ctx() as usize;
             let started = Instant::now();
@@ -519,7 +536,13 @@ impl Engine {
 
             let mut chain = Vec::new();
             if let Some(g) = &p.grammar {
-                chain.push(LlamaSampler::grammar(model, g, "root").map_err(|e| anyhow!("unusable grammar: {e}"))?);
+                let grammar = if p.grammar_triggers.is_empty() {
+                    LlamaSampler::grammar(model, g, "root")
+                } else {
+                    let pattern = trigger_pattern(&p.grammar_triggers, thinks && reasoning != Reasoning::Off);
+                    LlamaSampler::grammar_lazy_patterns(model, g, "root", &[pattern], &[])
+                };
+                chain.push(grammar.map_err(|e| anyhow!("unusable grammar: {e}"))?);
             }
             if p.repeat_penalty > 0.0 && p.repeat_penalty != 1.0 {
                 chain.push(LlamaSampler::penalties(model.n_vocab(), 64, p.repeat_penalty, 0.0, 0.0));
@@ -581,6 +604,8 @@ impl Engine {
                             break Finish::Length;
                         }
                         session.feed(&mut batch, &close)?;
+                        // A lazy grammar waits for the thought to end, and sees only what the sampler accepts.
+                        sampler.accept_many(&close);
                         split.close(&mut emit);
                     }
                 }
@@ -656,8 +681,27 @@ fn normalized(v: &[f32]) -> Vec<f32> {
     if norm == 0.0 { v.to_vec() } else { v.iter().map(|x| x / norm).collect() }
 }
 
+/// Pairs non-Ollama models with `.gguf` projectors in their folder; Ollama models keep whatever
+/// projector their manifest named and never pick up unrelated `.gguf` projectors.
+fn assign_projectors(catalog: &mut [ModelInfo], from_ollama: &[bool], projectors: &[PathBuf]) {
+    let gguf_paths: Vec<PathBuf> =
+        catalog.iter().zip(from_ollama).filter(|(_, ollama)| !**ollama).map(|(m, _)| m.path.clone()).collect();
+    for (m, &ollama) in catalog.iter_mut().zip(from_ollama) {
+        if !ollama {
+            m.mmproj = gguf::projector_for(&m.path, &gguf_paths, projectors);
+        }
+    }
+}
+
 /// Every usable model under `paths`. Files already in `known` are not probed again.
 fn scan(backend: &LlamaBackend, paths: &[PathBuf], known: &[ModelInfo]) -> Vec<ModelInfo> {
+    struct Candidate {
+        path: PathBuf,
+        id: Option<String>,
+        mmproj: Option<PathBuf>,
+        from_ollama: bool,
+    }
+
     let mut files = Vec::new();
     for p in paths {
         if let Err(e) = gguf::collect_gguf(p, &mut files) {
@@ -666,32 +710,40 @@ fn scan(backend: &LlamaBackend, paths: &[PathBuf], known: &[ModelInfo]) -> Vec<M
     }
     files.sort();
     let (projectors, files): (Vec<_>, Vec<_>) = files.into_iter().partition(|p| gguf::is_mmproj(&file_name(p)));
-    let ollama = paths.iter().flat_map(|p| ollama_store::models(p)).map(|(id, path)| (path, Some(id)));
+    let gguf_models = files.into_iter().map(|path| Candidate { path, id: None, mmproj: None, from_ollama: false });
+    let ollama = paths.iter().flat_map(|p| ollama_store::models(p)).map(|m| Candidate {
+        path: m.path,
+        id: Some(m.name),
+        mmproj: m.mmproj,
+        from_ollama: true,
+    });
     let mut catalog: Vec<ModelInfo> = Vec::new();
-    for (path, named) in files.into_iter().map(|p| (p, None)).chain(ollama) {
-        let Some(id) = named.or_else(|| gguf::model_id(&file_name(&path)).map(str::to_owned)) else { continue };
-        let Ok(size) = gguf::parts(&path).iter().map(|p| p.metadata().map(|m| m.len())).sum::<std::io::Result<u64>>()
+    let mut from_ollama: Vec<bool> = Vec::new();
+    for c in gguf_models.chain(ollama) {
+        let Some(id) = c.id.or_else(|| gguf::model_id(&file_name(&c.path)).map(str::to_owned)) else { continue };
+        let Ok(size) = gguf::parts(&c.path).iter().map(|p| p.metadata().map(|m| m.len())).sum::<std::io::Result<u64>>()
         else {
-            eprintln!("skipping {}: some of its parts are missing", path.display());
+            eprintln!("skipping {}: some of its parts are missing", c.path.display());
             continue;
         };
         if catalog.iter().any(|m| m.id == id) {
-            eprintln!("skipping {}: another model is already called {id}", path.display());
+            eprintln!("skipping {}: another model is already called {id}", c.path.display());
             continue;
         }
-        if let Some(m) = known.iter().find(|m| m.path == path) {
-            catalog.push(ModelInfo { mmproj: None, size, ..m.clone() });
+        if let Some(m) = known.iter().find(|m| m.path == c.path) {
+            catalog.push(ModelInfo { id, mmproj: c.mmproj, size, ..m.clone() });
+            from_ollama.push(c.from_ollama);
             continue;
         }
-        match probe(backend, &path) {
-            Ok((thinks, meta)) => catalog.push(ModelInfo { id, path, thinks, mmproj: None, meta, size }),
-            Err(e) => eprintln!("skipping {}: {e:#}", path.display()),
+        match probe(backend, &c.path) {
+            Ok((thinks, meta)) => {
+                catalog.push(ModelInfo { id, path: c.path, thinks, mmproj: c.mmproj, meta, size });
+                from_ollama.push(c.from_ollama);
+            }
+            Err(e) => eprintln!("skipping {}: {e:#}", c.path.display()),
         }
     }
-    let all: Vec<PathBuf> = catalog.iter().map(|m| m.path.clone()).collect();
-    for m in &mut catalog {
-        m.mmproj = gguf::projector_for(&m.path, &all, &projectors);
-    }
+    assign_projectors(&mut catalog, &from_ollama, &projectors);
     catalog
 }
 
@@ -743,6 +795,35 @@ pub(crate) mod tests {
         assert_eq!(normalized(&[0.0, 0.0]), [0.0, 0.0]);
     }
 
+    #[test]
+    fn ollama_projectors_are_preserved_and_isolated_from_gguf_projectors() {
+        let model = |id: &str, path: &str, mmproj: Option<&str>| ModelInfo {
+            id: id.into(),
+            path: PathBuf::from(path),
+            thinks: false,
+            mmproj: mmproj.map(PathBuf::from),
+            meta: Meta::default(),
+            size: 100,
+        };
+        let mut catalog = vec![
+            model("gemma", "/gguf/gemma-Q4_K_M.gguf", None),
+            model("gemma3:4b", "/ollama/blobs/sha256-aaaa", Some("/ollama/blobs/sha256-bbbb")),
+            model("qwen3:8b", "/ollama/blobs/sha256-cccc", None),
+        ];
+        let from_ollama = [false, true, true];
+        let projectors =
+            vec![PathBuf::from("/gguf/mmproj-model-f16.gguf"), PathBuf::from("/ollama/blobs/mmproj-stray-f16.gguf")];
+        assign_projectors(&mut catalog, &from_ollama, &projectors);
+
+        assert_eq!(catalog[0].mmproj, Some(PathBuf::from("/gguf/mmproj-model-f16.gguf")));
+        assert_eq!(
+            catalog[1].mmproj,
+            Some(PathBuf::from("/ollama/blobs/sha256-bbbb")),
+            "Ollama vision model keeps its manifest projector"
+        );
+        assert_eq!(catalog[2].mmproj, None, "Ollama text model never picks up a stray .gguf projector");
+    }
+
     /// The one engine a test process may have (llama.cpp allows a single backend), with the models
     /// the environment names, if any.
     pub(crate) fn test_engine() -> Arc<Engine> {
@@ -774,6 +855,7 @@ pub(crate) mod tests {
             repeat_penalty: 0.0,
             stop: vec![],
             grammar: None,
+            grammar_triggers: vec![],
             raw: false,
         }
     }
@@ -853,6 +935,41 @@ pub(crate) mod tests {
         let raw = Params { raw: true, max_tokens: 8, ..test_params() };
         let (thought, answer, _) = run(engine, &id, &ask("The capital of France is"), &raw);
         assert!(thought.is_empty() && answer.contains("Paris"), "{answer:?}");
+    }
+
+    #[test]
+    #[ignore = "needs LAIR_TEST_MODEL=/path/to/model.gguf"]
+    fn the_tool_grammar_leaves_text_free_and_makes_calls_name_an_offered_tool() {
+        let _alone = REAL_MODEL.blocking_lock();
+        let engine = &*test_engine();
+        let id = chat_model(engine).id;
+        let ask = |text: &str| [Msg { role: "user".into(), content: text.into(), ..Default::default() }];
+        let lazy = Params {
+            grammar: Some(crate::agent::call_grammar(["list_dir"]).unwrap()),
+            grammar_triggers: vec![crate::agent::OPEN.into()],
+            max_tokens: 12,
+            ..test_params()
+        };
+        let (_, answer, _) = run(engine, &id, &ask("Just say hello."), &lazy);
+        assert!(answer.to_lowercase().contains("hello"), "untriggered, the answer is free: {answer:?}");
+        // This model never writes the tag itself, so a word it does write shows the trigger waking a grammar.
+        let wake = Params {
+            grammar: Some(r#"root ::= "Paris" " is in TEXAS.""#.into()),
+            grammar_triggers: vec!["Paris".into()],
+            ..lazy.clone()
+        };
+        let (_, answer, _) = run(engine, &id, &ask("In one short sentence: where is Paris?"), &wake);
+        assert!(answer.ends_with("Paris is in TEXAS."), "{answer:?}");
+
+        // Eager, so the call comes out whatever the model's habits; it asks for `ls`, the grammar offers `list_dir`.
+        let eager = Params { grammar_triggers: vec![], max_tokens: 40, ..lazy };
+        let (_, answer, _) = run(engine, &id, &ask("Call the tool ls on the current folder."), &eager);
+        let mut split = crate::agent::CallSplit::new([]);
+        let call = split.push(&answer).into_iter().chain(split.finish()).find_map(|p| match p {
+            crate::agent::Piece::Call { parsed, .. } => Some(parsed),
+            crate::agent::Piece::Text(_) => None,
+        });
+        assert!(matches!(&call, Some(Ok(c)) if c.name == "list_dir" && c.arguments.is_object()), "{answer:?}");
     }
 
     #[test]

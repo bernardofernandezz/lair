@@ -1,0 +1,106 @@
+---
+import Icon, { type IconName } from "./Icon.astro";
+import Hardware from "./demo/Hardware.astro";
+import Ollama from "./demo/Ollama.astro";
+import Mesh from "./demo/Mesh.astro";
+import ClaudeCode from "./demo/ClaudeCode.astro";
+import Agent from "./demo/Agent.astro";
+
+/** Each tab shows one terminal session from ./demo. Add a session: write the file, add a row here. */
+const groups: { label: string; tabs: { id: string; label: string; icon: IconName; title: string; Panel: typeof Hardware }[] }[] = [
+  {
+    label: "Run",
+    tabs: [
+      { id: "hw", label: "Hardware pick", icon: "chip", title: "~ — lair serve", Panel: Hardware },
+      { id: "ol", label: "Ollama drop-in", icon: "swap", title: "~ — zero re-downloads", Panel: Ollama },
+      { id: "mesh", label: "Mesh", icon: "mesh", title: "laptop — lair across the tailnet", Panel: Mesh },
+    ],
+  },
+  {
+    label: "Build",
+    tabs: [
+      { id: "cc", label: "Claude Code", icon: "term", title: "~/code/app — claude", Panel: ClaudeCode },
+      { id: "ag", label: "Agent", icon: "bot", title: "lair — agent mode", Panel: Agent },
+    ],
+  },
+];
+const all = groups.flatMap((g) => g.tabs);
+---
+<div class="demo">
+  <div class="tabs" role="tablist" aria-label="What lair does">
+    {groups.map((g) => (
+      <>
+        <span class="grp" aria-hidden="true">{g.label}</span>
+        {g.tabs.map((t) => (
+          <button role="tab" id={`t-${t.id}`} aria-controls={`p-${t.id}`} aria-selected={t === all[0] ? "true" : "false"} tabindex={t === all[0] ? 0 : -1}>
+            <Icon name={t.icon} size={16} />{t.label}
+          </button>
+        ))}
+      </>
+    ))}
+  </div>
+
+  <div class="window">
+    <div class="bar">
+      <Icon name="mark" size={16} />
+      <span class="title">{all[0].title}</span>
+      <span class="status"><span class="led" aria-hidden="true"></span>:8080 up</span>
+    </div>
+    <div>
+      {all.map((t) => (
+        <div role="tabpanel" id={`p-${t.id}`} aria-labelledby={`t-${t.id}`} data-title={t.title} hidden={t !== all[0]}>
+          <t.Panel />
+        </div>
+      ))}
+    </div>
+  </div>
+  <p class="note">Example sessions. Models and speeds depend on your hardware.</p>
+</div>
+
+<style>
+  .demo { position: relative; margin-top: 72px; padding: 0 24px 64px; }
+  .tabs {
+    display: flex; align-items: center; gap: 2px; width: fit-content; max-width: 100%; margin: 0 auto 24px;
+    padding: 4px; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surface);
+    overflow-x: auto; scrollbar-width: none;
+  }
+  .grp { font: 500 11px/1 var(--mono); letter-spacing: 0.12em; text-transform: uppercase; color: var(--ink-faint); padding: 0 10px 0 12px; white-space: nowrap; }
+  button + .grp { border-left: 1px solid var(--line); margin-left: 8px; padding-left: 18px; }
+  button {
+    display: flex; align-items: center; gap: 8px; white-space: nowrap;
+    border: 0; background: transparent; color: var(--ink-muted); cursor: pointer;
+    font: 500 15px/1 "Bricolage Grotesque", system-ui, sans-serif; padding: 10px 14px; border-radius: var(--r-md);
+    transition: color 0.15s, background 0.15s;
+  }
+  button:hover { color: var(--ink); }
+  button[aria-selected="true"] { background: var(--raised); color: var(--ink); }
+  .window {
+    max-width: 1040px; margin: 0 auto; overflow: hidden;
+    border: 1px solid var(--line-strong); border-radius: var(--r-lg); background: var(--surface);
+    box-shadow: 0 40px 80px -30px rgb(0 0 0 / 0.55);
+  }
+  .bar { display: flex; align-items: center; gap: 10px; height: 44px; padding: 0 16px; border-bottom: 1px solid var(--line); color: var(--ink-muted); }
+  .title { font: 12.5px var(--mono); }
+  .status { margin-left: auto; display: flex; align-items: center; gap: 8px; font: 500 12px/1 var(--mono); color: var(--ok); }
+  .status .led { width: 7px; height: 7px; }
+  .window :global(.term) { margin: 0; padding: 22px 24px 26px; font: 13.5px/1.75 var(--mono); color: var(--ink); overflow-x: auto; min-height: 400px; white-space: pre; }
+  .window :global(.key) { display: inline-block; padding: 0 8px; border-radius: var(--r-sm); border: 1px solid var(--line-strong); background: var(--raised); line-height: 22px; }
+  .window :global(.key.acc) { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+  .note { max-width: 1040px; margin: 12px auto 0; font-size: 13px; color: var(--ink-faint); text-align: right; }
+  @media (max-width: 640px) {
+    .demo { padding-inline: 0; margin-top: 56px; }
+    .tabs { margin-inline: 16px; }
+    .window { border-radius: 0; border-inline: 0; }
+    .window :global(.term) { min-height: 0; padding: 18px 16px; font-size: 12.5px; }
+    .note { padding-inline: 16px; text-align: left; }
+  }
+</style>
+
+<script>
+  import { tabs, showControlled } from "../scripts/tabs";
+  const title = document.querySelector(".window .title")!;
+  tabs(document.querySelector(".demo [role=tablist]")!, (tab) => {
+    showControlled(tab);
+    title.textContent = document.getElementById(tab.getAttribute("aria-controls")!)!.dataset.title ?? "";
+  });
+</script>

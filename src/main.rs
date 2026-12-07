@@ -1,10 +1,14 @@
 mod agent;
 mod assets;
 mod attach;
+mod audit;
 mod bench;
 mod chat;
+mod checkpoint;
 mod config;
+mod desktop;
 mod download;
+mod egress;
 mod engine;
 mod generation;
 mod gguf;
@@ -22,13 +26,16 @@ mod skills;
 mod speed;
 mod sse;
 mod store;
+mod tui;
 mod turn;
 mod update;
 mod util;
 
+use std::io::IsTerminal;
 use std::net::IpAddr;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::time::Duration;
 
 use anyhow::{Context, Result};
 use clap::{Args, Parser, Subcommand};
@@ -62,16 +69,19 @@ struct Cli {
 // Parsed once at startup; boxing `Serve`'s flags would only make the clap derive harder to read.
 #[allow(clippy::large_enum_variant)]
 enum Cmd {
-    /// Interactive chat in the terminal
+    /// Interactive chat in the terminal (launches the TUI on a TTY; use --plain for line mode)
     #[command(visible_alias = "run")]
     Chat {
-        /// Model to chat with: any part of its name (default: the first one found)
-        name: Option<String>,
         #[command(flatten)]
-        model: ModelArgs,
-        /// System prompt
+        tui: TuiArgs,
+        /// Use plain line-by-line terminal output instead of the full-screen TUI
         #[arg(long)]
-        system: Option<String>,
+        plain: bool,
+    },
+    /// Full-screen interactive TUI with local models, agent tools, and persistent chats
+    Tui {
+        #[command(flatten)]
+        tui: TuiArgs,
     },
     /// Download a model: a Hugging Face repo (`Qwen/Qwen3-8B-GGUF`, `...:Q5_K_M`, or a name to search) or a .gguf URL
     Pull {
@@ -100,6 +110,21 @@ enum Cmd {
         name: Option<String>,
         #[command(flatten)]
         model: ModelArgs,
+        /// Measured generations per runtime (median is reported)
+        #[arg(long, default_value_t = 1)]
+        runs: usize,
+        /// Max tokens generated per run
+        #[arg(long, default_value_t = 96)]
+        tokens: usize,
+        /// Print the benchmark report as JSON
+        #[arg(long)]
+        json: bool,
+        /// Also benchmark an Ollama server on the same prompt (default: http://127.0.0.1:11434)
+        #[arg(long, num_args = 0..=1, default_missing_value = "http://127.0.0.1:11434", value_name = "URL")]
+        compare_ollama: Option<String>,
+        /// Model name to ask Ollama for when it differs from lair's model name
+        #[arg(long, value_name = "MODEL")]
+        ollama_model: Option<String>,
     },
     /// List the models in the models folder
     List {
@@ -110,31 +135,123 @@ enum Cmd {
     /// The UI is embedded at build time: run `bun install && bun run build` in web/ before `cargo build --release`.
     Serve {
         #[command(flatten)]
-        model: ModelArgs,
+        serve: ServeArgs,
+    },
+    /// Start lair if not already running and open the web UI as a desktop app
+    App {
         #[command(flatten)]
-        skills: SkillArgs,
-        #[arg(long, default_value = "127.0.0.1")]
-        host: String,
-        #[arg(long, default_value_t = 8080)]
-        port: u16,
-        /// Require `Authorization: Bearer <token>` on the API
-        #[arg(long, env = "LAIR_TOKEN")]
-        token: Option<String>,
-        /// Folder the agent's file and shell tools work in (default: <data>/workspace)
-        #[arg(long, env = "LAIR_WORKSPACE")]
-        workspace: Option<PathBuf>,
-        /// Base URL of a SearXNG instance for the agent's web search, e.g. http://localhost:8888
-        #[arg(long, env = "LAIR_SEARXNG")]
-        searxng: Option<String>,
-        /// Tool steps the agent may take in one reply (default: 20)
-        #[arg(long, env = "LAIR_MAX_STEPS")]
-        max_steps: Option<usize>,
-        #[command(flatten)]
-        network: NetworkArgs,
+        serve: ServeArgs,
+    },
+    /// Install, remove or check lair as a background user service
+    Service {
+        #[command(subcommand)]
+        action: ServiceCmd,
     },
     /// Update lair to the latest release
     #[command(visible_alias = "self-update")]
     Update,
+    /// Show the most recent tools the agent ran, from <data>/audit.jsonl
+    Audit {
+        /// How many entries to show
+        #[arg(short = 'n', default_value_t = 50)]
+        n: usize,
+        /// Print the entries as JSON lines
+        #[arg(long)]
+        json: bool,
+    },
+}
+
+#[derive(Subcommand)]
+enum ServiceCmd {
+    /// Install lair to start automatically when you log in
+    Install {
+        #[arg(long, default_value = "127.0.0.1")]
+        host: String,
+        #[arg(long, default_value_t = 8080)]
+        port: u16,
+    },
+    /// Stop and remove the installed background service
+    Uninstall,
+    /// Show whether the background service is installed and listening
+    Status,
+}
+
+#[derive(Args)]
+struct TuiArgs {
+    /// Model to run: any part of its name, `auto`, or `model@node` (default: first local chat model)
+    #[arg(value_name = "MODEL")]
+    target: Option<String>,
+    #[command(flatten)]
+    model: ModelArgs,
+    #[command(flatten)]
+    skills: SkillArgs,
+    /// System prompt
+    #[arg(long)]
+    system: Option<String>,
+    /// Folder the agent's file and shell tools work in (default: current working directory)
+    #[arg(long, env = "LAIR_WORKSPACE")]
+    workspace: Option<PathBuf>,
+    /// Base URL of a SearXNG instance for the agent's web search, e.g. http://localhost:8888
+    #[arg(long, env = "LAIR_SEARXNG")]
+    searxng: Option<String>,
+    /// Tool steps the agent may take in one reply (default: 20)
+    #[arg(long, env = "LAIR_MAX_STEPS")]
+    max_steps: Option<usize>,
+    /// Command that checks the agent's edits before it answers, e.g. "cargo check" (failures go back to the model)
+    #[arg(long, env = "LAIR_VERIFY")]
+    verify: Option<String>,
+    /// Sandbox mode for the agent's run_command tool: auto, strict, or off
+    #[arg(long, env = "LAIR_SANDBOX")]
+    sandbox: Option<agent::sandbox::SandboxMode>,
+    /// Start in auto mode (auto-approve workspace tool calls; toggle anytime with Shift+Tab)
+    #[arg(long, conflicts_with = "no_agent")]
+    auto: bool,
+    /// Start in pure chat mode with agent tools disabled (toggle anytime with Shift+Tab)
+    #[arg(long, conflicts_with = "auto")]
+    no_agent: bool,
+    /// Resume the most recent conversation
+    #[arg(short = 'c', long = "continue", conflicts_with = "resume")]
+    continue_last: bool,
+    /// Resume a saved conversation by id (or unique prefix)
+    #[arg(long, value_name = "ID")]
+    resume: Option<String>,
+    #[command(flatten)]
+    network: NetworkArgs,
+}
+
+#[derive(Args)]
+struct ServeArgs {
+    #[command(flatten)]
+    model: ModelArgs,
+    #[command(flatten)]
+    skills: SkillArgs,
+    #[arg(long, default_value = "127.0.0.1")]
+    host: String,
+    #[arg(long, default_value_t = 8080)]
+    port: u16,
+    /// Require `Authorization: Bearer <token>` on the API
+    #[arg(long, env = "LAIR_TOKEN")]
+    token: Option<String>,
+    /// Folder the agent's file and shell tools work in (default: <data>/workspace)
+    #[arg(long, env = "LAIR_WORKSPACE")]
+    workspace: Option<PathBuf>,
+    /// Base URL of a SearXNG instance for the agent's web search, e.g. http://localhost:8888
+    #[arg(long, env = "LAIR_SEARXNG")]
+    searxng: Option<String>,
+    /// Tool steps the agent may take in one reply (default: 20)
+    #[arg(long, env = "LAIR_MAX_STEPS")]
+    max_steps: Option<usize>,
+    /// Command that checks the agent's edits before it answers, e.g. "cargo check" (failures go back to the model)
+    #[arg(long, env = "LAIR_VERIFY")]
+    verify: Option<String>,
+    /// Sandbox mode for the agent's run_command tool: auto, strict, or off
+    #[arg(long, env = "LAIR_SANDBOX")]
+    sandbox: Option<agent::sandbox::SandboxMode>,
+    /// Open the web UI in your browser once the server is listening
+    #[arg(long)]
+    open: bool,
+    #[command(flatten)]
+    network: NetworkArgs,
 }
 
 #[derive(Args)]
@@ -246,17 +363,23 @@ impl ModelArgs {
     /// The engine and the default generation params. `must_chat` refuses to start with no chat model:
     /// the terminal has nothing to do then, while the server can still download one.
     fn load(&self, must_chat: bool) -> Result<(Engine, Params)> {
+        self.load_opts(must_chat, false)
+    }
+
+    fn load_opts(&self, must_chat: bool, quiet: bool) -> Result<(Engine, Params)> {
         let tune = Tune { gpu_layers: self.gpu_layers, ctx: self.ctx, threads: self.threads };
         let engine = Engine::new(&self.models, tune)?;
-        for m in engine.models() {
-            let kind = if m.meta.embedding {
-                " (embeddings)"
-            } else if m.thinks {
-                " (reasons)"
-            } else {
-                ""
-            };
-            eprintln!("found {}{kind}", m.id);
+        if !quiet {
+            for m in engine.models() {
+                let kind = if m.meta.embedding {
+                    " (embeddings)"
+                } else if m.thinks {
+                    " (reasons)"
+                } else {
+                    ""
+                };
+                eprintln!("found {}{kind}", m.id);
+            }
         }
         if must_chat && !engine.models().iter().any(|m| !m.meta.embedding) {
             anyhow::bail!("no usable .gguf chat models in {:?}", self.models);
@@ -278,12 +401,175 @@ impl ModelArgs {
 /// The chat model whose name contains `name`, or the first one.
 fn find_model(engine: &Engine, name: Option<&str>) -> Result<String> {
     let models = engine.models();
-    let mut chat = models.iter().filter(|m| !m.meta.embedding);
+    let chat: Vec<_> = models.iter().filter(|m| !m.meta.embedding).collect();
     match name {
-        Some(n) => chat.find(|m| m.id.contains(n)).with_context(|| format!("no model matching {n:?}; see `lair list`")),
-        None => chat.next().context("no chat model found"),
+        Some(n) if n.eq_ignore_ascii_case(models::AUTO) => Ok(models::AUTO.to_owned()),
+        Some(n) if n.contains('@') => Ok(n.to_owned()),
+        Some(n) => {
+            let low = n.to_ascii_lowercase();
+            chat.iter()
+                .find(|m| m.id.contains(n))
+                .or_else(|| chat.iter().find(|m| m.id.to_ascii_lowercase().contains(&low)))
+                .with_context(|| format!("no model matching {n:?}; see `lair list`"))
+                .map(|m| m.id.clone())
+        }
+        None => chat.first().context("no chat model found").map(|m| m.id.clone()),
     }
-    .map(|m| m.id.clone())
+}
+
+/// Formats the startup sandbox diagnostic printed by `lair serve` / `lair app`.
+fn format_sandbox_status(st: &agent::sandbox::Status) -> String {
+    match st.backend {
+        Some(backend) if st.active => format!("agent sandbox: {backend} ({})", st.mode),
+        _ => format!("agent sandbox: inactive ({} — {})", st.mode, st.detail),
+    }
+}
+
+/// Lists models in `dir`; includes Ollama's store only when `-m` wasn't passed (or points at one).
+fn list_models(dir: ModelsDir, data: Option<PathBuf>) -> Result<()> {
+    let explicit = dir.models.is_some();
+    let models_dir = dir.resolve(data)?;
+    if !explicit {
+        cli::list_with_ollama(&models_dir, ollama_store::dir().as_deref())
+    } else if models_dir.join("manifests").is_dir() {
+        cli::list(&models_dir)
+    } else {
+        cli::list_with_ollama(&models_dir, None)
+    }
+}
+
+/// Starts the HTTP server; when `open_mode` is `Some(app_mode)`, opens the web UI once listening.
+async fn run_serve(
+    mut args: ServeArgs,
+    data: Option<PathBuf>,
+    hf_token: Option<String>,
+    open_mode: Option<bool>,
+) -> Result<()> {
+    if args.token.is_none() && !args.host.parse::<IpAddr>().map_or(args.host == "localhost", |ip| ip.is_loopback()) {
+        eprintln!("warning: serving on {} without --token; anyone who can reach it can use it", args.host);
+    }
+    let data = config::data_dir(data)?;
+    audit::open(&data);
+    let workspace = util::ensure_dir(args.workspace.unwrap_or_else(|| data.join("workspace")))?;
+    let flags = Config {
+        searxng: args.searxng,
+        skills_index: args.skills.skills_index.clone(),
+        name: args.network.name,
+        peers: args.network.peers,
+        reasoning: args.model.reasoning,
+        hf_token,
+        max_steps: args.max_steps,
+        sandbox: args.sandbox,
+        verify: args.verify,
+        ..Config::default()
+    }
+    .validated()?;
+    let store = Store::open(&data.join("lair.db"))?;
+    let saved = Config::saved(&store);
+    args.model.prepare(&data, flags.over(&saved).hf_token.as_deref()).await?;
+    let (engine, params) = args.model.load(false)?;
+    if engine.models().is_empty() {
+        eprintln!("no models yet; download one from Settings → Models, or with `lair pull`");
+    }
+    let http = net::client();
+    let peers = Peers::new(args.network.tailscale_socket, args.port, http.clone());
+    let auto_name = peers.auto_name().await;
+    eprintln!("node name {auto_name}{}", if peers.on_tailnet() { ", looking for peers on the tailnet" } else { "" });
+    let assets = Assets::new(&args.skills.assets);
+    let lair = Lair::new(Parts {
+        engine: Arc::new(engine),
+        peers,
+        auto_name,
+        store,
+        skills: args.skills.catalog(&data, &assets),
+        assets,
+        workspace,
+        params,
+        flags,
+        saved,
+        http,
+        mcp: agent::mcp::Live::new(data.join("mcp.json")),
+    })?;
+    eprintln!("{}", format_sandbox_status(&agent::sandbox::status(lair.config().sandbox())));
+    lair.mcp.get().await;
+    let open_task = open_mode.map(|app_mode| {
+        let host = args.host.clone();
+        let port = args.port;
+        tokio::spawn(async move {
+            if desktop::wait_ready(&host, port, Duration::from_secs(30)).await {
+                let url = desktop::ui_url(&host, port);
+                if let Err(e) = desktop::open_browser(&url, app_mode) {
+                    eprintln!("warning: {e:#}");
+                }
+            }
+        })
+    });
+    let res = server::run(lair, args.token, format!("{}:{}", args.host, args.port)).await;
+    if let Some(task) = open_task {
+        task.abort();
+    }
+    res
+}
+
+/// Boots the local engine, SQLite store, workspace tools, and launches the interactive TUI.
+async fn run_tui(mut args: TuiArgs, data: Option<PathBuf>, hf_token: Option<String>) -> Result<()> {
+    let data = config::data_dir(data)?;
+    audit::open(&data);
+    let workspace = match args.workspace {
+        Some(dir) => util::ensure_dir(dir)?,
+        None => std::env::current_dir().unwrap_or_else(|_| data.join("workspace")),
+    };
+    let flags = Config {
+        searxng: args.searxng,
+        skills_index: args.skills.skills_index.clone(),
+        name: args.network.name,
+        peers: args.network.peers,
+        reasoning: args.model.reasoning,
+        hf_token,
+        max_steps: args.max_steps,
+        sandbox: args.sandbox,
+        verify: args.verify,
+        ..Config::default()
+    }
+    .validated()?;
+    let store = Store::open(&data.join("lair.db"))?;
+    let saved = Config::saved(&store);
+    args.model.prepare(&data, flags.over(&saved).hf_token.as_deref()).await?;
+    let has_remote = !flags.peers.is_empty() || args.target.as_deref().is_some_and(|n| n.contains('@'));
+    let (engine, params) = args.model.load_opts(!has_remote, true)?;
+    let model = match find_model(&engine, args.target.as_deref()) {
+        Ok(id) => id,
+        Err(_) if has_remote => models::AUTO.to_owned(),
+        Err(e) => return Err(e),
+    };
+    let http = net::client();
+    let peers = Peers::new(args.network.tailscale_socket, 8080, http.clone());
+    let auto_name = peers.auto_name().await;
+    let assets = Assets::new(&args.skills.assets);
+    let lair = Arc::new(Lair::new(Parts {
+        engine: Arc::new(engine),
+        peers,
+        auto_name,
+        store,
+        skills: args.skills.catalog(&data, &assets),
+        assets,
+        workspace,
+        params,
+        flags,
+        saved,
+        http,
+        mcp: agent::mcp::Live::new(data.join("mcp.json")),
+    })?);
+    let effort = lair.params().reasoning;
+    let mode = if args.auto {
+        tui::state::Mode::Auto
+    } else if args.no_agent {
+        tui::state::Mode::Chat
+    } else {
+        tui::state::Mode::Agent
+    };
+    let resume = args.resume.map(tui::Resume::ById).or_else(|| args.continue_last.then_some(tui::Resume::Latest));
+    tui::run(lair, tui::TuiOpts { model, system: args.system, mode, effort, resume }).await
 }
 
 #[tokio::main]
@@ -291,82 +577,95 @@ async fn main() -> Result<()> {
     let Cli { cmd, data, hf_token } = Cli::parse();
     let token = hf_token.filter(|t| !t.is_empty());
     match cmd {
-        Cmd::Chat { name, mut model, system } => {
-            model.prepare(&config::data_dir(data)?, token.as_deref()).await?;
-            let (engine, params) = model.load(true)?;
-            let id = find_model(&engine, name.as_deref())?;
-            tokio::task::block_in_place(|| chat::run(&engine, &id, params, system))
+        Cmd::Tui { tui } => run_tui(tui, data, token).await,
+        Cmd::Chat { mut tui, plain } => {
+            if !plain && std::io::stdin().is_terminal() && std::io::stdout().is_terminal() {
+                return run_tui(tui, data, token).await;
+            }
+            tui.model.prepare(&config::data_dir(data)?, token.as_deref()).await?;
+            let (engine, params) = tui.model.load(true)?;
+            let id = find_model(&engine, tui.target.as_deref())?;
+            tokio::task::block_in_place(|| chat::run(&engine, &id, params, tui.system))
         }
-        Cmd::Bench { name, mut model } => {
+        Cmd::Bench { name, mut model, runs, tokens, json, compare_ollama, ollama_model } => {
             let data = config::data_dir(data)?;
             model.prepare(&data, token.as_deref()).await?;
             let (engine, params) = model.load(true)?;
             let id = find_model(&engine, name.as_deref())?;
             let store = Store::open(&data.join("lair.db"))?;
-            tokio::task::block_in_place(|| bench::run(engine, &id, &params, &store))
+            let opts = bench::BenchOpts { runs, max_tokens: tokens, json, compare_ollama, ollama_model };
+            let defaults = bench::BenchOpts::default();
+            let is_default = opts.runs == defaults.runs
+                && opts.max_tokens == defaults.max_tokens
+                && opts.json == defaults.json
+                && opts.compare_ollama.is_none()
+                && opts.ollama_model.is_none();
+            tokio::task::block_in_place(|| {
+                if is_default {
+                    bench::run(engine, &id, &params, &store)
+                } else {
+                    bench::run_with_opts(engine, &id, &params, &store, &opts)
+                }
+            })
         }
         Cmd::Update => update::run().await,
+        Cmd::Audit { n, json } => {
+            let path = audit::file(&config::data_dir(data)?);
+            let (entries, now) = (audit::recent(&path, n)?, audit::now());
+            if entries.is_empty() {
+                println!("no agent actions logged yet in {}", path.display());
+            }
+            for e in entries {
+                println!("{}", if json { serde_json::to_string(&e)? } else { e.line(now) });
+            }
+            Ok(())
+        }
         Cmd::Pull { model, node: Some(node), server, .. } => {
             cli::pull_on(&server, &node, &model, std::env::var("LAIR_TOKEN").ok().as_deref()).await
         }
         Cmd::Pull { model, dir, .. } => cli::pull(&model, &dir.resolve(data)?, token.as_deref()).await,
         Cmd::Rm { name, dir } => cli::rm(&name, &dir.resolve(data)?),
-        Cmd::List { dir } => cli::list(&dir.resolve(data)?),
-        Cmd::Serve { mut model, skills, host, port, token: api_token, workspace, searxng, max_steps, network } => {
-            if api_token.is_none() && !host.parse::<IpAddr>().map_or(host == "localhost", |ip| ip.is_loopback()) {
-                eprintln!("warning: serving on {host} without --token; anyone who can reach it can use it");
-            }
-            let data = config::data_dir(data)?;
-            let workspace = util::ensure_dir(workspace.unwrap_or_else(|| data.join("workspace")))?;
-            let flags = Config {
-                searxng,
-                skills_index: skills.skills_index.clone(),
-                name: network.name,
-                peers: network.peers,
-                reasoning: model.reasoning,
-                hf_token: token,
-                max_steps,
-                ..Config::default()
-            }
-            .validated()?;
-            let store = Store::open(&data.join("lair.db"))?;
-            let saved = Config::saved(&store);
-            model.prepare(&data, flags.over(&saved).hf_token.as_deref()).await?;
-            let (engine, params) = model.load(false)?;
-            if engine.models().is_empty() {
-                eprintln!("no models yet; download one from Settings → Models, or with `lair pull`");
-            }
-            let http = net::client();
-            let peers = Peers::new(network.tailscale_socket, port, http.clone());
-            let auto_name = peers.auto_name().await;
-            eprintln!(
-                "node name {auto_name}{}",
-                if peers.on_tailnet() { ", looking for peers on the tailnet" } else { "" }
-            );
-            let assets = Assets::new(&skills.assets);
-            let lair = Lair::new(Parts {
-                engine: Arc::new(engine),
-                peers,
-                auto_name,
-                store,
-                skills: skills.catalog(&data, &assets),
-                assets,
-                workspace,
-                params,
-                flags,
-                saved,
-                http,
-                mcp: agent::mcp::Live::new(data.join("mcp.json")),
-            })?;
-            lair.mcp.get().await;
-            server::run(lair, api_token, format!("{host}:{port}")).await
+        Cmd::List { dir } => list_models(dir, data),
+        Cmd::Serve { serve } => {
+            let open_mode = serve.open.then_some(false);
+            run_serve(serve, data, token, open_mode).await
         }
+        Cmd::App { serve } => {
+            let url = desktop::ui_url(&serve.host, serve.port);
+            if desktop::is_listening(&serve.host, serve.port).await {
+                desktop::open_browser(&url, true)?;
+                println!("lair is already running at {url}");
+                return Ok(());
+            }
+            run_serve(serve, data, token, Some(true)).await
+        }
+        Cmd::Service { action } => match action {
+            ServiceCmd::Install { host, port } => {
+                let cfg = desktop::service::ServiceConfig {
+                    exe: std::env::current_exe().context("could not locate the lair executable")?,
+                    host,
+                    port,
+                    data,
+                };
+                println!("{}", desktop::service::install(&cfg)?);
+                Ok(())
+            }
+            ServiceCmd::Uninstall => {
+                println!("{}", desktop::service::uninstall()?);
+                Ok(())
+            }
+            ServiceCmd::Status => {
+                println!("{}", desktop::service::status()?);
+                Ok(())
+            }
+        },
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::agent::sandbox::{SandboxMode, Status};
 
     fn temp(name: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!("lair-{name}-{}", std::process::id()));
@@ -413,5 +712,143 @@ mod tests {
             !dir.join("gemma.gguf").exists() && !dir.join("qwen-Q4.gguf").exists() && dir.join("qwen-Q8.gguf").exists()
         );
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn cli_parses_bench_flags_including_optional_ollama_url() {
+        let Cli { cmd: Cmd::Bench { name, runs, tokens, json, compare_ollama, ollama_model, .. }, .. } =
+            Cli::try_parse_from([
+                "lair",
+                "bench",
+                "--runs",
+                "3",
+                "--tokens",
+                "128",
+                "--json",
+                "--compare-ollama",
+                "--ollama-model",
+                "qwen3:8b",
+            ])
+            .unwrap()
+        else {
+            unreachable!()
+        };
+        assert_eq!(name, None);
+        assert_eq!((runs, tokens, json), (3, 128, true));
+        assert_eq!(compare_ollama.as_deref(), Some("http://127.0.0.1:11434"));
+        assert_eq!(ollama_model.as_deref(), Some("qwen3:8b"));
+
+        let Cli { cmd: Cmd::Bench { runs, tokens, json, compare_ollama, ollama_model, .. }, .. } =
+            Cli::try_parse_from(["lair", "bench", "--compare-ollama", "http://10.0.0.2:11434"]).unwrap()
+        else {
+            unreachable!()
+        };
+        assert_eq!((runs, tokens, json), (1, 96, false));
+        assert_eq!(compare_ollama.as_deref(), Some("http://10.0.0.2:11434"));
+        assert_eq!(ollama_model, None);
+    }
+
+    #[test]
+    fn cli_parses_serve_app_and_service_commands() {
+        let Cli { cmd: Cmd::Serve { serve }, .. } =
+            Cli::try_parse_from(["lair", "serve", "--open", "--sandbox", "strict"]).unwrap()
+        else {
+            unreachable!()
+        };
+        assert!(serve.open);
+        assert_eq!(serve.sandbox, Some(SandboxMode::Strict));
+        assert_eq!((serve.host.as_str(), serve.port), ("127.0.0.1", 8080));
+
+        assert!(Cli::try_parse_from(["lair", "serve", "--sandbox", "bogus"]).is_err());
+
+        let Cli { cmd: Cmd::App { serve }, .. } = Cli::try_parse_from(["lair", "app", "--port", "9090"]).unwrap()
+        else {
+            unreachable!()
+        };
+        assert_eq!((serve.host.as_str(), serve.port), ("127.0.0.1", 9090));
+
+        let Cli { cmd: Cmd::Service { action: ServiceCmd::Install { host, port } }, data, .. } =
+            Cli::try_parse_from(["lair", "service", "install", "--port", "11434", "--data", "/tmp/lair-data"]).unwrap()
+        else {
+            unreachable!()
+        };
+        assert_eq!((host.as_str(), port), ("127.0.0.1", 11434));
+        assert_eq!(data, Some(PathBuf::from("/tmp/lair-data")));
+
+        assert!(matches!(
+            Cli::try_parse_from(["lair", "service", "status"]).unwrap().cmd,
+            Cmd::Service { action: ServiceCmd::Status }
+        ));
+        assert!(matches!(
+            Cli::try_parse_from(["lair", "service", "uninstall"]).unwrap().cmd,
+            Cmd::Service { action: ServiceCmd::Uninstall }
+        ));
+    }
+
+    #[test]
+    fn cli_parses_audit_flags() {
+        let Cli { cmd: Cmd::Audit { n, json }, .. } = Cli::try_parse_from(["lair", "audit"]).unwrap() else {
+            unreachable!()
+        };
+        assert_eq!((n, json), (50, false));
+        let Cli { cmd: Cmd::Audit { n, json }, .. } =
+            Cli::try_parse_from(["lair", "audit", "-n", "5", "--json"]).unwrap()
+        else {
+            unreachable!()
+        };
+        assert_eq!((n, json), (5, true));
+    }
+
+    #[test]
+    fn sandbox_status_line_formats_active_and_inactive_states() {
+        let active = Status {
+            mode: SandboxMode::Auto,
+            active: true,
+            backend: Some("bubblewrap"),
+            detail: "commands run inside bubblewrap".into(),
+        };
+        assert_eq!(format_sandbox_status(&active), "agent sandbox: bubblewrap (auto)");
+
+        let inactive =
+            Status { mode: SandboxMode::Off, active: false, backend: None, detail: "sandboxing is off".into() };
+        assert_eq!(format_sandbox_status(&inactive), "agent sandbox: inactive (off — sandboxing is off)");
+    }
+
+    #[test]
+    fn list_models_handles_explicit_and_default_folders() {
+        let dir = temp("list-cmd");
+        let explicit = dir.join("explicit");
+        std::fs::create_dir_all(&explicit).unwrap();
+        assert!(list_models(ModelsDir { models: Some(explicit.clone()) }, None).is_ok());
+
+        let ollama_like = dir.join("ollama-store");
+        std::fs::create_dir_all(ollama_like.join("manifests")).unwrap();
+        assert!(list_models(ModelsDir { models: Some(ollama_like) }, None).is_ok());
+
+        assert!(list_models(ModelsDir { models: None }, Some(dir.clone())).is_ok());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn cli_parses_tui_and_chat_flags() {
+        let Cli { cmd: Cmd::Tui { tui }, .. } =
+            Cli::try_parse_from(["lair", "tui", "qwen", "--auto", "--continue", "--sandbox", "strict"]).unwrap()
+        else {
+            unreachable!()
+        };
+        assert_eq!(tui.target.as_deref(), Some("qwen"));
+        assert!(tui.auto && !tui.no_agent && tui.continue_last);
+        assert_eq!(tui.sandbox, Some(SandboxMode::Strict));
+
+        let Cli { cmd: Cmd::Chat { tui, plain }, .. } =
+            Cli::try_parse_from(["lair", "run", "--plain", "--no-agent", "--resume", "abc123"]).unwrap()
+        else {
+            unreachable!()
+        };
+        assert!(plain && tui.no_agent && !tui.auto);
+        assert_eq!(tui.resume.as_deref(), Some("abc123"));
+
+        assert!(Cli::try_parse_from(["lair", "tui", "--auto", "--no-agent"]).is_err());
+        assert!(Cli::try_parse_from(["lair", "tui", "-c", "--resume", "abc"]).is_err());
     }
 }

@@ -1,0 +1,31 @@
+---
+import { CLIENTS } from "../data/site";
+---
+<section class="strip" aria-label="Works with">
+  <div class="label">Works with</div>
+  <div class="marquee">
+    <ul>{CLIENTS.map((c) => <li>{c}</li>)}</ul>
+    <ul aria-hidden="true">{CLIENTS.map((c) => <li>{c}</li>)}</ul>
+  </div>
+</section>
+
+<style>
+  .strip { border-bottom: 1px solid var(--line); display: flex; align-items: center; overflow: hidden; }
+  .label {
+    flex: none; position: relative; z-index: 1; background: var(--bg); border-right: 1px solid var(--line);
+    padding: 30px 28px 30px max(16px, calc((100vw - var(--wrap)) / 2));
+    font: 500 12px/1.4 var(--mono); letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink-faint);
+  }
+  .marquee { display: flex; overflow: hidden; mask-image: linear-gradient(90deg, transparent, black 6%, black 94%, transparent); }
+  ul {
+    display: flex; flex: none; gap: 48px; padding: 0 24px; margin: 0; list-style: none;
+    animation: slide 38s linear infinite; font-size: 20px; font-weight: 600; color: var(--ink-muted); white-space: nowrap;
+  }
+  @keyframes slide { to { transform: translateX(-100%); } }
+  @media (max-width: 640px) { .label { display: none; } }
+  @media (prefers-reduced-motion: reduce) {
+    .marquee { padding-block: 24px; }
+    ul { flex-wrap: wrap; flex: 1; row-gap: 8px; }
+    ul[aria-hidden] { display: none; }
+  }
+</style>

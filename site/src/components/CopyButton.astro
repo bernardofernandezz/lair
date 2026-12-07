@@ -1,0 +1,33 @@
+---
+import Icon from "./Icon.astro";
+
+interface Props {
+  text: string;
+  label: string;
+}
+const { text, label } = Astro.props;
+---
+<button class="icon-btn copy" type="button" data-copy={text} aria-label={label}><Icon name="copy" size={17} /></button>
+
+<style>
+  .copy[data-done] { color: var(--ok); border-color: color-mix(in oklab, var(--ok) 50%, transparent); }
+</style>
+
+<script>
+  for (const btn of document.querySelectorAll<HTMLButtonElement>("[data-copy]")) {
+    btn.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(btn.dataset.copy ?? "");
+      } catch {
+        return;
+      }
+      const use = btn.querySelector("use")!;
+      btn.dataset.done = "";
+      use.setAttribute("href", "#check");
+      setTimeout(() => {
+        delete btn.dataset.done;
+        use.setAttribute("href", "#copy");
+      }, 1600);
+    });
+  }
+</script>

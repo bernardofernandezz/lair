@@ -1,10 +1,25 @@
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
-import { AUTO, AuthError, ConnectionLost, type Api, type Conversation, type Effort, type FileTypes, type MemoryHit, type ModelInfo, type Ref, type UploadedFile } from "./api";
+import {
+  AUTO,
+  AuthError,
+  ConnectionLost,
+  type Api,
+  type Conversation,
+  type Effort,
+  type FileTypes,
+  type Hardware,
+  type MemoryHit,
+  type ModelInfo,
+  type Ref,
+  type UploadedFile,
+} from "./api";
+import { BrandMark } from "./Brand";
 import { Composer, type Pending } from "./Composer";
 import { ContextMeter, ModelChip } from "./Controls";
 import { bareName, displayName, isEffort, speedLabel } from "./models";
-import { failed, recovered, settle, token, toolDone, toolStarted, typed, type OrbSignal } from "./Orb";
+import { failed, Orb, recovered, settle, token, toolDone, toolStarted, typed, type OrbSignal } from "./Orb";
 import { load, save } from "./storage";
+import { buildTelemetry } from "./telemetry";
 import { Turns } from "./Turns";
 import { addCall, addText, emptyReply, fromStored, setResult, snapshot, type Turn } from "./parts";
 import { pick } from "./i18n";
@@ -14,25 +29,49 @@ const T = pick({
     failed: "Couldn't answer: ",
     lost: "Lost the connection to lair. What was generated is saved; waiting for the server to come back…",
     gone: "lair stopped answering. Check that the server is running and reload the page.",
+    workspace: "Local Workspace",
+    openSidebar: "Open sidebar",
+    models: "Models",
     newChat: "New chat",
-    hello: "Pick a model and ask anything. It all runs on this machine.",
-    agentHint: "Lets the model use tools: workspace files, the shell, the web and your chats. Anything that changes something asks you first.",
+    headline: "Your own AI, on your own metal.",
+    agentHint: "Lets the model use tools: workspace files, the shell, the web and your chats. Risky actions ask you first.",
     agent: "Agent",
     chose: (m: string, why: string) => `Auto chose ${m}: ${why}.`,
     recalled: (n: string) => `Recalled from ${n}`,
     speedOf: (m: string) => `Speed of the last reply, by ${m}`,
+    localModels: (n: number) => `${n} local ${n === 1 ? "model" : "models"}`,
+    nodes: (n: number) => `${n} tailnet ${n === 1 ? "node" : "nodes"}`,
+    threads: (n: number) => `${n} ${n === 1 ? "thread" : "threads"}`,
+    backend: { cuda: "CUDA", vulkan: "Vulkan", metal: "Metal", cpu: "CPU" },
+    starters: [
+      { label: "Review a file in workspace", prompt: "List the workspace files and review the most recent one for bugs or improvements." },
+      { label: "Compare models on this GPU", prompt: "Which model installed on this machine is best for coding vs quick answers, and why?" },
+      { label: "Search past chats with @", prompt: "Summarize what we decided in @ " },
+    ],
   },
   pt: {
     failed: "Não foi possível responder: ",
     lost: "A conexão com o lair caiu. O que já foi gerado está salvo; esperando o servidor voltar…",
     gone: "O lair não voltou a responder. Confira se o servidor está rodando e recarregue a página.",
+    workspace: "Espaço Local",
+    openSidebar: "Abrir barra lateral",
+    models: "Modelos",
     newChat: "Nova conversa",
-    hello: "Escolha um modelo e pergunte qualquer coisa. Tudo roda nesta máquina.",
-    agentHint: "Deixa o modelo usar ferramentas: arquivos do workspace, shell, web e suas conversas. Ações que mudam algo pedem sua aprovação.",
+    headline: "Sua própria IA, no seu próprio hardware.",
+    agentHint: "Deixa o modelo usar ferramentas: arquivos do workspace, shell, web e suas conversas. Ações arriscadas pedem aprovação.",
     agent: "Agente",
     chose: (m: string, why: string) => `O Auto escolheu ${m}: ${why}.`,
     recalled: (n: string) => `Lembrado de ${n}`,
     speedOf: (m: string) => `Velocidade da última resposta, por ${m}`,
+    localModels: (n: number) => `${n} ${n === 1 ? "modelo local" : "modelos locais"}`,
+    nodes: (n: number) => `${n} ${n === 1 ? "nó tailnet" : "nós tailnet"}`,
+    threads: (n: number) => `${n} ${n === 1 ? "thread" : "threads"}`,
+    backend: { cuda: "CUDA", vulkan: "Vulkan", metal: "Metal", cpu: "CPU" },
+    starters: [
+      { label: "Revisar um arquivo no workspace", prompt: "Liste os arquivos do workspace e revise o mais recente em busca de bugs ou melhorias." },
+      { label: "Comparar modelos nesta GPU", prompt: "Qual modelo instalado nesta máquina é melhor para código vs respostas rápidas, e por quê?" },
+      { label: "Buscar conversas com @", prompt: "Resuma o que decidimos em @ " },
+    ],
   },
 });
 
@@ -42,13 +81,17 @@ type Props = {
   fileTypes: FileTypes;
   /** The server's reasoning level, used until the user picks one for this conversation. */
   defaultEffort: Effort;
+  hardware: Hardware | null;
+  peerCount: number;
+  sidebarOpen: boolean;
+  onToggleSidebar: () => void;
+  chatTitle: string | null;
   /** Opens another conversation in place. */
   onOpen: (id: string) => void;
   /** `null` for a new conversation, created on the first message. */
   conversationId: string | null;
   conversations: Conversation[];
   signal: RefObject<OrbSignal>;
-  onActive: (active: boolean) => void;
   onCreated: (id: string) => void;
   onTurnEnd: () => void;
   onNew: () => void;
@@ -59,13 +102,32 @@ type Props = {
   modelsKey?: number;
 };
 
-export function Chat({ api, models: initialModels, fileTypes, defaultEffort, onOpen, conversationId, conversations, signal, onActive, onCreated, onTurnEnd, onNew, onAuthLost, onMoreModels, modelsKey }: Props) {
+export function Chat({
+  api,
+  models: initialModels,
+  fileTypes,
+  defaultEffort,
+  hardware,
+  peerCount,
+  sidebarOpen,
+  onToggleSidebar,
+  chatTitle,
+  onOpen,
+  conversationId,
+  conversations,
+  signal,
+  onCreated,
+  onTurnEnd,
+  onNew,
+  onAuthLost,
+  onMoreModels,
+  modelsKey,
+}: Props) {
   const [models, setModels] = useState(initialModels);
   const [model, setModel] = useState(() => {
     const saved = load("model");
     return (initialModels.find((m) => m.id === saved) ?? initialModels.find((m) => m.loaded) ?? initialModels[0]).id;
   });
-  // `null` until the user picks a level: the server then applies its configured default.
   const [effort, setEffort] = useState<Effort | null>(() => {
     const saved = load("effort");
     return isEffort(saved) ? saved : null;
@@ -74,12 +136,11 @@ export function Chat({ api, models: initialModels, fileTypes, defaultEffort, onO
   const [turns, setTurns] = useState<Turn[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  // shortcut: unknown after a reload until the next reply; store it per message if that matters.
   const [tokens, setTokens] = useState(0);
-  // The last reply's model and speed, why Auto chose it, and what memory put before the question.
   const [last, setLast] = useState<{ model: string; tps: number } | null>(null);
   const [route, setRoute] = useState<{ id: string; why: string } | null>(null);
   const [recalled, setRecalled] = useState<MemoryHit[]>([]);
+  const [seed, setSeed] = useState<{ text: string; nonce: number } | null>(null);
   const conv = useRef(conversationId);
   const abort = useRef<AbortController | null>(null);
   const log = useRef<HTMLDivElement>(null);
@@ -88,7 +149,6 @@ export function Chat({ api, models: initialModels, fileTypes, defaultEffort, onO
   useEffect(() => () => void (alive.current = false), []);
 
   const current = models.find((m) => m.id === model) ?? models[0];
-  // With Auto, the context that filled up is the answering model's.
   const answered = models.find((m) => m.id === last?.model);
   const nameOf = (id: string) => {
     const m = models.find((m) => m.id === id);
@@ -96,7 +156,6 @@ export function Chat({ api, models: initialModels, fileTypes, defaultEffort, onO
   };
   const lastSpeed = last && speedLabel(last.tps, true);
   const active = turns.length > 0;
-  useEffect(() => onActive(active), [active, onActive]);
   useEffect(() => () => abort.current?.abort(), []);
   useEffect(() => save("model", model), [model]);
   useEffect(() => {
@@ -115,7 +174,6 @@ export function Chat({ api, models: initialModels, fileTypes, defaultEffort, onO
       },
       (e) => (e instanceof AuthError ? onAuthLost() : onNew()),
     );
-    // Loads once per mount: App remounts this component when the user opens another conversation.
   }, []);
 
   useLayoutEffect(() => {
@@ -133,7 +191,19 @@ export function Chat({ api, models: initialModels, fileTypes, defaultEffort, onO
     setRecalled([]);
     recovered(signal.current);
     setBusy(true);
-    const before: Turn[] = [...turns, { role: "user", content: text, refs, attachments: files.map(({ file, image }) => ({ name: file.name, image, src: image ? URL.createObjectURL(file) : undefined })) }];
+    const before: Turn[] = [
+      ...turns,
+      {
+        role: "user",
+        content: text,
+        refs,
+        attachments: files.map(({ file, image }) => ({
+          name: file.name,
+          image,
+          src: image ? URL.createObjectURL(file) : undefined,
+        })),
+      },
+    ];
     const reply = emptyReply();
     const show = () => setTurns([...before, snapshot(reply)]);
     show();
@@ -146,47 +216,50 @@ export function Chat({ api, models: initialModels, fileTypes, defaultEffort, onO
       const attachments: UploadedFile[] = [];
       for (const { file } of files) attachments.push(await api.uploadFile(file));
       const sig = signal.current;
-      await api.turn(conv.current, { content: text, refs: refs.map((r) => r.id), model, effort: effort ?? undefined, agent, attachments }, ctl.signal, (e) => {
-        // Events that change the reply redraw it (`break`); the others only set state of their own (`return`).
-        switch (e.event) {
-          case "skill":
-            reply.skill = e.data;
-            break;
-          case "thinking":
-            thinkStart ||= performance.now();
-            reply.reasoning += e.data.text;
-            token(sig, true);
-            break;
-          case "answer":
-            if (thinkStart && reply.thinkMs === undefined) reply.thinkMs = performance.now() - thinkStart;
-            addText(reply, e.data.text);
-            token(sig, false);
-            break;
-          case "tool_call":
-            addCall(reply, e.data, e.data.needs_approval);
-            toolStarted(sig, e.data.needs_approval);
-            break;
-          case "tool_result":
-            setResult(reply, e.data);
-            toolDone(sig);
-            break;
-          case "model":
-            setRoute(e.data);
-            return;
-          case "recalled":
-            setRecalled(e.data.notes);
-            return;
-          case "done":
-            setTokens(e.data.tokens ?? 0);
-            if (e.data.model) setLast({ model: e.data.model, tps: e.data.tps ?? 0 });
-            return;
-        }
-        show();
-      });
+      await api.turn(
+        conv.current,
+        { content: text, refs: refs.map((r) => r.id), model, effort: effort ?? undefined, agent, attachments },
+        ctl.signal,
+        (e) => {
+          switch (e.event) {
+            case "skill":
+              reply.skill = e.data;
+              break;
+            case "thinking":
+              thinkStart ||= performance.now();
+              reply.reasoning += e.data.text;
+              token(sig, true);
+              break;
+            case "answer":
+              if (thinkStart && reply.thinkMs === undefined) reply.thinkMs = performance.now() - thinkStart;
+              addText(reply, e.data.text);
+              token(sig, false);
+              break;
+            case "tool_call":
+              addCall(reply, e.data, e.data.needs_approval);
+              toolStarted(sig, e.data.needs_approval);
+              break;
+            case "tool_result":
+              setResult(reply, e.data);
+              toolDone(sig);
+              break;
+            case "model":
+              setRoute(e.data);
+              return;
+            case "recalled":
+              setRecalled(e.data.notes);
+              return;
+            case "done":
+              setTokens(e.data.tokens ?? 0);
+              if (e.data.model) setLast({ model: e.data.model, tps: e.data.tps ?? 0 });
+              return;
+          }
+          show();
+        },
+      );
     } catch (e) {
       if (e instanceof AuthError) return onAuthLost();
       failed(signal.current);
-      // The server already saved the question, so it stays on screen; only an empty reply is dropped.
       if (reply.parts.length === 0 && !reply.reasoning) setTurns(before);
       if (e instanceof ConnectionLost) recover();
       else if (!ctl.signal.aborted) setError(T.failed + (e as Error).message);
@@ -199,7 +272,6 @@ export function Chat({ api, models: initialModels, fileTypes, defaultEffort, onO
     }
   }
 
-  /** Waits for the server to answer again, then shows the conversation as it was saved. */
   async function recover() {
     setError(T.lost);
     for (let tries = 0; alive.current && tries < 90; tries++) {
@@ -218,87 +290,170 @@ export function Chat({ api, models: initialModels, fileTypes, defaultEffort, onO
     if (alive.current) setError(T.gone);
   }
 
+  const telemetry = buildTelemetry(hardware, models, peerCount, T);
+
+  const composer = (
+    <Composer
+      api={api}
+      conversations={conversations}
+      current={conv.current}
+      busy={busy}
+      seed={seed}
+      onSend={send}
+      vision={!!current.vision}
+      fileTypes={fileTypes}
+      onType={() => typed(signal.current)}
+      onStop={() => abort.current?.abort()}
+      tools={
+        <>
+          <button
+            type="button"
+            className={`chip agent-toggle${agent ? " is-on" : ""}`}
+            aria-pressed={agent}
+            title={T.agentHint}
+            onClick={() => setAgent((a) => !a)}
+          >
+            <span className={`led${agent ? " is-ok" : ""}`} aria-hidden />
+            <span>{T.agent}</span>
+          </button>
+          <span className="tools-gap" />
+          {last && lastSpeed && (
+            <span className="tag is-mono" title={T.speedOf(nameOf(last.model))}>
+              {lastSpeed}
+            </span>
+          )}
+          <ContextMeter used={tokens} size={(answered ?? current).ctx ?? 0} />
+          <ModelChip
+            models={models}
+            value={model}
+            onChange={setModel}
+            effort={effort ?? defaultEffort}
+            onEffort={setEffort}
+            disabled={busy}
+            onMore={onMoreModels}
+          />
+        </>
+      }
+    />
+  );
+
   return (
     <main className={`chat${active ? "" : " is-empty"}`}>
-      {active && (
-        <button className="ghost actions" onClick={onNew}>
-          {T.newChat}
-        </button>
-      )}
-
-      <div
-        className="log"
-        ref={log}
-        onScroll={(e) => {
-          const el = e.currentTarget;
-          pinned.current = el.scrollHeight - el.scrollTop - el.clientHeight < 48;
-        }}
-      >
-        <Turns
-          turns={turns}
-          live={busy}
-          loading={!current.loaded && current.id !== AUTO && current.id}
-          fileUrl={api.fileUrl}
-          onDecide={(id, allow, always) => api.approve(id, { allow, always }).catch((e) => setError((e as Error).message))}
-          onOpen={onOpen}
-        />
-        {route && <p className="hint turn-note">{T.chose(nameOf(route.id), route.why)}</p>}
-        {recalled.length > 0 && (
-          <p className="hint turn-note" title={recalled.map((n) => n.text).join("\n\n")}>
-            {T.recalled([...new Set(recalled.map((n) => n.title || n.ref))].join(", "))}
-          </p>
-        )}
-        {error && (
-          <p className="error" role="alert">
-            {error}
-          </p>
-        )}
-      </div>
-
-      <Composer
-        api={api}
-        conversations={conversations}
-        current={conv.current}
-        busy={busy}
-        hello={!active && T.hello}
-        onSend={send}
-        vision={!!current.vision}
-        fileTypes={fileTypes}
-        onType={() => typed(signal.current)}
-        onStop={() => abort.current?.abort()}
-        tools={
-          <>
-            <button
-              type="button"
-              className={`chip agent-toggle${agent ? " is-on" : ""}`}
-              aria-pressed={agent}
-              title={T.agentHint}
-              onClick={() => setAgent((a) => !a)}
-            >
+      <header className="topbar">
+        <div className="topbar-left">
+          {!sidebarOpen && (
+            <>
+              <button
+                type="button"
+                className="icon-btn"
+                aria-label={T.openSidebar}
+                title={T.openSidebar}
+                onClick={onToggleSidebar}
+              >
+                <svg viewBox="0 0 24 24" aria-hidden>
+                  <rect x="3" y="4" width="18" height="16" rx="2.5" />
+                  <path d="M9 4v16" />
+                </svg>
+              </button>
+              <button type="button" className="brand-home is-compact" onClick={onNew}>
+                <BrandMark size={20} />
+                <span className="wordmark">lair</span>
+              </button>
+              <span className="topbar-sep" aria-hidden />
+            </>
+          )}
+          <span className="topbar-title">{active ? chatTitle || T.workspace : T.workspace}</span>
+        </div>
+        <div className="topbar-right">
+          {active && (
+            <button type="button" className="topbar-btn" onClick={onNew}>
               <svg viewBox="0 0 24 24" aria-hidden>
-                <path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L4 17l3 3 5.3-5.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.4-.6-.6-2.4z" />
+                <path d="M12 5v14M5 12h14" />
               </svg>
-              <span>{T.agent}</span>
+              <span>{T.newChat}</span>
             </button>
-            <span className="tools-gap" />
-            {last && lastSpeed && (
-              <span className="tag" title={T.speedOf(nameOf(last.model))}>
-                {lastSpeed}
-              </span>
-            )}
-            <ContextMeter used={tokens} size={(answered ?? current).ctx ?? 0} />
-            <ModelChip
-              models={models}
-              value={model}
-              onChange={setModel}
-              effort={effort ?? defaultEffort}
-              onEffort={setEffort}
-              disabled={busy}
-              onMore={onMoreModels}
+          )}
+          {onMoreModels && (
+            <button type="button" className="topbar-btn" onClick={onMoreModels}>
+              <svg viewBox="0 0 24 24" aria-hidden>
+                <path d="M12 3L3 8l9 5 9-5-9-5Z" />
+                <path d="M3 13l9 5 9-5" />
+                <path d="M3 18l9 5 9-5" />
+              </svg>
+              <span>{T.models}</span>
+            </button>
+          )}
+        </div>
+      </header>
+
+      {active ? (
+        <>
+          <div
+            className="log"
+            ref={log}
+            onScroll={(e) => {
+              const el = e.currentTarget;
+              pinned.current = el.scrollHeight - el.scrollTop - el.clientHeight < 48;
+            }}
+          >
+            <Turns
+              turns={turns}
+              live={busy}
+              loading={!current.loaded && current.id !== AUTO && current.id}
+              fileUrl={api.fileUrl}
+              onDecide={(id, allow, always) => api.approve(id, { allow, always }).catch((e) => setError((e as Error).message))}
+              onOpen={onOpen}
             />
-          </>
-        }
-      />
+            {route && <p className="hint turn-note">{T.chose(nameOf(route.id), route.why)}</p>}
+            {recalled.length > 0 && (
+              <p className="hint turn-note" title={recalled.map((n) => n.text).join("\n\n")}>
+                {T.recalled([...new Set(recalled.map((n) => n.title || n.ref))].join(", "))}
+              </p>
+            )}
+            {error && (
+              <p className="error" role="alert">
+                {error}
+              </p>
+            )}
+          </div>
+          <div className="composer-dock">{composer}</div>
+        </>
+      ) : (
+        <div className="hero">
+          <div className="hero-inner">
+            <Orb signal={signal} />
+            <h1 className="hero-title">{T.headline}</h1>
+            {telemetry.length > 0 && (
+              <p className="telemetry" aria-label="Hardware summary">
+                {telemetry.map((seg, i) => (
+                  <span key={i} className="telemetry-seg">
+                    {i > 0 && <span className="telemetry-div" aria-hidden>|</span>}
+                    {seg}
+                  </span>
+                ))}
+              </p>
+            )}
+            {composer}
+            <div className="starters" role="group">
+              {T.starters.map((s) => (
+                <button
+                  key={s.label}
+                  type="button"
+                  className="starter"
+                  onClick={() => setSeed({ text: s.prompt, nonce: Date.now() })}
+                >
+                  {s.label}
+                </button>
+              ))}
+            </div>
+            {error && (
+              <p className="error" role="alert">
+                {error}
+              </p>
+            )}
+          </div>
+        </div>
+      )}
     </main>
   );
 }

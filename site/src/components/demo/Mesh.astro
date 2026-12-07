@@ -1,0 +1,13 @@
+<pre class="term"><span class="p">$</span> lair pull Qwen/Qwen3-14B-GGUF --node desktop
+<span class="m">  desktop · RTX 4090 · 24 GB → </span><span class="tag acc">Q5_K_M</span><span class="m"> fits 100% on GPU</span>
+<span class="m">  downloading on desktop</span> <span class="a">████████████████████████</span> <span class="ok">SHA-256 ✓</span>
+
+<span class="p">$</span> curl -s localhost:8080/v1/chat/completions \
+    -d '&#123;"model":"<span class="a">auto</span>","messages":[&#123;"role":"user","content":"Refactor this…"&#125;]&#125;'
+
+<span class="f">ROUTE</span>   <span class="a">auto</span> <span class="m">→</span> <span class="b">Qwen3-14B@desktop</span>   <span class="m">biggest fast model · loaded · idle</span>
+<span class="f">LOCAL</span>   <span class="m">chat history, files and agent tools stay on</span> laptop
+
+<span class="f">NODES</span>   <span class="ok">●</span> laptop      <span class="tag">METAL</span>   <span class="m">Qwen3-4B · loaded</span>
+        <span class="ok">●</span> desktop     <span class="tag">VULKAN</span>  <span class="m">Qwen3-14B · loaded</span>
+        <span class="ok">●</span> mac-studio  <span class="tag">METAL</span>   <span class="m">Qwen3-30B-A3B · busy</span></pre>

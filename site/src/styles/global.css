@@ -1,0 +1,134 @@
+@font-face {
+  font-family: "Bricolage Grotesque";
+  src: url(/fonts/bricolage.woff2) format("woff2");
+  font-weight: 200 800;
+  font-display: swap;
+}
+
+/* Same tokens as the app (web/src/styles.css): warm basalt greys, one ember accent, radii 6 / 10 / 14. */
+:root {
+  --bg: #11100e;
+  --surface: #1a1815;
+  --raised: #23201c;
+  --ink: #f3efe7;
+  --ink-muted: #a1988b;
+  --ink-faint: #6f675c;
+  --line: #2a2621;
+  --line-strong: #39342d;
+  --accent: #e05a2b;
+  --accent-hover: #eb693b;
+  --accent-ink: #fffaf5;
+  --ok: #4a9e6f;
+  --warn: #d49b38;
+  --glass: rgb(17 16 14 / 0.78);
+  --r-sm: 6px;
+  --r-md: 10px;
+  --r-lg: 14px;
+  --ease: cubic-bezier(0.23, 1, 0.32, 1);
+  --mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+  --wrap: 1200px;
+  color-scheme: dark;
+}
+:root[data-theme="light"] {
+  --bg: #f5f2eb;
+  --surface: #faf8f4;
+  --raised: #ece7dd;
+  --ink: #171512;
+  --ink-muted: #615a50;
+  --ink-faint: #8f877b;
+  --line: rgb(23 21 18 / 0.12);
+  --line-strong: rgb(23 21 18 / 0.22);
+  --accent: #c9491e;
+  --accent-hover: #b43e16;
+  --accent-ink: #faf8f4;
+  --ok: #2f7d53;
+  --warn: #a67214;
+  --glass: rgb(245 242 235 / 0.8);
+  color-scheme: light;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+html { scroll-behavior: smooth; scroll-padding-top: 80px; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font: 400 16px/1.6 "Bricolage Grotesque", system-ui, -apple-system, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  overflow-x: hidden;
+}
+a { color: inherit; text-decoration: none; }
+code, pre { font-family: var(--mono); }
+::selection { background: color-mix(in oklab, var(--accent) 30%, transparent); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: var(--r-sm); }
+.wrap { width: min(var(--wrap), 100% - 32px); margin-inline: auto; }
+
+/* Buttons: actions are r-md, never pills */
+.btn {
+  display: inline-flex; align-items: center; gap: 10px;
+  height: 48px; padding: 0 22px; border-radius: var(--r-md);
+  font: 600 16px/1 "Bricolage Grotesque", system-ui, sans-serif; border: 0; cursor: pointer;
+  transition: transform 0.12s var(--ease), background 0.15s;
+}
+.btn:active { transform: scale(0.97); }
+.btn-sm { height: 36px; padding: 0 14px; font-size: 14px; gap: 8px; }
+.btn-accent {
+  background: var(--accent); color: var(--accent-ink);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.22), 0 3px 0 color-mix(in oklab, var(--accent) 55%, black);
+}
+.btn-accent:hover { background: var(--accent-hover); }
+.btn-ink { background: var(--ink); color: var(--bg); box-shadow: inset 0 -2px 0 rgb(0 0 0 / 0.18); }
+.btn-ink:hover { background: color-mix(in oklab, var(--ink) 88%, var(--accent)); }
+.btn-line { background: transparent; color: var(--ink); border: 1px solid var(--line-strong); }
+.btn-line:hover { background: var(--raised); }
+.icon-btn {
+  display: grid; place-items: center; flex: none; width: 36px; height: 36px;
+  border: 1px solid var(--line); border-radius: var(--r-md);
+  background: transparent; color: var(--ink-muted); cursor: pointer;
+  transition: color 0.15s, border-color 0.15s;
+}
+.icon-btn:hover { color: var(--ink); border-color: var(--line-strong); }
+
+/* Small pieces shared across sections */
+.led { width: 8px; height: 8px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 0 3px color-mix(in oklab, var(--ok) 22%, transparent); flex: none; }
+.tag {
+  display: inline-block; padding: 0 6px; border-radius: var(--r-sm);
+  font: 600 11px/19px var(--mono); letter-spacing: 0.06em;
+  background: var(--raised); color: var(--ink-muted); border: 1px solid var(--line-strong);
+}
+.tag.acc { background: color-mix(in oklab, var(--accent) 16%, transparent); color: var(--accent); border-color: color-mix(in oklab, var(--accent) 35%, transparent); }
+.inline-code, p code, dd code {
+  font-size: 0.86em; color: var(--ink); background: var(--raised);
+  padding: 1px 6px; border-radius: var(--r-sm); white-space: nowrap;
+}
+
+/* Terminal / code colours: p = prompt, m = muted, f = faint, ok, w = warn, a = accent, s = string, k = keyword */
+.code {
+  margin: 28px 0 0; padding: 20px 22px; border: 1px solid var(--line-strong); border-radius: var(--r-lg);
+  background: var(--surface); font: 13.5px/1.75 var(--mono); overflow-x: auto; white-space: pre; color: var(--ink);
+}
+:is(.code, .term) .p, :is(.code, .term) .a { color: var(--accent); }
+:is(.code, .term) .m { color: var(--ink-muted); }
+:is(.code, .term) .f { color: var(--ink-faint); }
+:is(.code, .term) :is(.ok, .s) { color: var(--ok); }
+:is(.code, .term) :is(.w, .k) { color: var(--warn); }
+:is(.code, .term) .b { font-weight: 700; }
+
+/* Two-column panels split by a hairline */
+.split { display: grid; grid-template-columns: 1fr 1fr; margin-top: 72px; border-top: 1px solid var(--line); }
+.split > * { padding: 48px 0 0; min-width: 0; }
+.split > :first-child { padding-right: 40px; border-right: 1px solid var(--line); }
+.split > :last-child { padding-left: 40px; }
+.split h3 { margin: 0; font-size: 34px; line-height: 1.1; letter-spacing: -0.025em; font-weight: 600; }
+.split .sub { margin: 8px 0 0; color: var(--ink-muted); font-size: 16.5px; }
+
+@media (max-width: 1000px) {
+  .split { grid-template-columns: 1fr; }
+  .split > :first-child { padding-right: 0; border-right: 0; padding-bottom: 48px; }
+  .split > :last-child { padding-left: 0; border-top: 1px solid var(--line); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, *::before, *::after { transition-duration: 0s !important; animation: none !important; }
+}

@@ -1,0 +1,14 @@
+<pre class="term"><span class="p">$</span> lair serve --ctx 32768
+<span class="p">$</span> ANTHROPIC_BASE_URL=http://localhost:8080 ANTHROPIC_API_KEY=local claude
+
+<span class="f">  model  </span>claude-* <span class="m">→</span> <span class="a">auto</span> <span class="m">→</span> <span class="b">Qwen3-30B-A3B@mac-studio</span>
+<span class="f">  api    </span>/v1/messages <span class="m">· streaming · tools · thinking · KV prefix cache</span>
+
+<span class="a">&gt;</span> Add a --json flag to the export command and cover it with a test
+
+<span class="ok">●</span> Read <span class="m">src/export.rs</span>
+<span class="ok">●</span> Edit <span class="m">src/export.rs</span>  <span class="ok">+24</span> <span class="w">−3</span>
+<span class="ok">●</span> Edit <span class="m">tests/export.rs</span>  <span class="ok">+31</span>
+<span class="ok">●</span> Bash <span class="m">cargo test export</span>  <span class="ok">3 passed</span>
+
+<span class="m">  cache_read_input_tokens: 16,912 · no cloud round trip</span></pre>

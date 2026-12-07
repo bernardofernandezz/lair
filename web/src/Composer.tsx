@@ -11,9 +11,9 @@ const T = pick({
     noVision: "This model can't see images. Pick a vision model (with its mmproj next to the .gguf).",
     accepted: "Text documents, code, .pdf and images are accepted.",
     tooMany: (n: number) => `Up to ${n} attachments per message.`,
-    drop: "Drop to attach",
+    drop: "Drop files to attach",
     cite: "Cite a chat",
-    placeholder: "Write a message. Use @ to cite another chat.",
+    placeholder: "Ask anything, drop files, or type @ to cite a chat...",
     message: "Message",
     attach: "Attach file",
     attachVision: "Attach a document or image (or paste / drag it here)",
@@ -27,9 +27,9 @@ const T = pick({
     noVision: "Esse modelo não enxerga imagens. Escolha um modelo de visão (com o mmproj ao lado do .gguf).",
     accepted: "Aceito documentos de texto, código, .pdf e imagens.",
     tooMany: (n: number) => `Até ${n} anexos por mensagem.`,
-    drop: "Solte para anexar",
+    drop: "Solte arquivos para anexar",
     cite: "Citar conversa",
-    placeholder: "Escreva uma mensagem. Use @ para citar outra conversa.",
+    placeholder: "Pergunte algo, solte arquivos ou digite @ para citar uma conversa...",
     message: "Mensagem",
     attach: "Anexar arquivo",
     attachVision: "Anexar documento ou imagem (ou cole / arraste aqui)",
@@ -52,7 +52,8 @@ type Props = {
   /** Conversation being written in, which cannot cite itself. */
   current: string | null;
   busy: boolean;
-  hello: string | false;
+  /** Optional starter prompt clicked from the empty state. */
+  seed?: { text: string; nonce: number } | null;
   /** Agent switch, model chip: shown in the tools row between the paperclip and send. */
   tools: ReactNode;
   /** The chosen model sees images; otherwise they are refused here with the reason. */
@@ -60,11 +61,11 @@ type Props = {
   fileTypes: FileTypes;
   onSend: (text: string, refs: Ref[], files: Pending[]) => void;
   onStop: () => void;
-  /** Every keystroke, so the pearl can listen. */
+  /** Every keystroke, so the basalt core can listen. */
   onType?: () => void;
 };
 
-export function Composer({ api, conversations, current, busy, hello, tools, vision, fileTypes: types, onSend, onStop, onType }: Props) {
+export function Composer({ api, conversations, current, busy, seed, tools, vision, fileTypes: types, onSend, onStop, onType }: Props) {
   const [draft, setDraft] = useState("");
   const [refs, setRefs] = useState<Ref[]>([]);
   const [files, setFiles] = useState<Pending[]>([]);
@@ -85,6 +86,18 @@ export function Composer({ api, conversations, current, busy, hello, tools, visi
     setWarn(T.imagesDropped);
   }, [vision, files]);
 
+  useEffect(() => {
+    if (!seed) return;
+    setDraft(seed.text);
+    const el = input.current;
+    if (el) {
+      el.focus();
+      el.setSelectionRange(seed.text.length, seed.text.length);
+    }
+    const m = mentionAt(seed.text, seed.text.length);
+    setMention(m);
+  }, [seed]);
+
   function track(text: string, caret: number) {
     setDraft(text);
     onType?.();
@@ -93,7 +106,7 @@ export function Composer({ api, conversations, current, busy, hello, tools, visi
     setMention(m);
   }
 
-  function pick(r: Ref) {
+  function pickRef(r: Ref) {
     if (!mention) return;
     const end = mention.start + 1 + mention.query.length;
     setDraft(draft.slice(0, mention.start) + draft.slice(end).replace(/^ /, ""));
@@ -102,7 +115,6 @@ export function Composer({ api, conversations, current, busy, hello, tools, visi
     input.current?.focus();
   }
 
-  /** From the picker, a paste or a drop. The caller copies FileLists first: they die when the input resets. */
   function addFiles(picked: File[]) {
     if (!picked.length) return;
     setWarn(null);
@@ -166,9 +178,8 @@ export function Composer({ api, conversations, current, busy, hello, tools, visi
           {T.drop}
         </div>
       )}
-      {hello && <p className="hello">{hello}</p>}
       {warn && (
-        <p className="hint" role="status">
+        <p className="composer-warn" role="status">
           {warn}
         </p>
       )}
@@ -181,7 +192,7 @@ export function Composer({ api, conversations, current, busy, hello, tools, visi
               aria-selected={i === hi}
               className={i === hi ? "is-hi" : undefined}
               onPointerEnter={() => setHi(i)}
-              onPointerDown={(e) => (e.preventDefault(), pick(o))}
+              onPointerDown={(e) => (e.preventDefault(), pickRef(o))}
             >
               {o.title}
             </li>
@@ -219,7 +230,7 @@ export function Composer({ api, conversations, current, busy, hello, tools, visi
       )}
       <textarea
         ref={input}
-        rows={1}
+        rows={2}
         autoFocus
         value={draft}
         placeholder={T.placeholder}
@@ -233,8 +244,8 @@ export function Composer({ api, conversations, current, busy, hello, tools, visi
             const moves: Record<string, () => void> = {
               ArrowDown: () => setHi((h) => (h + 1) % options.length),
               ArrowUp: () => setHi((h) => (h - 1 + options.length) % options.length),
-              Enter: () => pick(options[hi]),
-              Tab: () => pick(options[hi]),
+              Enter: () => pickRef(options[hi]),
+              Tab: () => pickRef(options[hi]),
               Escape: () => setMention(null),
             };
             if (moves[e.key]) {
@@ -276,7 +287,7 @@ export function Composer({ api, conversations, current, busy, hello, tools, visi
         </button>
         {tools}
         {busy ? (
-          <button type="button" className="send" onClick={onStop} aria-label={T.stop}>
+          <button type="button" className="send is-stop" onClick={onStop} aria-label={T.stop}>
             <svg viewBox="0 0 24 24" aria-hidden>
               <rect x="7" y="7" width="10" height="10" rx="2" />
             </svg>

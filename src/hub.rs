@@ -133,6 +133,7 @@ fn with_token(req: reqwest::RequestBuilder, token: Option<&str>) -> reqwest::Req
 }
 
 pub async fn search(http: &reqwest::Client, q: &str) -> Result<Vec<Repo>> {
+    crate::egress::request(crate::egress::Kind::Hub);
     let repos = http
         .get(format!("{HF}/api/models"))
         .query(&[("search", q), ("filter", "gguf"), ("sort", "downloads"), ("limit", "20")])
@@ -183,6 +184,7 @@ pub async fn tree(http: &reqwest::Client, repo: &str, token: Option<&str>) -> Re
     }
     check_repo(repo)?;
     let req = http.get(format!("{HF}/api/models/{repo}/tree/main")).query(&[("recursive", "true")]);
+    crate::egress::request(crate::egress::Kind::Hub);
     let resp = with_token(req, token).send().await?;
     if resp.status() == reqwest::StatusCode::NOT_FOUND || resp.status() == reqwest::StatusCode::UNAUTHORIZED {
         bail!("repo {repo} not found, or private (set a Hugging Face token to reach it)");
@@ -575,7 +577,9 @@ async fn listing(http: &reqwest::Client, task: &str, sort: &str) -> Result<Vec<C
         "{HF}/api/models?filter=gguf&pipeline_tag={task}&sort={sort}&limit=40\
          &expand[]=gguf&expand[]=gated&expand[]=downloads&expand[]=likes&expand[]=trendingScore"
     );
+    crate::egress::request(crate::egress::Kind::Hub);
     let (_, body, cut) = crate::net::get_capped(http, &url, LISTING_LIMIT).await?;
+    crate::egress::received(crate::egress::Kind::Hub, body.len());
     if cut {
         bail!("Hugging Face's listing is larger than expected");
     }
