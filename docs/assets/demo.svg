@@ -1,0 +1,134 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="860" height="440" viewBox="0 0 860 440" role="img" aria-labelledby="title desc">
+  <title id="title">lair — one install, auto-tuned local AI across your hardware</title>
+  <desc id="desc">Terminal and hardware dashboard showing lair detecting an RTX 4090 Vulkan GPU and a mac-studio Tailscale peer, picking and fitting a Hugging Face GGUF model, and serving Web UI, OpenAI, Ollama, and Anthropic APIs on port 8080.</desc>
+
+  <defs>
+    <filter id="win-shadow" x="-5%" y="-5%" width="110%" height="114%">
+      <feDropShadow dx="0" dy="8" stdDeviation="10" flood-color="#09080d" flood-opacity="0.45"/>
+    </filter>
+    <linearGradient id="pearl-line" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#40b8b0"/>
+      <stop offset="52%" stop-color="#7a5cd6"/>
+      <stop offset="100%" stop-color="#e3b857"/>
+    </linearGradient>
+    <radialGradient id="pearl-orb" cx="35%" cy="32%" r="65%">
+      <stop offset="0%" stop-color="#ece9f2"/>
+      <stop offset="35%" stop-color="#40b8b0"/>
+      <stop offset="72%" stop-color="#7a5cd6"/>
+      <stop offset="100%" stop-color="#2a2732"/>
+    </radialGradient>
+    <linearGradient id="speed-bar" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#40b8b0"/>
+      <stop offset="100%" stop-color="#7a5cd6"/>
+    </linearGradient>
+    <clipPath id="win-clip">
+      <rect x="14" y="10" width="832" height="416" rx="14"/>
+    </clipPath>
+    <style>
+      .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace; }
+      .sans { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+      @keyframes blink { 0%, 49% { opacity: 1; } 50%, 100% { opacity: 0.15; } }
+      @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.45; } }
+      .cursor { animation: blink 1.1s step-end infinite; }
+      .live-dot { animation: pulse 2.6s ease-in-out infinite; }
+    </style>
+  </defs>
+
+  <!-- Obsidian terminal window frame (readable on both light and dark themes) -->
+  <rect x="14" y="10" width="832" height="416" rx="14" fill="#1c1a22" stroke="#3a3548" stroke-width="1" filter="url(#win-shadow)"/>
+
+  <g clip-path="url(#win-clip)">
+    <!-- Subtle pearl thin-film top accent -->
+    <rect x="14" y="10" width="832" height="3" fill="url(#pearl-line)"/>
+
+    <!-- Title bar -->
+    <line x1="14" y1="46" x2="846" y2="46" stroke="#2f2b3c" stroke-width="1"/>
+    <circle cx="36" cy="29" r="5" fill="#d05a5a" opacity="0.85"/>
+    <circle cx="54" cy="29" r="5" fill="#e3b857" opacity="0.85"/>
+    <circle cx="72" cy="29" r="5" fill="#40b8b0" opacity="0.85"/>
+
+    <circle cx="312" cy="29" r="6" fill="url(#pearl-orb)"/>
+    <text x="325" y="33" class="sans" font-size="12" fill="#9a95a6">
+      <tspan fill="#ece9f2" font-weight="600">lair</tspan> — your own AI on your own hardware
+    </text>
+
+    <circle cx="722" cy="29" r="3.5" fill="#40b8b0" class="live-dot"/>
+    <text x="732" y="33" class="mono" font-size="11" fill="#9a95a6">localhost:8080</text>
+
+    <!-- One-line install & start command -->
+    <rect x="30" y="60" width="800" height="40" rx="8" fill="#131118" stroke="#2f2b3c" stroke-width="1"/>
+    <text x="44" y="84" class="mono" font-size="11.5" font-weight="700" fill="#40b8b0">$</text>
+    <text x="58" y="84" class="mono" font-size="11.2" fill="#ece9f2">curl -fsSL https://raw.githubusercontent.com/bernardofernandezz/lair/main/install.sh | sh &amp;&amp; lair serve</text>
+    <rect x="756" y="73" width="7" height="14" rx="1.5" fill="#40b8b0" class="cursor"/>
+
+    <!-- Left panel: startup log -->
+    <rect x="30" y="114" width="446" height="208" rx="10" fill="#15131b" stroke="#2f2b3c" stroke-width="1"/>
+    <text x="46" y="135" class="sans" font-size="10" font-weight="700" letter-spacing="1.1" fill="#9a95a6">FIRST-RUN BOOTSTRAP</text>
+    <text x="460" y="135" text-anchor="end" class="mono" font-size="10" fill="#40b8b0">auto-configured</text>
+    <line x1="46" y1="145" x2="460" y2="145" stroke="#252230" stroke-width="1"/>
+
+    <text x="46" y="166" class="mono" font-size="11.2"><tspan fill="#40b8b0" font-weight="600">[hw]   </tspan><tspan fill="#ece9f2">RTX 4090 24 GB · Vulkan · 32 GB RAM</tspan></text>
+    <text x="46" y="188" class="mono" font-size="11.2"><tspan fill="#7a5cd6" font-weight="600">[mesh] </tspan><tspan fill="#ece9f2">peer mac-studio · Metal 64 GB</tspan></text>
+    <text x="46" y="210" class="mono" font-size="11.2"><tspan fill="#e3b857" font-weight="600">[hub]  </tspan><tspan fill="#ece9f2">best pick Qwen3-14B-Q4_K_M (~94 tok/s)</tspan></text>
+    <text x="46" y="232" class="mono" font-size="11.2"><tspan fill="#40b8b0" font-weight="600">[fit]  </tspan><tspan fill="#c7c2d3">41/41 GPU layers · 32768 ctx · KV cache</tspan></text>
+    <text x="46" y="254" class="mono" font-size="11.2"><tspan fill="#7a5cd6" font-weight="600">[auto] </tspan><tspan fill="#c7c2d3">routing model: "auto" across 2 nodes</tspan></text>
+    <text x="46" y="276" class="mono" font-size="11.2"><tspan fill="#40b8b0" font-weight="600">[serve]</tspan><tspan fill="#ece9f2"> ready on http://127.0.0.1:8080</tspan></text>
+
+    <rect x="44" y="290" width="418" height="22" rx="5" fill="#221f2b"/>
+    <text x="54" y="305" class="mono" font-size="10.5">
+      <tspan fill="#e3b857" font-weight="600">model: "auto"</tspan><tspan fill="#9a95a6"> → picks the biggest fast model per turn</tspan>
+    </text>
+
+    <!-- Right panel, card 1: local GPU -->
+    <rect x="490" y="114" width="340" height="98" rx="10" fill="#23202c" stroke="#383446" stroke-width="1"/>
+    <circle cx="508" cy="131" r="4" fill="#40b8b0" class="live-dot"/>
+    <text x="518" y="135" class="sans" font-size="10" font-weight="700" letter-spacing="1" fill="#40b8b0">THIS MACHINE</text>
+    <rect x="762" y="122" width="54" height="18" rx="9" fill="#182b2d" stroke="#40b8b0" stroke-opacity="0.45"/>
+    <text x="789" y="134" text-anchor="middle" class="mono" font-size="10" fill="#40b8b0">Vulkan</text>
+
+    <text x="504" y="158" class="sans" font-size="14" font-weight="600" fill="#ece9f2">RTX 4090 · 24 GB VRAM</text>
+    <text x="504" y="176" class="mono" font-size="10.5" fill="#9a95a6">Qwen3-14B-Q4_K_M · 41/41 GPU · 32k ctx</text>
+
+    <rect x="504" y="190" width="234" height="7" rx="3.5" fill="#141219"/>
+    <rect x="504" y="190" width="204" height="7" rx="3.5" fill="url(#speed-bar)"/>
+    <text x="816" y="197" text-anchor="end" class="mono" font-size="11" font-weight="600" fill="#e3b857">~94 tok/s</text>
+
+    <!-- Right panel, card 2: tailnet peer -->
+    <rect x="490" y="224" width="340" height="98" rx="10" fill="#23202c" stroke="#383446" stroke-width="1"/>
+    <circle cx="508" cy="241" r="4" fill="#7a5cd6" class="live-dot"/>
+    <text x="518" y="245" class="sans" font-size="10" font-weight="700" letter-spacing="1" fill="#a78bfa">TAILNET PEER</text>
+    <rect x="766" y="232" width="50" height="18" rx="9" fill="#221c35" stroke="#7a5cd6" stroke-opacity="0.55"/>
+    <text x="791" y="244" text-anchor="middle" class="mono" font-size="10" fill="#b49df7">Metal</text>
+
+    <text x="504" y="268" class="sans" font-size="14" font-weight="600" fill="#ece9f2">mac-studio · 64 GB Unified</text>
+    <text x="504" y="286" class="mono" font-size="10.5" fill="#9a95a6">Qwen3-30B-A3B@mac-studio · auto-routed</text>
+
+    <text x="504" y="307" class="sans" font-size="11" fill="#9a95a6">Tailscale whois verified · zero config</text>
+    <text x="816" y="307" text-anchor="end" class="mono" font-size="10.5" font-weight="600" fill="#40b8b0">online</text>
+
+    <!-- Bottom bar: four interfaces on :8080 -->
+    <rect x="30" y="336" width="800" height="74" rx="10" fill="#23202c" stroke="#383446" stroke-width="1"/>
+    <text x="46" y="356" class="sans" font-size="10" font-weight="700" letter-spacing="1.1" fill="#9a95a6">READY ON :8080 · ONE PORT, EVERY CLIENT</text>
+    <text x="814" y="356" text-anchor="end" class="sans" font-size="10.5" fill="#9a95a6">single Rust binary · nothing leaves your hardware</text>
+
+    <rect x="46" y="368" width="177" height="30" rx="7" fill="#17151f" stroke="#312d3f" stroke-width="1"/>
+    <circle cx="62" cy="383" r="3.5" fill="#40b8b0"/>
+    <text x="73" y="387" class="sans" font-size="11.5" font-weight="600" fill="#ece9f2">Web UI</text>
+    <text x="211" y="387" text-anchor="end" class="mono" font-size="11" fill="#40b8b0">/</text>
+
+    <rect x="235" y="368" width="177" height="30" rx="7" fill="#17151f" stroke="#312d3f" stroke-width="1"/>
+    <circle cx="251" cy="383" r="3.5" fill="#7a5cd6"/>
+    <text x="262" y="387" class="sans" font-size="11.5" font-weight="600" fill="#ece9f2">OpenAI</text>
+    <text x="400" y="387" text-anchor="end" class="mono" font-size="11" fill="#a78bfa">/v1</text>
+
+    <rect x="424" y="368" width="177" height="30" rx="7" fill="#17151f" stroke="#312d3f" stroke-width="1"/>
+    <circle cx="440" cy="383" r="3.5" fill="#e3b857"/>
+    <text x="451" y="387" class="sans" font-size="11.5" font-weight="600" fill="#ece9f2">Ollama</text>
+    <text x="589" y="387" text-anchor="end" class="mono" font-size="11" fill="#e3b857">/api</text>
+
+    <rect x="613" y="368" width="201" height="30" rx="7" fill="#17151f" stroke="#312d3f" stroke-width="1"/>
+    <circle cx="629" cy="383" r="3.5" fill="#d05a5a"/>
+    <text x="640" y="387" class="sans" font-size="11.5" font-weight="600" fill="#ece9f2">Anthropic</text>
+    <text x="802" y="387" text-anchor="end" class="mono" font-size="10.5" fill="#e58a8a">/v1/messages</text>
+  </g>
+</svg>
