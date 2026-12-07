@@ -103,7 +103,8 @@ VRAM model picks, laptop-to-desktop Tailscale setup, and troubleshooting: [docs/
 ```bash
 lair serve                               # web UI and APIs on http://localhost:8080 (add --open to launch browser)
 lair app                                 # start lair in the background and open it as a desktop app window
-lair run [name]                          # chat in the terminal
+lair tui [name]                          # full-screen TUI with local models, agent tools, and persistent chats
+lair run [name]                          # launches the TUI in interactive terminals (pass --plain for line mode)
 lair pull Qwen/Qwen3-8B-GGUF             # pick the best quant for this machine (or :Q5_K_M, qwen3, URL)
 lair pull Qwen/Qwen3-8B-GGUF --node box  # download onto tailnet node `box`, fitted for its hardware
 lair list                                # show local models (including Ollama models)
@@ -234,6 +235,7 @@ src/agent/           tool protocol/parser, workspace tools, approvals, MCP clien
 src/skills/          skill catalog and URL/zip/GitHub installer
 src/server/          HTTP adapters (OpenAI, Ollama, Anthropic, native UI), CORS, auth, settings
 src/desktop.rs       `lair app`, `--open`, and `lair service` (systemd, LaunchAgent, Windows Startup)
+src/tui/             full-screen interactive TUI (`lair tui` / `lair run`) with cached Markdown & agent tools
 src/jail.rs          workspace and asset path confinement
 web/                 React UI (chat, sidebar, agent cards, model manager, skills, PWA, 3D scenes)
 packaging/desktop/   native macOS menu-bar app, Windows tray script, Linux tray + .desktop entry
