@@ -457,6 +457,8 @@ mod tests {
         std::fs::create_dir_all(&top).unwrap();
         let who = ["-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false"];
         git(&top, &["init", "-q"], None).unwrap();
+        // Windows runners set autocrlf=true, which would check the worktree out with CRLF.
+        git(&top, &["config", "core.autocrlf", "false"], None).unwrap();
         std::fs::write(top.join("a.txt"), "one\n").unwrap();
         git(&top, &["add", "."], None).unwrap();
         git(&top, &[&who[..], &["commit", "-qm", "init"]].concat(), None).unwrap();
