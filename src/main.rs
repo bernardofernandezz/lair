@@ -23,10 +23,12 @@ mod skills;
 mod speed;
 mod sse;
 mod store;
+mod tui;
 mod turn;
 mod update;
 mod util;
 
+use std::io::IsTerminal;
 use std::net::IpAddr;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -64,16 +66,19 @@ struct Cli {
 // Parsed once at startup; boxing `Serve`'s flags would only make the clap derive harder to read.
 #[allow(clippy::large_enum_variant)]
 enum Cmd {
-    /// Interactive chat in the terminal
+    /// Interactive chat in the terminal (launches the TUI on a TTY; use --plain for line mode)
     #[command(visible_alias = "run")]
     Chat {
-        /// Model to chat with: any part of its name (default: the first one found)
-        name: Option<String>,
         #[command(flatten)]
-        model: ModelArgs,
-        /// System prompt
+        tui: TuiArgs,
+        /// Use plain line-by-line terminal output instead of the full-screen TUI
         #[arg(long)]
-        system: Option<String>,
+        plain: bool,
+    },
+    /// Full-screen interactive TUI with local models, agent tools, and persistent chats
+    Tui {
+        #[command(flatten)]
+        tui: TuiArgs,
     },
     /// Download a model: a Hugging Face repo (`Qwen/Qwen3-8B-GGUF`, `...:Q5_K_M`, or a name to search) or a .gguf URL
     Pull {
@@ -157,6 +162,46 @@ enum ServiceCmd {
     Uninstall,
     /// Show whether the background service is installed and listening
     Status,
+}
+
+#[derive(Args)]
+struct TuiArgs {
+    /// Model to run: any part of its name, `auto`, or `model@node` (default: first local chat model)
+    #[arg(value_name = "MODEL")]
+    target: Option<String>,
+    #[command(flatten)]
+    model: ModelArgs,
+    #[command(flatten)]
+    skills: SkillArgs,
+    /// System prompt
+    #[arg(long)]
+    system: Option<String>,
+    /// Folder the agent's file and shell tools work in (default: current working directory)
+    #[arg(long, env = "LAIR_WORKSPACE")]
+    workspace: Option<PathBuf>,
+    /// Base URL of a SearXNG instance for the agent's web search, e.g. http://localhost:8888
+    #[arg(long, env = "LAIR_SEARXNG")]
+    searxng: Option<String>,
+    /// Tool steps the agent may take in one reply (default: 20)
+    #[arg(long, env = "LAIR_MAX_STEPS")]
+    max_steps: Option<usize>,
+    /// Sandbox mode for the agent's run_command tool: auto, strict, or off
+    #[arg(long, env = "LAIR_SANDBOX")]
+    sandbox: Option<agent::sandbox::SandboxMode>,
+    /// Start in auto mode (auto-approve workspace tool calls; toggle anytime with Shift+Tab)
+    #[arg(long, conflicts_with = "no_agent")]
+    auto: bool,
+    /// Start in pure chat mode with agent tools disabled (toggle anytime with Shift+Tab)
+    #[arg(long, conflicts_with = "auto")]
+    no_agent: bool,
+    /// Resume the most recent conversation
+    #[arg(short = 'c', long = "continue", conflicts_with = "resume")]
+    continue_last: bool,
+    /// Resume a saved conversation by id (or unique prefix)
+    #[arg(long, value_name = "ID")]
+    resume: Option<String>,
+    #[command(flatten)]
+    network: NetworkArgs,
 }
 
 #[derive(Args)]
@@ -300,17 +345,23 @@ impl ModelArgs {
     /// The engine and the default generation params. `must_chat` refuses to start with no chat model:
     /// the terminal has nothing to do then, while the server can still download one.
     fn load(&self, must_chat: bool) -> Result<(Engine, Params)> {
+        self.load_opts(must_chat, false)
+    }
+
+    fn load_opts(&self, must_chat: bool, quiet: bool) -> Result<(Engine, Params)> {
         let tune = Tune { gpu_layers: self.gpu_layers, ctx: self.ctx, threads: self.threads };
         let engine = Engine::new(&self.models, tune)?;
-        for m in engine.models() {
-            let kind = if m.meta.embedding {
-                " (embeddings)"
-            } else if m.thinks {
-                " (reasons)"
-            } else {
-                ""
-            };
-            eprintln!("found {}{kind}", m.id);
+        if !quiet {
+            for m in engine.models() {
+                let kind = if m.meta.embedding {
+                    " (embeddings)"
+                } else if m.thinks {
+                    " (reasons)"
+                } else {
+                    ""
+                };
+                eprintln!("found {}{kind}", m.id);
+            }
         }
         if must_chat && !engine.models().iter().any(|m| !m.meta.embedding) {
             anyhow::bail!("no usable .gguf chat models in {:?}", self.models);
@@ -332,12 +383,20 @@ impl ModelArgs {
 /// The chat model whose name contains `name`, or the first one.
 fn find_model(engine: &Engine, name: Option<&str>) -> Result<String> {
     let models = engine.models();
-    let mut chat = models.iter().filter(|m| !m.meta.embedding);
+    let chat: Vec<_> = models.iter().filter(|m| !m.meta.embedding).collect();
     match name {
-        Some(n) => chat.find(|m| m.id.contains(n)).with_context(|| format!("no model matching {n:?}; see `lair list`")),
-        None => chat.next().context("no chat model found"),
+        Some(n) if n.eq_ignore_ascii_case(models::AUTO) => Ok(models::AUTO.to_owned()),
+        Some(n) if n.contains('@') => Ok(n.to_owned()),
+        Some(n) => {
+            let low = n.to_ascii_lowercase();
+            chat.iter()
+                .find(|m| m.id.contains(n))
+                .or_else(|| chat.iter().find(|m| m.id.to_ascii_lowercase().contains(&low)))
+                .with_context(|| format!("no model matching {n:?}; see `lair list`"))
+                .map(|m| m.id.clone())
+        }
+        None => chat.first().context("no chat model found").map(|m| m.id.clone()),
     }
-    .map(|m| m.id.clone())
 }
 
 /// Formats the startup sandbox diagnostic printed by `lair serve` / `lair app`.
@@ -432,16 +491,79 @@ async fn run_serve(
     res
 }
 
+/// Boots the local engine, SQLite store, workspace tools, and launches the interactive TUI.
+async fn run_tui(mut args: TuiArgs, data: Option<PathBuf>, hf_token: Option<String>) -> Result<()> {
+    let data = config::data_dir(data)?;
+    let workspace = match args.workspace {
+        Some(dir) => util::ensure_dir(dir)?,
+        None => std::env::current_dir().unwrap_or_else(|_| data.join("workspace")),
+    };
+    let flags = Config {
+        searxng: args.searxng,
+        skills_index: args.skills.skills_index.clone(),
+        name: args.network.name,
+        peers: args.network.peers,
+        reasoning: args.model.reasoning,
+        hf_token,
+        max_steps: args.max_steps,
+        sandbox: args.sandbox,
+        ..Config::default()
+    }
+    .validated()?;
+    let store = Store::open(&data.join("lair.db"))?;
+    let saved = Config::saved(&store);
+    args.model.prepare(&data, flags.over(&saved).hf_token.as_deref()).await?;
+    let has_remote = !flags.peers.is_empty() || args.target.as_deref().is_some_and(|n| n.contains('@'));
+    let (engine, params) = args.model.load_opts(!has_remote, true)?;
+    let model = match find_model(&engine, args.target.as_deref()) {
+        Ok(id) => id,
+        Err(_) if has_remote => models::AUTO.to_owned(),
+        Err(e) => return Err(e),
+    };
+    let http = net::client();
+    let peers = Peers::new(args.network.tailscale_socket, 8080, http.clone());
+    let auto_name = peers.auto_name().await;
+    let assets = Assets::new(&args.skills.assets);
+    let lair = Arc::new(Lair::new(Parts {
+        engine: Arc::new(engine),
+        peers,
+        auto_name,
+        store,
+        skills: args.skills.catalog(&data, &assets),
+        assets,
+        workspace,
+        params,
+        flags,
+        saved,
+        http,
+        mcp: agent::mcp::Live::new(data.join("mcp.json")),
+    })?);
+    let effort = lair.params().reasoning;
+    let mode = if args.auto {
+        tui::state::Mode::Auto
+    } else if args.no_agent {
+        tui::state::Mode::Chat
+    } else {
+        tui::state::Mode::Agent
+    };
+    let resume = args.resume.map(tui::Resume::ById).or_else(|| args.continue_last.then_some(tui::Resume::Latest));
+    tui::run(lair, tui::TuiOpts { model, system: args.system, mode, effort, resume }).await
+}
+
 #[tokio::main]
 async fn main() -> Result<()> {
     let Cli { cmd, data, hf_token } = Cli::parse();
     let token = hf_token.filter(|t| !t.is_empty());
     match cmd {
-        Cmd::Chat { name, mut model, system } => {
-            model.prepare(&config::data_dir(data)?, token.as_deref()).await?;
-            let (engine, params) = model.load(true)?;
-            let id = find_model(&engine, name.as_deref())?;
-            tokio::task::block_in_place(|| chat::run(&engine, &id, params, system))
+        Cmd::Tui { tui } => run_tui(tui, data, token).await,
+        Cmd::Chat { mut tui, plain } => {
+            if !plain && std::io::stdin().is_terminal() && std::io::stdout().is_terminal() {
+                return run_tui(tui, data, token).await;
+            }
+            tui.model.prepare(&config::data_dir(data)?, token.as_deref()).await?;
+            let (engine, params) = tui.model.load(true)?;
+            let id = find_model(&engine, tui.target.as_deref())?;
+            tokio::task::block_in_place(|| chat::run(&engine, &id, params, tui.system))
         }
         Cmd::Bench { name, mut model, runs, tokens, json, compare_ollama, ollama_model } => {
             let data = config::data_dir(data)?;
@@ -658,5 +780,28 @@ mod tests {
 
         assert!(list_models(ModelsDir { models: None }, Some(dir.clone())).is_ok());
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn cli_parses_tui_and_chat_flags() {
+        let Cli { cmd: Cmd::Tui { tui }, .. } =
+            Cli::try_parse_from(["lair", "tui", "qwen", "--auto", "--continue", "--sandbox", "strict"]).unwrap()
+        else {
+            unreachable!()
+        };
+        assert_eq!(tui.target.as_deref(), Some("qwen"));
+        assert!(tui.auto && !tui.no_agent && tui.continue_last);
+        assert_eq!(tui.sandbox, Some(SandboxMode::Strict));
+
+        let Cli { cmd: Cmd::Chat { tui, plain }, .. } =
+            Cli::try_parse_from(["lair", "run", "--plain", "--no-agent", "--resume", "abc123"]).unwrap()
+        else {
+            unreachable!()
+        };
+        assert!(plain && tui.no_agent && !tui.auto);
+        assert_eq!(tui.resume.as_deref(), Some("abc123"));
+
+        assert!(Cli::try_parse_from(["lair", "tui", "--auto", "--no-agent"]).is_err());
+        assert!(Cli::try_parse_from(["lair", "tui", "-c", "--resume", "abc"]).is_err());
     }
 }
