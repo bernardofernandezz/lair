@@ -4,7 +4,7 @@ Bug reports, fixes and new integrations are welcome. For anything bigger than a 
 
 ## Build and test
 
-You need Rust, [bun](https://bun.sh), cmake and clang ([more in the README](README.md#build-from-source)).
+You need Rust, [bun](https://bun.sh), cmake and clang ([more in the README](README.md#build-from-source)). If you use Nix, `nix develop` drops you into a shell with all of them (including Vulkan headers on Linux).
 
 ```bash
 (cd web && bun install && bun run build)   # the UI is embedded at compile time
@@ -33,6 +33,16 @@ Tests that load a real model are skipped unless you point them at one:
 - **Nothing leaves the machine** unless the user asked for it. Models, prompts and replies stay local. Don't add telemetry.
 
 [The project layout](README.md#build-from-source) says where each part lives.
+
+## Good places to start
+
+See [ROADMAP.md](ROADMAP.md) for where the project is headed, and look for [`good first issue`](https://github.com/bernardofernandezz/lair/labels/good%20first%20issue) (also collected in [docs/good-first-issues.md](docs/good-first-issues.md)) for scoped starter tasks. These modules are particularly self-contained and have fast unit tests:
+
+- `src/hub.rs` — Hugging Face search, GGUF file grouping, quant selection, Ollama library name mappings, and hardware fit/ranking logic.
+- `src/ollama_store.rs` — reading `~/.ollama/models` manifests and blobs in place.
+- `src/bench.rs` (with `src/speed.rs`) — CLI benchmarking (`lair bench`), bandwidth-based speed estimation, and the `auto` model picker.
+- `src/server/` — OpenAI (`openai.rs`), Ollama (`ollama.rs`), and Anthropic (`anthropic.rs`) HTTP adapters over the shared `core.rs`, tested end-to-end without sockets in `src/server/tests.rs`.
+- `web/src/` — React UI (chat, sidebar, model management, agent cards, skills, 3D scenes) tested with `bun test`.
 
 ## Commits and pull requests
 

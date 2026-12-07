@@ -1,5 +1,8 @@
 blank_issues_enabled: true
 contact_links:
+  - name: Questions, ideas, and show-and-tell
+    url: https://github.com/bernardofernandezz/lair/discussions
+    about: Ask how to use lair, share setups or benchmarks, or discuss bigger changes before opening an issue.
   - name: Security vulnerability
     url: https://github.com/bernardofernandezz/lair/security/advisories/new
     about: Report it privately, not in a public issue.
