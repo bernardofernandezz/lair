@@ -348,6 +348,11 @@ impl Approvals {
         Some(decision)
     }
 
+    /// Allows `tool` in `conv` for good without asking, for turns nobody is there to approve.
+    pub fn allow(&self, conv: &str, tool: &str) {
+        self.always.lock().unwrap().entry(conv.to_owned()).or_default().insert(tool.to_owned());
+    }
+
     /// Delivers the user's answer; false when no call with that id is waiting.
     pub fn answer(&self, id: &str, decision: Decision) -> bool {
         self.pending.lock().unwrap().remove(id).is_some_and(|tx| tx.send(decision).is_ok())

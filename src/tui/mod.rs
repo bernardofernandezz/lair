@@ -4,6 +4,7 @@
 //! inference, agent workspace tools, inline approvals, SQLite persistence, and local memory — with
 //! adaptive 60 fps synchronized rendering, zero idle CPU, and panic-safe terminal restoration.
 
+mod best;
 pub mod input;
 pub mod markdown;
 pub mod state;
@@ -67,6 +68,7 @@ enum BgEvent {
     WorkspaceFiles(Vec<String>),
     PeersUpdated,
     ModelsRescanned,
+    Best(best::Event),
 }
 
 /// Restores terminal state unconditionally on drop or panic.
@@ -257,6 +259,9 @@ pub async fn run(lair: Arc<Lair>, opts: TuiOpts) -> Result<()> {
     peer_task.abort();
     mem_task.abort();
     lair.stopping.send_replace(true);
+    if let Some(run) = app.best.take() {
+        run.close();
+    }
     if let Some(measured) = lair.models.unsaved_bench() {
         let _ = measured.save(&lair.store);
     }
@@ -430,6 +435,7 @@ fn handle_bg_event(bg: BgEvent, app: &mut App, lair: &Lair) {
             app.models_cache = lair.models.list();
             app.set_toast("Models rescanned", TEAL);
         }
+        BgEvent::Best(ev) => best::handle(ev, app),
     }
 }
 
@@ -1213,6 +1219,7 @@ fn execute_slash(
                 submit_prompt(prompt, app, lair, turn_rx);
             }
         }
+        "best" => best::command(arg, app, lair, bg_tx),
         other => {
             app.set_toast(format!("Unknown command /{other} — type /help"), CORAL);
         }

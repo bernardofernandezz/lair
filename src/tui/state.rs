@@ -89,6 +89,7 @@ pub static COMMANDS: &[SlashCommand] = &[
     SlashCommand { name: "status", aliases: &["hw"], args: "", desc: "Hardware, GPU offload & memory status" },
     SlashCommand { name: "verify", aliases: &[], args: "[command|off]", desc: "Check agent edits with a command" },
     SlashCommand { name: "escalate", aliases: &["bigger"], args: "", desc: "Retry the last prompt on a bigger model" },
+    SlashCommand { name: "best", aliases: &[], args: "[N] <prompt>|apply|discard", desc: "Best of N tries by verify" },
     SlashCommand { name: "help", aliases: &["?"], args: "", desc: "Keyboard shortcuts & commands" },
     SlashCommand { name: "exit", aliases: &["quit", "q"], args: "", desc: "Exit lair" },
 ];
@@ -359,6 +360,8 @@ pub struct App {
     pub should_quit: bool,
     pub dirty: bool,
     pub force_full_redraw: bool,
+    /// A `/best` run waiting for `/best apply` or `/best discard`.
+    pub best: Option<super::best::Run>,
 }
 
 impl App {
@@ -413,6 +416,7 @@ impl App {
             should_quit: false,
             dirty: true,
             force_full_redraw: false,
+            best: None,
         }
     }
 
