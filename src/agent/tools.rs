@@ -10,6 +10,7 @@ use anyhow::{Context, Result, bail};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
+use crate::agent::sandbox::SandboxMode;
 use crate::config::Config;
 use crate::jail;
 use crate::lair::Lair;
@@ -118,7 +119,11 @@ pub static SPECS: &[Spec] = &[
         },
         needs_approval: true,
         ready: always,
-        run: |c, a| Box::pin(async move { run_command(&c.lair.workspace, req(a, "command")?).await }),
+        run: |c, a| {
+            Box::pin(
+                async move { run_command_with(&c.lair.workspace, req(a, "command")?, c.lair.config().sandbox()).await },
+            )
+        },
     },
     Spec {
         name: "web_search",
@@ -327,18 +332,9 @@ fn edit_file(ws: &Path, path: &str, find: &str, replace: &str) -> Result<String>
     }
 }
 
-async fn run_command(ws: &Path, command: &str) -> Result<String> {
-    let shell = if cfg!(windows) { "powershell" } else { "sh" };
-    let flags: &[&str] = if cfg!(windows) { &["-NoProfile", "-NonInteractive", "-Command"] } else { &["-c"] };
-    let child = tokio::process::Command::new(shell)
-        .args(flags)
-        .arg(command)
-        .current_dir(ws)
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .kill_on_drop(true)
-        .spawn()?;
+async fn run_command_with(ws: &Path, command: &str, mode: SandboxMode) -> Result<String> {
+    let mut cmd = super::sandbox::command(ws, command, mode)?;
+    let child = cmd.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).kill_on_drop(true).spawn()?;
     let out = tokio::time::timeout(COMMAND_TIMEOUT, child.wait_with_output())
         .await
         .map_err(|_| anyhow::anyhow!("the command ran past {} s and was stopped", COMMAND_TIMEOUT.as_secs()))??;
@@ -480,10 +476,12 @@ mod tests {
             true => "(Get-Location).Path; [Console]::Error.WriteLine('oops'); exit 3",
             false => "pwd; echo oops >&2; exit 3",
         };
-        let out = run_command(&t, script).await.unwrap();
-        assert!(out.starts_with("[exit code 3]"));
-        assert!(out.contains(t.file_name().unwrap().to_str().unwrap()));
-        assert!(out.contains("[stderr]\noops"));
+        for mode in [SandboxMode::default(), SandboxMode::Off] {
+            let out = run_command_with(&t, script, mode).await.unwrap();
+            assert!(out.starts_with("[exit code 3]"), "{mode}: {out}");
+            assert!(out.contains(t.file_name().unwrap().to_str().unwrap()), "{mode}: {out}");
+            assert!(out.contains("[stderr]\noops"), "{mode}: {out}");
+        }
     }
 
     #[test]

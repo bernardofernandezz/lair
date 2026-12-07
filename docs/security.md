@@ -1,0 +1,146 @@
+# Security & Privacy Architecture
+
+lair is built to run local LLMs on hardware you own with transparent security boundaries, zero telemetry, and explicit human control over every action an agent takes.
+
+---
+
+## 1. Zero-Telemetry Guarantee
+
+**lair collects zero telemetry.** There are no analytics SDKs, crash reporters, usage pings, automatic update checks, or third-party scripts in either the Rust server (`src/`) or the embedded React web UI (`web/src/`).
+
+- All web assets—including JavaScript, CSS, Three.js, and fonts (`@fontsource-variable/bricolage-grotesque`)—are compiled into `web/dist` and embedded directly in the `lair` binary via `rust-embed`. Opening the UI makes zero requests to external CDNs.
+- Conversations, full-text indexes, semantic memory chunks, embeddings, and speed benchmarks are stored locally in SQLite (`<data>/lair.db`).
+- Model inference and hardware probing happen entirely on your machine. Even when lair ranks Hugging Face models for your hardware, it fetches public catalog listings and evaluates fit locally—your hardware specs are never sent to Hugging Face.
+
+### Complete Outbound Network Audit
+
+Every outbound network call present in `src/` and `web/src/` is listed below. Nothing else leaves the machine.
+
+| Destination | Source file(s) | When it triggers | Data sent | How to disable |
+| --- | --- | --- | --- | --- |
+| **Hugging Face** (`https://huggingface.co`) | `src/hub.rs`, `src/download.rs` | First run when the models folder is empty and `LAIR_DEFAULT_MODEL` is not `""`; `lair pull <repo>`; opening **Settings → Models** (`/lair/v1/hub/*`); `/api/pull` | `User-Agent: lair/<version>`, search query or repo path; `Authorization: Bearer <HF_TOKEN>` **only** if set and only to `https://huggingface.co/...` (`hub::is_hf`) | Set `LAIR_DEFAULT_MODEL=""` (`--default-model ""`), place `.gguf` files in `<data>/models` (or pass `-m`), and avoid catalog/pull endpoints |
+| **Direct `.gguf` URL** | `src/download.rs` | Explicitly running `lair pull https://.../*.gguf` or setting `LAIR_DEFAULT_MODEL=<url>` with an empty models folder | `GET` request (with `Range` for resume); `HF_TOKEN` is never sent to non-Hugging Face hosts | Do not pass a URL to `lair pull` or `LAIR_DEFAULT_MODEL` |
+| **GitHub Releases** (`https://github.com/bernardofernandezz/lair/releases/...`) | `src/update.rs` | **Only** when you explicitly run `lair update` (or `lair self-update`); never runs on startup or in the background | `HEAD /releases/latest`, `GET SHA256SUMS`, `GET <asset>.tar.gz` | Do not run `lair update` |
+| **User-configured SearXNG** (`<searxng>/search`) | `src/agent/tools.rs` (`web_search`) | Only when `LAIR_SEARXNG` / `--searxng` / Settings `searxng` is set, agent mode is enabled, the model invokes `web_search`, **and** you approve the call | Search query (`q`, `format=json`) sent to your SearXNG URL | Leave `searxng` unset (default); `web_search` is not offered to the model |
+| **Arbitrary HTTP(S) page** | `src/agent/tools.rs` (`fetch_url`) | Only in agent mode when the model calls `fetch_url` with an `http://` or `https://` URL **and** you approve the call | `GET <url>` (response capped at 2 MiB) | Deny `fetch_url` approvals, or leave agent mode off |
+| **Skill install URL & optional skills index** | `src/skills/install.rs`, `src/server/native.rs` | Clicking **Install from a link** (`POST /lair/v1/skills/install`, including GitHub archives from `codeload.github.com`), or loading a user-configured `--skills-index` (`GET /lair/v1/skills/index`) | `GET` for the specified `.zip`, folder (`skill.json` + `prompt.md`), or index JSON (strictly size-capped; only `skill.json` and `prompt.md` are read) | Leave `skillsIndex` unset (default: no index) and create/upload skills locally |
+| **Tailscale daemon & peer lair nodes** | `src/peers.rs`, `src/server/native.rs` (`on_node`), `src/download.rs` (`pull --node`) | On Unix, if `--tailscale-socket` exists, queries local `tailscaled` Unix socket (`status`, `whois`) and probes online tailnet peers at `http://<peer>:<port>/lair/v1/node` every 60 s; also probes manually configured `--peer` entries; sends `/lair/v1/generate` or forwards `/lair/v1/hub/*` / `/lair/v1/models*` only when you select a discovered peer | Node discovery, generation prompts for `model@peer` you selected, or model management commands forwarded to a discovered peer (arbitrary hosts cannot be targeted) | Leave `peers` empty and ensure no Tailscale socket is mounted/present (or point `--tailscale-socket` at a nonexistent path) |
+| **Web UI (`web/src/`)** | `web/src/api.ts`, `web/src/scene/assets.ts` | Browser interaction with lair | Same-origin relative paths (`/lair/v1/*`, `/v1/*`) only — **zero** external hosts | N/A (local server only) |
+
+> **Note on MCP servers (`<data>/mcp.json`):** lair itself makes no network requests for MCP servers; it only launches the local commands you list in `mcp.json` and talks over stdio JSON-RPC. Any third-party MCP server you configure runs as its own process and may access the network on its own. Every MCP tool call asks for your explicit approval before running.
+
+### Running 100% Air-Gapped / Offline
+
+To run lair with zero outbound network attempts:
+
+```bash
+# Place one or more .gguf models in /path/to/models beforehand, then:
+LAIR_DEFAULT_MODEL="" lair serve \
+  --models /path/to/models \
+  --tailscale-socket /nonexistent
+```
+
+Leave `--searxng`, `--skills-index`, and `--peer` unset. lair starts offline, serves the embedded web UI and all three local APIs (`/v1`, `/api`, `/lair/v1`), and never touches the network.
+
+---
+
+## 2. Agent Sandbox & Approvals
+
+When agent mode is enabled, lair enforces defense-in-depth across three layers: path jailing, human-in-the-loop approvals, and OS-level command sandboxing.
+
+### Workspace Path Jail (`src/jail.rs`)
+
+Every built-in file tool (`list_dir`, `read_file`, `write_file`, `edit_file`, `delete_file`) and workspace asset resolver validates paths through `src/jail.rs`:
+
+- **Relative paths only:** empty paths, absolute paths, drive prefixes, NUL bytes, and parent traversal (`..`) are rejected lexically before touching the filesystem.
+- **Canonicalization & symlink escape prevention:**
+  - `jail::existing` canonicalizes both the workspace root and the target path and verifies `path.starts_with(&root)`, blocking symlinks that point outside the workspace.
+  - `jail::creatable` walks up to the nearest existing ancestor, canonicalizes it to verify it stays inside the canonical workspace root, and rejects dangling or existing symlinks targeting paths outside the root.
+
+### Tool Approval Tiers
+
+Tools that only read local state run without interrupting the conversation. Every tool that modifies files, runs shell commands, accesses the network, modifies skills, or invokes third-party MCP code pauses and presents the exact arguments in the UI until you choose **Allow once**, **Allow for this chat**, or **Deny** (requests time out and auto-deny after 10 minutes, and withdraw immediately if the client disconnects).
+
+| Tool(s) | Scope | Requires approval |
+| --- | --- | :---: |
+| `list_dir`, `read_file` | Read files inside the workspace jail | No |
+| `search_conversations`, `read_conversation`, `search_memory` | Read local SQLite chats and indexed workspace passages | No |
+| `update_plan`, `list_skills` | Checklist state / list installed skills | No |
+| `write_file`, `edit_file`, `delete_file` | Create, modify, or delete files inside the workspace jail | **Yes** |
+| `save_skill` | Create or overwrite a prompt skill in `<data>/skills` | **Yes** |
+| `web_search`, `fetch_url` | Query configured SearXNG or fetch a web page (2 MiB cap) | **Yes** |
+| `run_command` | Execute a command in the workspace (60 s timeout, OS-sandboxed) | **Yes** |
+| `mcp__<server>__<tool>` | Any tool exposed by an MCP server in `<data>/mcp.json` | **Yes** |
+
+### OS-Level Command Sandboxing (`src/agent/sandbox.rs`)
+
+Approved `run_command` executions are wrapped in an OS-level sandbox according to the `sandbox` setting (`auto` by default, configurable via `PATCH /lair/v1/settings` or `--sandbox` as `auto`, `strict`, or `off`). `/lair/v1/settings` reports the live state under `system.sandbox` (`mode`, `active`, `backend`, `detail`) so clients and the UI can verify whether isolation is active.
+
+| Mode | Behavior |
+| --- | --- |
+| `auto` *(default)* | Uses the detected OS sandbox (`bubblewrap` on Linux, `seatbelt` on macOS). Falls back cleanly to the plain shell if no working backend is available. |
+| `strict` | Uses the detected OS sandbox, or refuses to execute `run_command` with an actionable error if no backend is available. |
+| `off` | Disables OS sandboxing and runs commands directly in `sh` (Unix) or `powershell` (Windows). |
+
+#### Platform Backends
+
+- **Linux — `bubblewrap` (`bwrap`):**
+  - Detected once at runtime by probing `bwrap` with the actual isolation flags. If `bwrap` is missing, or if unprivileged user/network namespaces are blocked (for example inside an unprivileged container or under restrictive AppArmor policies), detection cleanly reports unavailable so `auto` does not break and `strict` fails closed.
+  - Invoked with:
+    `bwrap --ro-bind / / --dev /dev --proc /proc --tmpfs /tmp --bind <ws> <ws> --chdir <ws> --unshare-net --die-with-parent --new-session -- sh -c <cmd>`
+  - Guarantees: root filesystem is read-only; only the canonical workspace and a fresh ephemeral `/tmp` are writable; outbound network is cut off in an isolated network namespace; processes terminate when lair exits or times out (`--die-with-parent`); terminal injection via `TIOCSTI` is blocked (`--new-session`).
+- **macOS — Seatbelt (`/usr/bin/sandbox-exec`):**
+  - Invoked with a generated SBPL profile (`(version 1) (allow default) (deny file-write*) (allow file-write* (subpath "<ws>") (subpath "/tmp") (subpath "/private/tmp") (subpath "/dev/null") (subpath "/dev/tty")) (deny network-outbound)`), with path quotes/backslashes escaped and the workspace canonicalized so `/tmp` and `/var` symlinks match kernel real paths.
+  - Guarantees: writes are restricted to the workspace, `/tmp`, `/private/tmp`, `/dev/null`, and `/dev/tty`; outbound network connections are denied.
+- **Docker:**
+  - Running lair via `compose.yaml` isolates the entire process inside a container with only the models directory and data volume mounted (and `init: true` to reap child processes). Inside unprivileged Docker containers where nested user namespaces are disabled, the container boundary itself provides filesystem isolation; set `sandbox: "auto"` (or `"off"`) inside Docker unless running with user-namespace support.
+- **Windows & hosts without `bwrap`:**
+  - **Honest limitation:** Windows has no built-in equivalent to `bwrap`/`sandbox-exec` for arbitrary PowerShell commands, and minimal Linux installs may not include `bubblewrap` (`apt install bubblewrap` / `pacman -S bubblewrap`). When `system.sandbox.active` is `false`, `run_command` runs directly as your user. Review every command carefully before approving it, set `sandbox` to `strict` to fail closed, or run lair inside Docker.
+
+> **Read-access caveat:** Both `bwrap --ro-bind / /` and macOS Seatbelt's `(allow default)` allow reading system binaries and user-readable files on disk so normal shell tools (`git`, `python`, `cargo`, etc.) work. Because stdout is returned to the model, never approve commands that print sensitive files (such as `~/.ssh` or `.env` secrets) unless you intend to share them with the model. For full read isolation from your home directory, run lair in Docker.
+
+---
+
+## 3. Network & Authentication Trust Model
+
+- **Localhost-only by default:** `lair serve` binds to `127.0.0.1:8080`. If you bind to a non-loopback address (`--host 0.0.0.0`) without `--token` / `LAIR_TOKEN`, lair prints a prominent startup warning. Always place TLS/HTTPS in front when exposing lair beyond localhost or a Tailnet.
+- **Token authentication (`LAIR_TOKEN` / `--token`):**
+  - Every API route (`/v1/*`, `/api/*`, `/lair/v1/*`) passes through the `require_token` middleware (`src/server/mod.rs`).
+  - Accepts `Authorization: Bearer <token>` (OpenAI, Ollama, native UI) and `x-api-key: <token>` (Anthropic SDKs).
+  - Tokens are compared in **constant time** (`constant_time_eq`) to prevent timing side-channels.
+  - **Scoped asset cookie:** `POST /v1/session` exchanges a verified token for a `lair_asset` cookie set with `HttpOnly; SameSite=Strict; Path=/v1/assets; Max-Age=604800` so browser `<img>` and GLTF texture loads can authenticate without exposing the token to JavaScript or other routes.
+- **Tailscale peer verification (`trustTailnet`):**
+  - When `trustTailnet` is enabled (default `true`) and `tailscaled`'s Unix socket is available, incoming connections from Tailscale IP ranges (`100.64.0.0/10` and `fd7a:115c:a1e0::/48`) are verified via `tailscaled`'s local `whois` API (`src/peers.rs`, cached for 5 minutes). Only verified nodes belonging to your Tailnet bypass `LAIR_TOKEN`; disabling `trustTailnet` in Settings forces token verification for Tailnet peers too.
+- **No server-side image fetching (SSRF prevention):**
+  - All chat APIs (`/v1/chat/completions`, `/v1/messages`, `/api/chat`) explicitly refuse `http://` and `https://` image URLs (`src/server/core.rs`). Images must be passed inline as base64 or `data:image/...;base64,...` URLs, and temporary decoded files are deleted automatically when the generation drops.
+- **Attachment sandboxing:**
+  - Uploaded attachments served at `/lair/v1/files/{id}` are returned with `Content-Security-Policy: default-src 'none'; sandbox` and `X-Content-Type-Options: nosniff` so uploaded files cannot execute scripts in the origin of the web UI.
+- **Secret handling:**
+  - `hfToken` is redacted to a boolean `true` in `GET /lair/v1/settings`, never echoed back over the API, and only attached as a bearer token on requests whose URL passes `hub::is_hf` (`https://huggingface.co/...`).
+
+---
+
+## 4. Supply Chain & Integrity
+
+### Hugging Face Model Verification
+
+- Every download from a Hugging Face repo (`lair pull owner/repo`, Settings → Models, `/api/pull`) reads the 64-character SHA-256 LFS `oid` from the Hugging Face tree API (`src/hub.rs`), writes bytes to `<file>.part`, computes the full SHA-256 digest on disk (`src/download.rs`), deletes the `.part` file on mismatch, and renames it into place only after the digest matches.
+- File and directory names returned by the Hugging Face API are strictly validated (`safe_name` / `listable`) so remote metadata cannot write outside the models folder.
+- Direct `.gguf` URLs passed to `lair pull https://...` have no Hugging Face metadata hash to check; prefer pulling by `owner/repo` whenever possible.
+
+### Release Binary Verification (`SHA256SUMS`)
+
+- The release workflow (`.github/workflows/release.yml`) builds every binary directly on GitHub-hosted runners and keeps the GitHub Release in **draft** state until `SHA256SUMS` is generated and uploaded. Because `/releases/latest` skips drafts, installers and `lair update` never see an unverified release.
+- `install.sh`, `install.ps1`, and `lair update` (`src/update.rs`) all download `SHA256SUMS`, require an exact entry for the target archive, verify the SHA-256 digest before extracting, and abort without modifying disk if the checksum file is missing or mismatched. `lair update` also executes `lair --version` on the unpacked binary before atomically replacing the current executable.
+- Manual verification:
+
+  ```bash
+  curl -fsSLO https://github.com/bernardofernandezz/lair/releases/latest/download/SHA256SUMS
+  curl -fsSLO https://github.com/bernardofernandezz/lair/releases/latest/download/lair-linux-x86_64-cpu.tar.gz
+  sha256sum --ignore-missing -c SHA256SUMS
+  ```
+
+### Build Provenance Attestations & Code Signing
+
+- **GitHub build provenance attestations:** Release artifacts and container images (`ghcr.io/bernardofernandezz/lair`) are built directly from tagged commits by `.github/workflows/release.yml`. Where GitHub artifact attestations are published on a release, you can verify provenance against the repository with `gh attestation verify <asset>.tar.gz --repo bernardofernandezz/lair`. You can also audit the workflow and build reproducibly from source using `cargo build --release`.
+- **Code signing notes:** Prebuilt macOS and Windows release binaries are currently not signed with an Apple Developer ID or Windows Authenticode certificate. On macOS, Gatekeeper may warn on first launch (or use the Homebrew formula / `xattr -d com.apple.quarantine`); on Windows, SmartScreen may prompt before running `lair.exe`. If your environment requires signed binaries or stricter provenance guarantees, build directly from source from a verified Git tag (`cargo build --release`).

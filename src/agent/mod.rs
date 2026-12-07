@@ -6,6 +6,7 @@
 //! Results return in a `<tool_response>` user message, since older chat templates have no `tool` role.
 
 pub mod mcp;
+pub mod sandbox;
 pub mod tools;
 
 use std::collections::{HashMap, HashSet};

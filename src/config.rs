@@ -7,6 +7,7 @@ use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use crate::agent::sandbox::SandboxMode;
 use crate::generation::Reasoning;
 use crate::store::Store;
 
@@ -40,6 +41,9 @@ pub struct Config {
     /// Tool steps the agent may take in one reply; unset means [`crate::agent::MAX_STEPS`].
     #[serde(skip_serializing_if = "Option::is_none")]
     pub max_steps: Option<usize>,
+    /// OS-level sandbox for the agent's `run_command`: `auto`, `strict` or `off`; unset means `auto`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sandbox: Option<SandboxMode>,
 }
 
 impl Config {
@@ -85,6 +89,10 @@ impl Config {
 
     pub fn memory(&self) -> bool {
         self.memory.unwrap_or(true)
+    }
+
+    pub fn sandbox(&self) -> SandboxMode {
+        self.sandbox.unwrap_or_default()
     }
 
     /// For showing: the token is replaced by `true`, so it never leaves the server again.
@@ -228,11 +236,38 @@ mod tests {
     #[test]
     fn saved_json_keeps_its_names() {
         let c: Config = serde_json::from_str(
-            r#"{"searxng":"http://s","skillsIndex":"http://i","reasoning":"low","trustTailnet":false}"#,
+            r#"{"searxng":"http://s","skillsIndex":"http://i","reasoning":"low","trustTailnet":false,"sandbox":"strict"}"#,
         )
         .unwrap();
         assert_eq!(c.skills_index.as_deref(), Some("http://i"));
         assert_eq!(c.reasoning, Some(Reasoning::Light));
+        assert_eq!(c.sandbox, Some(SandboxMode::Strict));
         assert_eq!(serde_json::to_value(&c).unwrap()["trustTailnet"], false);
+        assert_eq!(serde_json::to_value(&c).unwrap()["sandbox"], "strict");
+    }
+
+    #[test]
+    fn sandbox_defaults_merges_patches_and_refuses_invalid_modes() {
+        assert_eq!(Config::default().sandbox(), SandboxMode::Auto);
+
+        let saved = Config::default().patched(serde_json::json!({ "sandbox": "strict" })).unwrap();
+        assert_eq!(saved.sandbox, Some(SandboxMode::Strict));
+        assert_eq!(saved.sandbox(), SandboxMode::Strict);
+
+        let cleared = saved.patched(serde_json::json!({ "sandbox": null })).unwrap();
+        assert_eq!(cleared.sandbox, None);
+        assert_eq!(cleared.sandbox(), SandboxMode::Auto);
+
+        // Flags win over saved settings, and an unset flag lets saved show through.
+        let flags = Config { sandbox: Some(SandboxMode::Off), ..Default::default() };
+        assert_eq!(flags.over(&saved).sandbox(), SandboxMode::Off);
+        assert_eq!(Config::default().over(&saved).sandbox(), SandboxMode::Strict);
+
+        for bad in ["", "paranoid", "AUTO", "true"] {
+            assert!(
+                saved.patched(serde_json::json!({ "sandbox": bad })).is_err(),
+                "invalid sandbox mode {bad:?} must be refused"
+            );
+        }
     }
 }

@@ -1677,6 +1677,17 @@ a.ref-chip {
   font-size: 14px;
 }
 
+.sandbox-status {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 8px;
+  margin: -4px 0 2px;
+  color: var(--slate);
+  font-size: 13px;
+}
+
 .set-grid h3,
 .discovered h3 {
   grid-column: 1 / -1;
@@ -1734,14 +1745,19 @@ a.ref-chip {
   color: color-mix(in oklab, var(--teal) 62%, var(--ink));
 }
 
+.badge.is-warn {
+  border-color: transparent;
+  background: color-mix(in oklab, var(--gold) 20%, transparent);
+  color: color-mix(in oklab, var(--gold) 58%, var(--ink));
+}
+
 @media (prefers-color-scheme: dark) {
   .badge.is-live {
     color: var(--teal);
   }
-}
-
-.badge.is-live {
-  border-color: transparent;
+  .badge.is-warn {
+    color: var(--gold);
+  }
 }
 
 /* Anexos: the paperclip button and document chips inherit the ref-chip shape */
@@ -2054,7 +2070,8 @@ a.ref-chip {
     grid-template-columns: 1fr;
   }
   .set-grid .hint,
-  .set-grid .flag-note {
+  .set-grid .flag-note,
+  .set-grid .sandbox-status {
     margin-top: -8px;
   }
   /* One row on phones: the agent switch shrinks to its icon and the model name gives way. */

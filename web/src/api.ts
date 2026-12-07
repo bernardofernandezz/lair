@@ -120,6 +120,11 @@ export type MemoryStatus = { enabled: boolean; pieces: number; embedded: number;
 /** Who a node on the tailnet says it is. */
 export type NodeInfo = { name: string; version: string; models: ModelInfo[]; active?: number };
 
+/** OS-level sandbox for the agent's `run_command` tool. */
+export type SandboxMode = "auto" | "strict" | "off";
+/** What `/lair/v1/settings` reports about command sandboxing on this machine. */
+export type SandboxStatus = { mode: SandboxMode; active: boolean; backend: string | null; detail: string };
+
 /** Runtime settings. The command line and the UI write the same shape; a flag wins over what was saved. */
 export type Config = Partial<{
   searxng: string;
@@ -131,6 +136,7 @@ export type Config = Partial<{
   /** Write-only: the server answers `true` in its place once one is saved. */
   hfToken: string | boolean;
   memory: boolean;
+  sandbox: SandboxMode;
 }>;
 export type Settings = {
   saved: Config;
@@ -147,6 +153,7 @@ export type Settings = {
     trustTailnet: boolean;
     workspace: string;
     models: ModelInfo[];
+    sandbox: SandboxStatus;
   };
 };
 /** This machine as tailscaled reports it; `null` when tailscaled did not answer. */
