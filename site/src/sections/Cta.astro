@@ -1,0 +1,22 @@
+---
+import Icon from "../components/Icon.astro";
+import InstallSwitcher from "../components/InstallSwitcher.astro";
+---
+<section class="cta">
+  <div class="wrap">
+    <Icon name="mark" size={56} />
+    <h2>Your hardware. Your models.<br /><span class="dim">One AI across every machine.</span></h2>
+    <InstallSwitcher id="cta" />
+  </div>
+</section>
+
+<style>
+  .cta { position: relative; overflow: hidden; padding: 140px 0 120px; text-align: center; border-bottom: 1px solid var(--line); }
+  .cta::before {
+    content: ""; position: absolute; inset: 0; pointer-events: none;
+    background: radial-gradient(ellipse 50% 60% at 50% 100%, color-mix(in oklab, var(--accent) 16%, transparent), transparent 70%);
+  }
+  .wrap { position: relative; }
+  h2 { margin: 28px auto 0; max-width: 820px; font-size: clamp(36px, 5vw, 60px); line-height: 1.04; letter-spacing: -0.03em; font-weight: 650; text-wrap: balance; }
+  .dim { color: var(--ink-muted); }
+</style>

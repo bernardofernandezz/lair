@@ -1,0 +1,53 @@
+---
+import Section from "../components/Section.astro";
+import Rows from "../components/Rows.astro";
+import { MESH_NODES, MESH_ROWS } from "../data/site";
+---
+<Section id="mesh" eyebrow="Mesh" title="All your machines, one AI">
+  <Fragment slot="lede">Nodes on your Tailscale network find each other and trust requests through <code>tailscale whois</code>. Pick <code>model@machine</code>, or let <code>auto</code> route each message.</Fragment>
+  <div class="mesh" role="group" aria-label="Example tailnet with three lair nodes">
+    {MESH_NODES.map((n) => (
+      <div class:list={["node", { picked: n.picked }]}>
+        <div class="head">
+          <span class="name"><span class="led" aria-hidden="true"></span>{n.name}</span>
+          <span class:list={["tag", { acc: n.picked }]}>{n.backend}</span>
+        </div>
+        <dl>{n.specs.map(([k, v]) => <div><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
+        <div class="model">{n.model} <span>· {n.detail}</span></div>
+      </div>
+    ))}
+    <div class="route">
+      <strong>"model": "auto"</strong><span class="arrow">→</span>biggest fast model across your machines, weighing what's loaded and how busy each node is. Images go to a local vision model.
+    </div>
+  </div>
+  <div class="split flush">
+    <Rows rows={MESH_ROWS[0]} flush />
+    <Rows rows={MESH_ROWS[1]} flush />
+  </div>
+</Section>
+
+<style>
+  .mesh { margin-top: 72px; display: grid; grid-template-columns: repeat(3, 1fr); border: 1px solid var(--line); border-radius: var(--r-lg); overflow: hidden; background: var(--surface); }
+  .node { padding: 26px 26px 28px; }
+  .node + .node { border-left: 1px solid var(--line); }
+  .head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .name { font: 600 15px/1 var(--mono); display: flex; align-items: center; gap: 10px; }
+  dl { margin: 22px 0 0; display: grid; gap: 10px; }
+  dl div { display: flex; justify-content: space-between; gap: 12px; font-size: 14.5px; }
+  dt { color: var(--ink-muted); }
+  dd { margin: 0; font: 13px/1.6 var(--mono); text-align: right; }
+  .model { margin-top: 22px; padding: 12px 14px; border-radius: var(--r-md); background: var(--raised); font: 13px/1.5 var(--mono); }
+  .model span { color: var(--ink-muted); }
+  .picked { background: color-mix(in oklab, var(--accent) 6%, var(--surface)); }
+  .picked .model { background: color-mix(in oklab, var(--accent) 14%, var(--raised)); }
+  .route { grid-column: 1 / -1; border-top: 1px solid var(--line); padding: 18px 26px; font: 13.5px/1.6 var(--mono); color: var(--ink-muted); display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; }
+  .route strong { color: var(--ink); font-weight: 600; }
+  .arrow { color: var(--accent); }
+  .flush { margin-top: 32px; border-top: 0; }
+  .flush > :global(*) { padding-top: 0; }
+  @media (max-width: 1000px) {
+    .mesh { grid-template-columns: 1fr; }
+    .node + .node { border-left: 0; border-top: 1px solid var(--line); }
+    .flush > :global(:last-child) { border-top: 0; }
+  }
+</style>

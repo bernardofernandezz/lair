@@ -1,0 +1,20 @@
+---
+import Section from "../components/Section.astro";
+import Rows from "../components/Rows.astro";
+import { AGENT_ROWS, MEMORY_ROWS } from "../data/site";
+---
+<Section id="agent" eyebrow="Work" title="An agent that asks before it acts">
+  <Fragment slot="lede">Agent mode gets workspace tools, a plan, up to 20 steps and your MCP servers. Memory searches every chat and workspace document, all on device.</Fragment>
+  <div class="split">
+    <div>
+      <h3>Agent</h3>
+      <p class="sub">Reads freely. Writes, runs and fetches only with your approval.</p>
+      <Rows rows={AGENT_ROWS} />
+    </div>
+    <div>
+      <h3>Memory</h3>
+      <p class="sub">Hybrid search over what you've said and what you've saved.</p>
+      <Rows rows={MEMORY_ROWS} />
+    </div>
+  </div>
+</Section>

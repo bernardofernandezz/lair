@@ -1,0 +1,37 @@
+---
+import Icon from "./Icon.astro";
+import { FOOTER } from "../data/site";
+---
+<footer>
+  <div class="wrap">
+    <div class="cols">
+      <div>
+        <a class="logo" href="#"><Icon name="mark" size={24} />lair</a>
+        <p>Reads your hardware, picks the best model, and turns all your machines into one AI.</p>
+      </div>
+      {FOOTER.map((col) => (
+        <div>
+          <h5>{col.title}</h5>
+          <ul>{col.links.map(([label, href]) => <li><a href={href}>{label}</a></li>)}</ul>
+        </div>
+      ))}
+    </div>
+    <div class="base"><span>MIT licensed · built on llama.cpp</span><span>This site loads no trackers either.</span></div>
+  </div>
+</footer>
+
+<style>
+  footer { padding: 64px 0 40px; }
+  .cols { display: grid; grid-template-columns: 1.4fr repeat(4, 1fr); gap: 32px; }
+  .logo { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 21px; letter-spacing: -0.02em; }
+  p { margin: 14px 0 0; color: var(--ink-muted); font-size: 15px; max-width: 280px; }
+  h5 { margin: 0 0 14px; font: 500 12px/1 var(--mono); letter-spacing: 0.12em; text-transform: uppercase; color: var(--ink-faint); }
+  ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+  ul a { color: var(--ink-muted); font-size: 15px; transition: color 0.15s; }
+  ul a:hover { color: var(--ink); }
+  .base { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-top: 56px; padding-top: 24px; border-top: 1px solid var(--line); font-size: 14px; color: var(--ink-faint); }
+  @media (max-width: 1000px) {
+    .cols { grid-template-columns: 1fr 1fr; }
+    .cols > :first-child { grid-column: 1 / -1; }
+  }
+</style>

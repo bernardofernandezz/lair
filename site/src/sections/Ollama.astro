@@ -1,0 +1,31 @@
+---
+import Section from "../components/Section.astro";
+import Rows from "../components/Rows.astro";
+import { OLLAMA_CHANGES, OLLAMA_ENDPOINTS } from "../data/site";
+---
+<Section id="ollama" eyebrow="Move" title="Switch from Ollama in 30 seconds">
+  <Fragment slot="lede">Zero re-downloads. lair reads <code>~/.ollama/models</code> in place, vision projectors included, and never modifies or deletes Ollama's blobs.</Fragment>
+  <div class="split">
+    <div>
+      <h3>Same port, same calls</h3>
+      <p class="sub">Stop Ollama, start lair on 11434. Your clients don't notice.</p>
+      <pre class="code"><span class="p">$</span> lair list
+<span class="p">$</span> lair serve --port 11434
+<span class="p">$</span> curl http://localhost:11434/api/tags</pre>
+      <div class="chips" aria-label="Ollama endpoints">
+        {OLLAMA_ENDPOINTS.map(([method, path]) => <span class="chip"><b>{method}</b>{path}</span>)}
+      </div>
+    </div>
+    <div>
+      <h3>What changes</h3>
+      <p class="sub">Everything you had, plus what Ollama leaves to you.</p>
+      <Rows rows={OLLAMA_CHANGES} />
+    </div>
+  </div>
+</Section>
+
+<style>
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 28px; }
+  .chip { font: 13px/1 var(--mono); padding: 9px 12px; border: 1px solid var(--line-strong); border-radius: var(--r-sm); background: var(--surface); }
+  .chip b { color: var(--accent); font-weight: 600; margin-right: 6px; }
+</style>

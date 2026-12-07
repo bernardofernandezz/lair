@@ -1,0 +1,28 @@
+---
+import Section from "../components/Section.astro";
+import Icon, { type IconName } from "../components/Icon.astro";
+import { TRUST, doc } from "../data/site";
+---
+<Section id="trust" eyebrow="Trust" title="Zero telemetry. Prompts never leave hardware you own.">
+  <Fragment slot="lede">Every optional outbound request is listed in the <a class="link" href={doc("docs/security.md")}>network audit</a>, including air-gapped startup.</Fragment>
+  <div class="grid">
+    {TRUST.map((t) => (
+      <div class="cell">
+        <Icon name={t.icon as IconName} size={24} />
+        <h4>{t.title}</h4>
+        <p set:html={t.body} />
+      </div>
+    ))}
+  </div>
+</Section>
+
+<style>
+  .link { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
+  .grid { display: grid; grid-template-columns: repeat(3, 1fr); margin-top: 72px; border-top: 1px solid var(--line); border-left: 1px solid var(--line); }
+  .cell { padding: 32px 30px 36px; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+  .cell :global(svg) { color: var(--accent); }
+  h4 { margin: 18px 0 0; font-size: 21px; letter-spacing: -0.015em; font-weight: 600; }
+  p { margin: 10px 0 0; color: var(--ink-muted); font-size: 15.5px; line-height: 1.6; }
+  @media (max-width: 1000px) { .grid { grid-template-columns: 1fr 1fr; } }
+  @media (max-width: 640px) { .grid { grid-template-columns: 1fr; } }
+</style>
