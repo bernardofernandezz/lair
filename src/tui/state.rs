@@ -92,6 +92,9 @@ pub static COMMANDS: &[SlashCommand] = &[
     SlashCommand { name: "best", aliases: &[], args: "[N] <prompt>|apply|discard", desc: "Best of N tries by verify" },
     SlashCommand { name: "privacy", aliases: &[], args: "", desc: "What left this machine & what the agent did" },
     SlashCommand { name: "machine", aliases: &[], args: "[name]", desc: "List machines or switch to one's model" },
+    SlashCommand { name: "undo", aliases: &[], args: "[N]", desc: "Revert the agent's last N file edits" },
+    SlashCommand { name: "timeline", aliases: &["checkpoints"], args: "", desc: "List undoable file edits" },
+    SlashCommand { name: "prompt", aliases: &[], args: "", desc: "Inspect what the model last received" },
     SlashCommand { name: "help", aliases: &["?"], args: "", desc: "Keyboard shortcuts & commands" },
     SlashCommand { name: "exit", aliases: &["quit", "q"], args: "", desc: "Exit lair" },
 ];
@@ -176,6 +179,7 @@ pub enum Overlay {
     History { filter: String, selected: usize, items: Vec<Conversation> },
     Status,
     Help,
+    Prompt { scroll: usize },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

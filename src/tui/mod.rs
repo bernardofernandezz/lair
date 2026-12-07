@@ -873,6 +873,20 @@ fn handle_overlay_key(
                 app.dirty = true;
             }
         }
+        Some(Overlay::Prompt { scroll }) => {
+            let page = app.last_viewport_h.max(1);
+            app.overlay = match key.code {
+                KeyCode::Up | KeyCode::Char('k') => Some(Overlay::Prompt { scroll: scroll.saturating_sub(1) }),
+                KeyCode::Down | KeyCode::Char('j') => Some(Overlay::Prompt { scroll: scroll + 1 }),
+                KeyCode::PageUp => Some(Overlay::Prompt { scroll: scroll.saturating_sub(page) }),
+                KeyCode::PageDown | KeyCode::Char(' ') => Some(Overlay::Prompt { scroll: scroll + page }),
+                KeyCode::Home => Some(Overlay::Prompt { scroll: 0 }),
+                KeyCode::End => Some(Overlay::Prompt { scroll: usize::MAX }),
+                KeyCode::Enter | KeyCode::Char('q') => None,
+                _ => return,
+            };
+            app.dirty = true;
+        }
         Some(Overlay::Models { mut filter, mut selected }) => {
             let rows = app.filtered_models(&filter);
             match key.code {
@@ -1294,6 +1308,65 @@ fn execute_slash(
                     None => app.set_toast(format!("No machine {arg:?} online — /machine lists them"), CORAL),
                 }
             }
+        }
+        "undo" => {
+            let Ok(n) = (if arg.is_empty() { Ok(1) } else { arg.parse::<usize>() }) else {
+                app.set_toast("Usage: /undo [N]", GOLD);
+                return;
+            };
+            // The agent may be about to touch the same files.
+            if app.is_busy() {
+                app.set_toast("Wait for the current reply or press Esc to stop it", GOLD);
+                return;
+            }
+            let conv = app.conv_id.clone().unwrap_or_default();
+            let mut undone = 0;
+            while undone < n {
+                match lair.checkpoints.undo(&conv) {
+                    Ok(Some(c)) => {
+                        let how = if c.before.is_some() { "restored" } else { "removed" };
+                        app.push_notice(
+                            "↶",
+                            format!("{how} {} (undid {})", theme::shorten_home(&c.path), c.tool),
+                            TEAL,
+                        );
+                        undone += 1;
+                    }
+                    Ok(None) => break,
+                    Err(e) => {
+                        app.push_block(state::Block::Error { message: format!("undo failed: {e:#}") });
+                        break;
+                    }
+                }
+            }
+            if undone == 0 {
+                app.set_toast("Nothing to undo in this conversation", GOLD);
+            }
+        }
+        "timeline" | "checkpoints" => {
+            let list = lair.checkpoints.list(app.conv_id.as_deref().unwrap_or_default());
+            for c in &list {
+                let lines = |b: &[u8]| b.iter().filter(|&&c| c == b'\n').count() as i64;
+                let now = std::fs::read(&c.path).map_or(0, |b| lines(&b));
+                let delta = now - c.before.as_deref().map_or(0, lines);
+                let ago = theme::format_duration(c.time.elapsed());
+                let path = theme::shorten_home(&c.path);
+                app.push_notice(
+                    "◷",
+                    format!("{ago} ago · {} · {path} · {delta:+} lines vs before", c.tool),
+                    theme::SUBTEXT,
+                );
+            }
+            let head = if list.is_empty() {
+                "no file edits to undo in this conversation"
+            } else {
+                "/undo [N] reverts newest first"
+            };
+            app.push_notice("◷", format!("{head} · run_command effects can't be undone"), GOLD);
+        }
+        "prompt" => {
+            app.overlay = Some(Overlay::Prompt { scroll: 0 });
+            app.dirty = true;
         }
         other => {
             app.set_toast(format!("Unknown command /{other} — type /help"), CORAL);

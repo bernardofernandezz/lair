@@ -4,6 +4,7 @@ mod attach;
 mod audit;
 mod bench;
 mod chat;
+mod checkpoint;
 mod config;
 mod desktop;
 mod download;

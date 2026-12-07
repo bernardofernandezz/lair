@@ -283,6 +283,13 @@ fn with_context(context: &[String], question: &str) -> String {
     format!("{}Current question: {question}", context.concat())
 }
 
+/// What a conversation last sent a model, kept for the TUI's `/prompt`.
+pub struct Sent {
+    pub model: String,
+    pub prompt: Vec<Msg>,
+    pub params: Params,
+}
+
 struct Generated {
     text: String,
     reasoning: Option<String>,
@@ -315,6 +322,8 @@ struct Step<'a> {
 impl Step<'_> {
     /// One generation, streamed to the client. In agent mode it stops at the first tool call.
     async fn generate(&mut self, prompt: Vec<Msg>, params: Params) -> Result<Generated> {
+        let sent = Sent { model: self.model.clone(), prompt: prompt.clone(), params: params.clone() };
+        self.lair.remember_prompt(self.conv, sent);
         let mut rx = self.lair.models.generate(&self.model, prompt, params);
         let mut split = self.agent.then(|| {
             CallSplit::new(tools::SPECS.iter().map(|s| s.name).chain(self.mcp.tools().iter().map(|t| t.name.as_str())))
@@ -429,6 +438,7 @@ impl Step<'_> {
                 };
                 match allowed {
                     Some(true) => {
+                        self.lair.checkpoints.record(self.conv, &id, &name, &self.workspace, &arguments);
                         let ran = match spec {
                             Some(spec) => {
                                 let mut ctx =
@@ -437,6 +447,9 @@ impl Step<'_> {
                             }
                             None => self.mcp.call(&name, &arguments).await.map(tools::shorten),
                         };
+                        if ran.is_err() {
+                            self.lair.checkpoints.forget(&id);
+                        }
                         match ran {
                             Ok(text) => (ToolStatus::Ok, text),
                             Err(e) => (ToolStatus::Error, format!("{e:#}")),

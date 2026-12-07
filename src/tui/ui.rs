@@ -20,7 +20,7 @@ use unicode_width::UnicodeWidthStr;
 use crate::lair::Lair;
 use crate::models::AUTO;
 
-use super::markdown::{render_mini_diff, truncate_display};
+use super::markdown::{render_mini_diff, truncate_display, wrap_plain};
 use super::state::{App, MAX_POPUP_ITEMS, Overlay, PendingApproval, WarmStatus, filter_commands, filter_files};
 use super::theme::{
     self, CORAL, GOLD, GOLD_BRIGHT, INK, LAVENDER, MINT, MUTED, PULSE, RULE, SPINNER, SUBTEXT, SURFACE, SURFACE_HI,
@@ -111,6 +111,7 @@ pub fn draw(frame: &mut Frame, app: &mut App, lair: &Lair) {
             }
             Overlay::Status => render_status_modal(frame, area, app, lair),
             Overlay::Help => render_help_modal(frame, area),
+            Overlay::Prompt { scroll } => render_prompt_modal(frame, area, app, lair, scroll),
         }
     }
 }
@@ -986,6 +987,9 @@ fn render_help_modal(frame: &mut Frame, area: Rect) {
         row("/verify [cmd]", "Check agent edits; off to stop"),
         row("/escalate", "Retry last prompt on a bigger model"),
         row("/machine [n]", "List machines / use one's model"),
+        row("/undo [N]", "Revert the agent's last file edits"),
+        row("/timeline", "List undoable file edits"),
+        row("/prompt", "Inspect what the model last received"),
         row("/exit", "Quit lair cleanly"),
         Line::default(),
         Line::from(Span::styled(" Type @ to autocomplete workspace files.", theme::muted())),
@@ -1041,6 +1045,86 @@ fn hud_spans(app: &App, max_w: usize) -> Vec<Span<'static>> {
         spans.extend(part);
     }
     spans
+}
+
+/// Characters of a message shown in `/prompt` before its middle is left out.
+const PROMPT_MSG_CHARS: usize = 2000;
+
+/// `/prompt`: the messages, model and sampling params of the conversation's last generation.
+fn render_prompt_modal(frame: &mut Frame, area: Rect, app: &mut App, lair: &Lair, scroll: usize) {
+    let modal = centered_rect(area, 90, 120, area.height);
+    let block = WidgetBlock::default()
+        .borders(Borders::ALL)
+        .border_type(BorderType::Rounded)
+        .border_style(Style::default().fg(TEAL))
+        .style(Style::default().bg(SURFACE))
+        .title(Span::styled(" Last prompt · ↑↓ PgUp PgDn scroll · Esc close ", theme::bold_teal()));
+    let inner = block.inner(modal);
+    frame.render_widget(Clear, modal);
+    frame.render_widget(block, modal);
+
+    let width = inner.width.saturating_sub(2) as usize;
+    let mut lines = Vec::new();
+    let prompts = lair.prompts.lock().unwrap();
+    match app.conv_id.as_ref().and_then(|c| prompts.get(c)) {
+        None => lines.push(Line::from(Span::styled(
+            " Nothing has been sent to a model in this conversation since lair started.",
+            theme::muted(),
+        ))),
+        Some(sent) => {
+            let chars: usize = sent.prompt.iter().map(|m| m.content.chars().count()).sum();
+            let p = &sent.params;
+            let stop = if p.stop.is_empty() { String::new() } else { format!(" · stop {:?}", p.stop) };
+            let grammar = p.grammar.as_ref().map_or(String::new(), |g| format!(" · grammar {} chars", g.len()));
+            let sampling = format!(
+                "temperature {} · top_p {} · top_k {} · min_p {} · repeat_penalty {} · max_tokens {} · seed {} · reasoning {}{}{}{}",
+                p.temperature,
+                p.top_p,
+                p.top_k,
+                p.min_p,
+                p.repeat_penalty,
+                p.max_tokens,
+                p.seed.map_or("random".into(), |s| s.to_string()),
+                p.reasoning,
+                stop,
+                grammar,
+                if p.raw { " · raw (no chat template)" } else { "" },
+            );
+            let size = format!("{} messages · {chars} chars · ≈{} tokens", sent.prompt.len(), chars / 3);
+            for (k, v) in [("Model", sent.model.clone()), ("Size", size), ("Sampling", sampling)] {
+                let first = vec![Span::styled(format!(" {k:<10}"), theme::subtext())];
+                lines.extend(wrap_plain(
+                    &v,
+                    width.saturating_sub(10),
+                    theme::ink(),
+                    first,
+                    vec![Span::raw(" ".repeat(11))],
+                ));
+            }
+            for m in &sent.prompt {
+                let n = m.content.chars().count();
+                let images = if m.images.is_empty() { String::new() } else { format!(" · {} images", m.images.len()) };
+                lines.push(Line::default());
+                lines.push(Line::from(vec![
+                    Span::styled(format!(" {} ", m.role), theme::bold_teal()),
+                    Span::styled(format!("{n} chars{images}"), theme::muted()),
+                ]));
+                let body = if n > PROMPT_MSG_CHARS {
+                    let head: String = m.content.chars().take(PROMPT_MSG_CHARS * 3 / 4).collect();
+                    let tail: String = m.content.chars().skip(n - PROMPT_MSG_CHARS / 4).collect();
+                    format!("{head}\n[… {} chars left out …]\n{tail}", n - PROMPT_MSG_CHARS)
+                } else {
+                    m.content.clone()
+                };
+                lines.extend(wrap_plain(&body, width, theme::subtext(), vec![Span::raw(" ")], vec![Span::raw(" ")]));
+            }
+        }
+    }
+    drop(prompts);
+    // Written back so scrolling past either end doesn't need extra key presses to come back.
+    let scroll = scroll.min(lines.len().saturating_sub(inner.height as usize));
+    app.overlay = Some(Overlay::Prompt { scroll });
+    frame.render_widget(Paragraph::new(lines).scroll((scroll as u16, 0)), inner);
 }
 
 fn hardware_badge(app: &App) -> String {
@@ -1194,11 +1278,20 @@ mod tests {
         term.draw(|f| draw(f, &mut app, &lair)).unwrap();
         assert!(buffer_text(&term).contains("ctx ▰▰▰▱▱ 42%"), "context bar missing");
 
+        app.conv_id = Some("c".into());
+        let prompt =
+            vec![crate::generation::Msg { role: "user".into(), content: "x\n".repeat(5000), ..Default::default() }];
+        lair.remember_prompt("c", crate::turn::Sent { model: "m".into(), prompt, params: Params::default() });
+        app.overlay = Some(Overlay::Prompt { scroll: 0 });
+        term.draw(|f| draw(f, &mut app, &lair)).unwrap();
+        assert!(buffer_text(&term).contains("≈3333 tokens"));
+
         for overlay in [
             Overlay::Models { filter: String::new(), selected: 0 },
             Overlay::History { filter: String::new(), selected: 0, items: vec![] },
             Overlay::Status,
             Overlay::Help,
+            Overlay::Prompt { scroll: usize::MAX },
         ] {
             app.overlay = Some(overlay);
             term.draw(|f| draw(f, &mut app, &lair)).unwrap();
