@@ -12,6 +12,7 @@ What lair ships today, what comes next, and what it intentionally leaves out. Pl
 
 ## Next (v1.1)
 
+- **Local voice chat:** Talk to any downloaded model hands-free, with spoken answers, barge-in, and agent tasks approved by voice. Speech-to-text (Qwen3-ASR) and text-to-speech (Qwen3-TTS) run in-process through llama.cpp's mtmd, with no new native dependencies and no audio leaving the machine. Also adds OpenAI-compatible `/v1/audio/transcriptions` and `/v1/audio/speech`. Plan: [docs/voice-plan.md](docs/voice-plan.md).
 - **Signed macOS and Windows releases:** Notarized macOS binaries and Authenticode-signed Windows binaries so Gatekeeper and SmartScreen don't get in the way on first run.
 - **Native Windows tailnet auto-discovery:** Talk to `tailscaled`'s Windows named pipe in `src/peers.rs` so Windows nodes discover peers automatically without `--peer`.
 - **Official package manager repos:** Submit and automate releases to Winget (`microsoft/winget-pkgs`), Scoop, AUR (`lair-bin`), and Nix/nixpkgs alongside the existing Homebrew tap.
