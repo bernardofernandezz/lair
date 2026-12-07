@@ -1,6 +1,10 @@
 # Changelog
 
-## Unreleased
+## 1.0.0
+
+First major release. lair now reads your hardware, picks and tunes the right GGUF models automatically, shares them across your Tailscale machines, speaks OpenAI, Ollama, and Anthropic APIs on one port, runs an OS-sandboxed MCP-capable agent with local semantic memory, and integrates smoothly into desktop workflows.
+
+### Terminal UI, reliable agent & web UI
 
 - **Refreshed web UI:** new lair emblem, favicon and PWA icon, a basalt-and-ember palette, and a system/dark/light theme switch. The empty screen now shows a hardware and models summary, and the model picker opens above or below so it is never clipped.
 - **Full-screen interactive TUI (`lair tui` and `lair run`):** Claude Code-inspired terminal interface styled with lair's Obsidian + Pearl palette, backed directly by local GGUF/Ollama models and Tailscale peers. Features cached streaming Markdown and syntax-highlighted code blocks, collapsible reasoning blocks (`Ctrl+T`), cycleable `agent` / `auto` / `chat` modes (`Shift+Tab`), inline tool approval cards with mini diffs, `/` command and `@` workspace file autocomplete, `/model` and `/resume` pickers, `/status` hardware & GPU offload inspector, OSC 52 `/copy`, synchronized 60 fps rendering, and `--plain` fallback for line-by-line or piped output.
@@ -9,10 +13,6 @@
 - **Best of N (`/best [N] <prompt>`):** runs 2–4 agent attempts in parallel throwaway git worktrees, judges them with the verify command, and offers the smallest passing diff to `/best apply`.
 - **Visible privacy:** an egress meter (`⛨ local` in the TUI footer until something leaves the machine), an append-only audit log of every agent tool call (`<data>/audit.jsonl`, `lair audit`), and `/privacy` to see both.
 - **Undo & transparency:** `/undo [N]` reverts the agent's file edits per tool call, `/timeline` lists them, and `/prompt` shows exactly what the model last received with its sampling params. `scripts/tui-bench.py` measures first frame, key latency, idle CPU and memory (see docs/benchmarks.md).
-
-## 1.0.0
-
-First major release. lair now reads your hardware, picks and tunes the right GGUF models automatically, shares them across your Tailscale machines, speaks OpenAI, Ollama, and Anthropic APIs on one port, runs an OS-sandboxed MCP-capable agent with local semantic memory, and integrates smoothly into desktop workflows.
 
 ### Hardware auto-pick, tuning & MoE speed estimates
 
