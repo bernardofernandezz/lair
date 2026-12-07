@@ -105,6 +105,8 @@ lair serve                               # web UI and APIs on http://localhost:8
 lair app                                 # start lair in the background and open it as a desktop app window
 lair tui [name]                          # full-screen TUI with local models, agent tools, and persistent chats
 lair run [name]                          # launches the TUI in interactive terminals (pass --plain for line mode)
+lair tui --verify "cargo check"          # agent edits are checked before it answers; failures go back to it
+lair audit                               # what the agent did: every tool call, with status and sandbox mode
 lair pull Qwen/Qwen3-8B-GGUF             # pick the best quant for this machine (or :Q5_K_M, qwen3, URL)
 lair pull Qwen/Qwen3-8B-GGUF --node box  # download onto tailnet node `box`, fitted for its hardware
 lair list                                # show local models (including Ollama models)
