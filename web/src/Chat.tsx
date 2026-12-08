@@ -16,7 +16,8 @@ import {
 import { BrandMark } from "./Brand";
 import { Composer, type Pending } from "./Composer";
 import { ContextMeter, ModelChip } from "./Controls";
-import { bareName, displayName, isEffort, speedLabel } from "./models";
+import { Hud } from "./Hud";
+import { bareName, displayName, isEffort } from "./models";
 import { failed, Orb, recovered, settle, token, toolDone, toolStarted, typed, type OrbSignal } from "./Orb";
 import { load, save } from "./storage";
 import { buildTelemetry } from "./telemetry";
@@ -38,7 +39,6 @@ const T = pick({
     agent: "Agent",
     chose: (m: string, why: string) => `Auto chose ${m}: ${why}.`,
     recalled: (n: string) => `Recalled from ${n}`,
-    speedOf: (m: string) => `Speed of the last reply, by ${m}`,
     localModels: (n: number) => `${n} local ${n === 1 ? "model" : "models"}`,
     nodes: (n: number) => `${n} tailnet ${n === 1 ? "node" : "nodes"}`,
     threads: (n: number) => `${n} ${n === 1 ? "thread" : "threads"}`,
@@ -62,7 +62,6 @@ const T = pick({
     agent: "Agente",
     chose: (m: string, why: string) => `O Auto escolheu ${m}: ${why}.`,
     recalled: (n: string) => `Lembrado de ${n}`,
-    speedOf: (m: string) => `Velocidade da última resposta, por ${m}`,
     localModels: (n: number) => `${n} ${n === 1 ? "modelo local" : "modelos locais"}`,
     nodes: (n: number) => `${n} ${n === 1 ? "nó tailnet" : "nós tailnet"}`,
     threads: (n: number) => `${n} ${n === 1 ? "thread" : "threads"}`,
@@ -154,7 +153,6 @@ export function Chat({
     const m = models.find((m) => m.id === id);
     return m ? displayName(m) : bareName(id);
   };
-  const lastSpeed = last && speedLabel(last.tps, true);
   const active = turns.length > 0;
   useEffect(() => () => abort.current?.abort(), []);
   useEffect(() => save("model", model), [model]);
@@ -317,11 +315,6 @@ export function Chat({
             <span>{T.agent}</span>
           </button>
           <span className="tools-gap" />
-          {last && lastSpeed && (
-            <span className="tag is-mono" title={T.speedOf(nameOf(last.model))}>
-              {lastSpeed}
-            </span>
-          )}
           <ContextMeter used={tokens} size={(answered ?? current).ctx ?? 0} />
           <ModelChip
             models={models}
@@ -416,7 +409,10 @@ export function Chat({
               </p>
             )}
           </div>
-          <div className="composer-dock">{composer}</div>
+          <div className="composer-dock">
+            {composer}
+            <Hud api={api} model={answered ?? current} tps={last?.tps ?? 0} />
+          </div>
         </>
       ) : (
         <div className="hero">

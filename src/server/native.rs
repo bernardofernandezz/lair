@@ -53,6 +53,7 @@ pub fn routes(state: &Arc<AppState>) -> Router<Arc<AppState>> {
         .route("/conversations/search", get(search))
         .route("/conversations/{id}", get(read).patch(update).delete(remove))
         .route("/conversations/{id}/messages", post(send))
+        .route("/status", get(status))
         .route("/approvals/{id}", post(approve))
         .route("/node", get(node))
         .route("/generate", post(generate))
@@ -118,6 +119,24 @@ async fn send(State(s): S, Path(id): Path<String>, Json(input): Json<turn::Input
     tokio::spawn(turn::run(s.lair.clone(), id, input, tx));
     let events = UnboundedReceiverStream::new(rx).map(|out| Ok::<_, Infallible>(sse(&out)));
     Sse::new(events).keep_alive(KeepAlive::default()).into_response()
+}
+
+/// The HUD and the egress meter: this node, its memory, the models in it, peers online, the verify
+/// command, and what left this machine. Polled, so only cheap reads.
+async fn status(State(s): S) -> Json<Value> {
+    let hw = crate::hw::hardware();
+    let tally = crate::egress::tally();
+    let (badge, left) = crate::egress::badge(&tally);
+    let tally: Vec<Value> =
+        tally.iter().map(|&(name, n, bytes)| json!({ "name": name, "requests": n, "bytes": bytes })).collect();
+    Json(json!({
+        "node": s.lair.node_name(),
+        "memory": crate::tui::theme::mem_label(&hw),
+        "loaded": s.lair.models.ps(),
+        "peers": s.lair.peers.found().len(),
+        "verify": s.lair.config().verify,
+        "egress": { "badge": badge, "left": left, "tally": tally },
+    }))
 }
 
 async fn skills(State(s): S) -> Json<Vec<Skill>> {

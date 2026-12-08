@@ -251,6 +251,18 @@ async fn the_verify_command_is_a_setting_the_ui_saves_and_clears() {
 }
 
 #[tokio::test]
+async fn the_hud_route_answers_behind_the_token() {
+    let s = state(Some("secret"));
+    let t = Some("secret");
+    assert_eq!(call(&s, "GET", "/lair/v1/status", None, None).await.0, StatusCode::UNAUTHORIZED);
+    let (status, hud) = call(&s, "GET", "/lair/v1/status", t, None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!((hud["node"].as_str(), hud["peers"].as_u64()), (Some("test"), Some(0)), "{hud}");
+    assert!(hud["loaded"].is_array() && hud["egress"]["badge"].is_string() && hud["egress"]["left"].is_boolean());
+    assert_eq!(hud["egress"]["tally"].as_array().map(Vec::len), Some(5), "{hud}");
+}
+
+#[tokio::test]
 #[ignore = "needs LAIR_TEST_MODEL=/path/to/model.gguf"]
 async fn a_chat_completion_with_a_real_model() {
     let _alone = crate::engine::tests::REAL_MODEL.lock().await;

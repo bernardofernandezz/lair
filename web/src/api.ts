@@ -117,6 +117,12 @@ export type MemoryHit = { source: "chat" | "file"; ref: string; title: string; t
 /** What memory holds; `model` is the embedding model in use, `suggested` the one to download when there is none. */
 export type MemoryStatus = { enabled: boolean; pieces: number; embedded: number; model: string | null; suggested: { repo: string; file: string } };
 
+/** What left this machine since lair started, per destination; `badge` reads like `⛨ local` or `↑ hub 1.2 GB`,
+ *  `left` is set once something went beyond the user's own machines. */
+export type Egress = { badge: string; left: boolean; tally: { name: string; requests: number; bytes: number }[] };
+/** The HUD: this node, its memory use (`VRAM 5.0/8.0 GB`), the models in its memory and the peers online. */
+export type Status = { node: string; memory: string | null; loaded: LoadedModel[]; peers: number; verify: string | null; egress: Egress };
+
 /** Who a node on the tailnet says it is. */
 export type NodeInfo = { name: string; version: string; models: ModelInfo[]; active?: number };
 
@@ -268,6 +274,7 @@ export function client(token: string) {
     update: (id: string, c: Partial<Pick<Conversation, "title" | "model" | "effort" | "agent">>) =>
       send<Conversation>("PATCH", conv(id), c),
     remove: (id: string) => send<void>("DELETE", conv(id)),
+    status: () => get<Status>("/lair/v1/status"),
     /** Answers a tool call that is waiting for the user. */
     approve: (callId: string, d: { allow: boolean; always?: boolean }) =>
       send<void>("POST", `/lair/v1/approvals/${encodeURIComponent(callId)}`, d),
