@@ -5,7 +5,7 @@
 ### Install anywhere
 
 - `HF_ENDPOINT` / `--hf-endpoint` sends all Hugging Face traffic through a mirror (e.g. `https://hf-mirror.com`); `HF_TOKEN` goes only to that endpoint.
-- Native CUDA builds for Linux and Windows x86_64. `install.sh`, `install.ps1` and `lair update` pick them when `nvidia-smi` is present (WSL included); `LAIR_VARIANT=cuda|vulkan|cpu` overrides.
+- Native CUDA builds for Linux and Windows x86_64. `install.sh` and `install.ps1` pick them when `nvidia-smi` is present (WSL included); `lair update` keeps the build you have; `LAIR_VARIANT=cuda|vulkan|cpu` chooses.
 - Windows release binaries carry the C runtime and no longer use OpenMP, so they shouldn't need the Visual C++ Redistributable.
 - The first run shows the model and its size before downloading and asks at a terminal (`--yes` skips the question). Machines with 8 GB of RAM or less and no GPU start with a model of up to 2 GB (fallback: Qwen3 1.7B).
 - Releases commit a Scoop bucket (`scoop bucket add lair https://github.com/bernardofernandezz/lair`) and can submit to Winget and the AUR once `WINGET_TOKEN` and `AUR_SSH_PRIVATE_KEY` are set.
@@ -28,7 +28,7 @@
 
 - Web UI, TUI and landing page share one brand: graphite neutrals, one indigo accent and the same emblem (tokens in `docs/brand.md`). The TUI header shows the emblem instead of the pearl mascot.
 - `lair chat` is the single terminal command; `run` and `tui` still work as aliases.
-- Skills can be standard `SKILL.md` folders (Agent Skills format); a skill without `when` activates on its name. `skill.json` + `prompt.md` still load.
+- Skills can be standard `SKILL.md` folders (Agent Skills format); a skill without `when` activates on its name when the name is specific (two words, or one of 6+ letters). `skill.json` + `prompt.md` still load.
 - Removed the unmaintained macOS, Windows and Linux tray helpers; `lair app`, the PWA and `lair service` are the desktop story.
 - The landing page is published to GitHub Pages at https://bernardofernandezz.github.io/lair/ in the same 13 languages, each at its own URL with hreflang, canonical links and right-to-left Arabic, plus a hint when the browser prefers another language.
 

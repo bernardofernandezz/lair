@@ -61,13 +61,19 @@ export function match(wanted: readonly string[]): Locale {
 
 export const systemLocale = () => match(typeof navigator === "undefined" ? [] : (navigator.languages ?? [navigator.language]));
 
-/** Switches the UI to `l`, loading its catalog first; a failed load keeps English. */
+let asked = 0;
+
+/** Switches the UI to `l`, loading its catalog first; a failed load keeps English. Only the latest call
+ *  applies, so a slow catalog can't land after a quicker pick made since. */
 export async function setLocale(l: Locale) {
+  const mine = ++asked;
+  let catalog: unknown = en;
   try {
-    install(l, l === "en" ? en : (await LOADERS[l]()).default);
+    catalog = l === "en" ? en : (await LOADERS[l]()).default;
   } catch {
-    install("en", en);
+    l = "en";
   }
+  if (mine === asked) install(l, catalog);
 }
 
 /** Makes `catalog` the one every message reads, for `l`, and sets `<html lang dir>`. */

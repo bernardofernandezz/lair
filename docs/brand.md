@@ -71,4 +71,3 @@ call to action. It is a marketing device: the product UI uses the indigo accent 
 | App icon / PWA | `web/public/icon.svg`, `site/public/icon.svg`, `web/public/manifest.json`, `web/index.html` (`theme-color`) |
 | TUI | `src/tui/theme.rs` (truecolor, dark values) |
 | Demo | `scripts/demo.tape` (VHS theme), `docs/assets/demo.svg` |
-| Tray icons | `packaging/desktop/windows/lair-tray.ps1`, `packaging/desktop/linux/lair-tray.py` |

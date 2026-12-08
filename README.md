@@ -53,7 +53,7 @@ docker compose --profile cpu up lair-cpu # CPU only
 
 Open http://localhost:8080 and start chatting. On first run, if no models are found locally (including in `~/.ollama/models`), lair reads your hardware, picks the best model on Hugging Face that fits (up to 6 GB), and downloads it — falling back to Qwen3 4B (~2.5 GB) when Hugging Face can't be reached. Machines with 8 GB of RAM or less and no GPU get a small model instead (up to 2 GB, falling back to Qwen3 1.7B, ~1.1 GB). In a terminal it shows the model and its size and asks first (Enter or no answer in 30 seconds means yes; `--yes` skips the question); `--default-model ""` never downloads.
 
-The installers verify `SHA256SUMS` before extracting, install into `~/.local/bin` (`%LOCALAPPDATA%\Programs\lair` on Windows) without root/admin, and on Linux and Windows automatically pick the CUDA build when an NVIDIA driver is present (`nvidia-smi`), the Vulkan build for other GPUs (AMD and Intel), or the CPU build otherwise; set `LAIR_VARIANT=cuda`, `vulkan`, or `cpu` to choose (`lair update` follows the same rule). The CUDA builds need only the NVIDIA driver, not the CUDA toolkit. Macs use Metal.
+The installers verify `SHA256SUMS` before extracting, install into `~/.local/bin` (`%LOCALAPPDATA%\Programs\lair` on Windows) without root/admin, and on Linux and Windows automatically pick the CUDA build when an NVIDIA driver is present (`nvidia-smi`), the Vulkan build for other GPUs (AMD and Intel), or the CPU build otherwise; set `LAIR_VARIANT=cuda`, `vulkan`, or `cpu` to choose. `lair update` keeps the build you have unless `LAIR_VARIANT` says otherwise. The CUDA builds need only the NVIDIA driver, not the CUDA toolkit. Macs use Metal.
 
 - **Desktop mode & autostart:** run `lair app` to open lair in a standalone window, `lair service install` to start it quietly at login, or install the web UI as a PWA — see [Desktop](docs/desktop.md).
 - **Speaks your language:** the web UI and landing page ship in 13 languages (English, Portuguese, Spanish, French, German, Chinese, Japanese, Korean, Hindi, Arabic, Russian, Indonesian and Turkish). The UI follows your browser or your pick in **Settings → General**, with right-to-left Arabic.
@@ -138,7 +138,7 @@ Read the full threat model and network audit in [docs/security.md](docs/security
 <details>
 <summary>Skills &amp; 3D scenes</summary>
 
-A skill is a folder with a `SKILL.md`, the same [Agent Skills](https://docs.claude.com/en/docs/agents-and-tools/agent-skills/overview) format Claude Code and other tools use: frontmatter with `name` and `description`, then instructions in Markdown. It activates when one of its phrases matches whole words in your message (at most one runs per reply). The phrases come from lair's optional `when` list; a skill without one activates on its own name (`pdf-tools` matches "pdf-tools" or "pdf tools"):
+A skill is a folder with a `SKILL.md`, the same [Agent Skills](https://docs.claude.com/en/docs/agents-and-tools/agent-skills/overview) format Claude Code and other tools use: frontmatter with `name` and `description`, then instructions in Markdown. It activates when one of its phrases matches whole words in your message (at most one runs per reply). The phrases come from lair's optional `when` list; a skill without one activates on its own name (`pdf-tools` matches "pdf-tools" or "pdf tools") when the name is specific enough: two or more words, or one of at least 6 letters, so a skill called `code` needs a `when` list:
 
 ```markdown
 ---

@@ -179,7 +179,7 @@ pub async fn fetch(
         if from > 0 {
             req = req.header(RANGE, format!("bytes={from}-"));
         }
-        if let Some(t) = token.filter(|_| hub::is_hf(url)) {
+        if let Some(t) = token.filter(|_| hub::is_hf(url) && hub::encrypted(url)) {
             req = req.bearer_auth(t);
         }
         req.send()

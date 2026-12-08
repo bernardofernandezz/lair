@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import en from "./locales/en.json";
-import { ago, bytes, fmt, install, LOCALES, match, messages, setLocale, type Plural } from "./i18n";
+import { ago, bytes, currentLocale, fmt, install, LOCALES, match, messages, setLocale, type Plural } from "./i18n";
 
 const dir = join(import.meta.dir, "locales");
 const catalogs: Record<string, unknown> = Object.fromEntries(
@@ -109,6 +109,12 @@ describe("messages", () => {
   test("a loaded catalog replaces English", async () => {
     await setLocale("ja");
     expect(messages("settings").language).toBe((catalogs.ja as typeof en).settings.language);
+  });
+
+  test("a quicker pick made since wins over a catalog still loading", async () => {
+    await Promise.all([setLocale("ar"), setLocale("en")]);
+    expect(currentLocale()).toBe("en");
+    expect(messages("settings").language).toBe(en.settings.language);
   });
 });
 

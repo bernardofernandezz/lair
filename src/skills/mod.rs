@@ -182,6 +182,13 @@ impl Catalog {
     }
 }
 
+/// Whether a name is specific enough to trigger on alone: two or more words (`pdf-tools`), or one of
+/// at least 6 letters (`pirate`), so names like `code` or `help` don't fire in most chats.
+fn specific(name: &str) -> bool {
+    let words: Vec<&str> = name.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).collect();
+    words.len() >= 2 || words.first().is_some_and(|w| w.chars().count() >= 6)
+}
+
 impl Skill {
     fn parse(id: &str, m: Manifest, prompt: &str, origin: Origin) -> Result<Self> {
         if !valid_id(id) {
@@ -195,13 +202,15 @@ impl Skill {
             bail!("the skill's instructions are empty");
         }
         let mut when: Vec<String> = m.when.iter().map(|w| w.trim().to_owned()).filter(|w| !w.is_empty()).collect();
-        if when.is_empty() {
+        if when.is_empty() && specific(&name) {
             // Standard SKILL.md files have no `when`: the skill's own name is the phrase surely about it.
             when.push(name.clone());
             let spaced = name.replace(['-', '_'], " ");
             if spaced != name {
                 when.push(spaced);
             }
+        } else if when.is_empty() {
+            eprintln!("skill {id:?}: its name {name:?} is too generic to trigger on; add a `when` list to use it");
         }
         let mut triggers = Vec::new();
         for w in when.iter().map(|w| normalize(w)) {
@@ -533,6 +542,7 @@ mod tests {
         assert_eq!(triggered(&c, "use pdf tools here").as_deref(), Some("pdf-tools"));
         assert_eq!(triggered(&c, "run pdf-tools").as_deref(), Some("pdf-tools"));
         assert_eq!(triggered(&c, "a pdf"), None, "part of the name is not enough");
+        assert!(!specific("code") && !specific("help") && specific("pirate") && specific("pdf-tools"));
         assert_eq!(triggered(&c, "o jeito antigo").as_deref(), Some("old"));
 
         c.save("old", &manifest("Old", &["antigo"]), "New.").unwrap();

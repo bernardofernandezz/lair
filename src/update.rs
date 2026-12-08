@@ -27,7 +27,10 @@ fn asset() -> Result<String> {
         "cpu"
     };
     let asked = std::env::var("LAIR_VARIANT").ok();
-    let nvidia = || Command::new("nvidia-smi").arg("-L").output().is_ok_and(|o| o.status.success());
+    let nvidia = Command::new("nvidia-smi").arg("-L").output().is_ok_and(|o| o.status.success());
+    if nvidia && built != "cuda" && asked.as_deref().is_none_or(str::is_empty) {
+        println!("An NVIDIA GPU is here: `LAIR_VARIANT=cuda lair update` switches to the CUDA build.");
+    }
     let os = if cfg!(all(target_os = "linux", target_arch = "x86_64")) {
         "linux"
     } else if cfg!(all(target_os = "windows", target_arch = "x86_64")) {
@@ -35,17 +38,15 @@ fn asset() -> Result<String> {
     } else {
         bail!("there's no prebuilt release for this build; update it from source ({REPO}#build-from-source)")
     };
-    Ok(format!("lair-{os}-x86_64-{}", variant(asked.as_deref(), nvidia, built)?))
+    Ok(format!("lair-{os}-x86_64-{}", variant(asked.as_deref(), built)?))
 }
 
-/// `LAIR_VARIANT` when set; else CUDA where an NVIDIA driver answers, else the build this one is, with
-/// a CUDA build that lost its driver moving to Vulkan.
-fn variant<'a>(asked: Option<&'a str>, nvidia: impl FnOnce() -> bool, built: &'a str) -> Result<&'a str> {
+/// `LAIR_VARIANT` when set, else the build this one is. An update never switches builds on its own: the
+/// one running already works here, while another (CUDA's large download, Vulkan's newer glibc) may not.
+fn variant<'a>(asked: Option<&'a str>, built: &'a str) -> Result<&'a str> {
     match asked.filter(|v| !v.is_empty()) {
         Some(v @ ("cuda" | "vulkan" | "cpu")) => Ok(v),
         Some(v) => bail!("LAIR_VARIANT={v} isn't a build; use cuda, vulkan or cpu"),
-        None if nvidia() => Ok("cuda"),
-        None if built == "cuda" => Ok("vulkan"),
         None => Ok(built),
     }
 }
@@ -75,6 +76,14 @@ pub async fn run() -> Result<()> {
         bail!("this lair was installed with Homebrew; update it with `brew upgrade lair` ({tag} is out)");
     }
     let dir = exe.parent().context("the lair binary has no parent folder")?;
+    // What an earlier update on Windows renamed out of the way, now that nothing runs it. Only the
+    // names `replace` makes: the folder may hold other files.
+    for old in std::fs::read_dir(dir).into_iter().flatten().flatten().filter(|_| cfg!(windows)) {
+        let name = old.file_name().to_string_lossy().to_lowercase();
+        if name == "lair.exe.old" || name.ends_with(".dll.old") {
+            let _ = std::fs::remove_file(old.path());
+        }
+    }
     // Next to the binary, so the final rename stays on one filesystem and replaces it atomically.
     let tmp = dir.join(".lair-update");
     println!("Updating lair {current} → {tag} ({asset})...");
@@ -111,24 +120,49 @@ async fn install(http: &reqwest::Client, base: &str, asset: &str, tmp: &Path, ex
     if !ok {
         bail!("the downloaded binary doesn't run on this machine");
     }
-    // What comes with the binary (the CUDA DLLs on Windows) goes next to it first.
+    // The binary first, as the likeliest to fail (still running from an earlier update), then what comes
+    // with it (the CUDA DLLs on Windows). If any step fails, the ones done are rolled back, so the old
+    // binary never runs beside new DLLs.
     let dir = exe.parent().context("the lair binary has no parent folder")?;
+    let mut moves = vec![(new.clone(), exe.to_path_buf())];
     for entry in std::fs::read_dir(tmp)? {
         let path = entry?.path();
         if path != archive && path != new && path.is_file() {
-            replace(&path, &dir.join(path.file_name().unwrap_or_default()))?;
+            moves.push((path.clone(), dir.join(path.file_name().unwrap_or_default())));
         }
     }
-    replace(&new, exe)
+    let mut done: Vec<&Path> = Vec::new();
+    for (from, to) in &moves {
+        if let Err(e) = replace(from, to) {
+            done.iter().rev().for_each(|to| restore(to));
+            return Err(e).with_context(|| format!("replacing {}", to.display()));
+        }
+        done.push(to);
+    }
+    Ok(())
+}
+
+/// Puts back what [`replace`] renamed out of the way at `dest` (Windows only: elsewhere the rename
+/// replaced it atomically and only the binary is swapped).
+fn restore(dest: &Path) {
+    let old = old_of(dest);
+    if old.exists() {
+        let _ = std::fs::remove_file(dest);
+        let _ = std::fs::rename(&old, dest);
+    }
+}
+
+fn old_of(dest: &Path) -> std::path::PathBuf {
+    let mut old = dest.file_name().unwrap_or_default().to_owned();
+    old.push(".old");
+    dest.with_file_name(old)
 }
 
 /// Moves `new` onto `dest`. Windows won't replace a file in use (the running lair.exe, the DLLs it
 /// loaded), but lets it be renamed out of the way.
 fn replace(new: &Path, dest: &Path) -> Result<()> {
     if cfg!(windows) && dest.exists() {
-        let mut old = dest.file_name().unwrap_or_default().to_owned();
-        old.push(".old");
-        let old = dest.with_file_name(old);
+        let old = old_of(dest);
         let _ = std::fs::remove_file(&old);
         std::fs::rename(dest, &old)?;
     }
@@ -174,17 +208,14 @@ mod tests {
     }
 
     #[test]
-    fn the_build_follows_the_nvidia_driver_unless_lair_variant_says_otherwise() {
-        let unasked = |nvidia: bool, built| variant(None, || nvidia, built).unwrap();
-        assert_eq!(unasked(true, "vulkan"), "cuda");
-        assert_eq!(unasked(true, "cpu"), "cuda");
-        assert_eq!(unasked(false, "cpu"), "cpu", "a CPU build stays one: the machine may have no GPU driver");
-        assert_eq!(unasked(false, "vulkan"), "vulkan");
-        assert_eq!(unasked(false, "cuda"), "vulkan", "the NVIDIA driver is gone");
-        let asked = |v| variant(Some(v), || panic!("not asked when LAIR_VARIANT is set"), "vulkan");
-        assert_eq!(asked("cpu").unwrap(), "cpu");
-        assert!(asked("metal").is_err());
-        assert_eq!(variant(Some(""), || true, "cpu").unwrap(), "cuda", "empty is unset");
+    fn an_update_keeps_the_build_unless_lair_variant_says_otherwise() {
+        for built in ["cpu", "vulkan", "cuda"] {
+            assert_eq!(variant(None, built).unwrap(), built);
+        }
+        assert_eq!(variant(Some("cuda"), "vulkan").unwrap(), "cuda");
+        assert_eq!(variant(Some("cpu"), "cuda").unwrap(), "cpu");
+        assert!(variant(Some("metal"), "cpu").is_err());
+        assert_eq!(variant(Some(""), "cpu").unwrap(), "cpu", "empty is unset");
     }
 
     #[test]

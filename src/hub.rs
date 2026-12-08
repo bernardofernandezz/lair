@@ -171,7 +171,7 @@ pub enum Fit {
 }
 
 fn with_token(req: reqwest::RequestBuilder, token: Option<&str>) -> reqwest::RequestBuilder {
-    match token {
+    match token.filter(|_| encrypted(endpoint())) {
         Some(t) => req.bearer_auth(t),
         None => req,
     }
@@ -513,6 +513,17 @@ pub fn file_url(repo: &str, path: &str) -> String {
 /// what egress counts as `hub`.
 pub fn is_hf(url: &str) -> bool {
     under(endpoint(), url)
+}
+
+/// Whether a token sent to `url` stays private on the way: https, or plain http to this machine (a local
+/// proxy). A plain-http mirror elsewhere gets no `HF_TOKEN`; gated repos then answer 401.
+pub fn encrypted(url: &str) -> bool {
+    reqwest::Url::parse(url).is_ok_and(|u| {
+        let host = u.host_str().unwrap_or_default().trim_matches(['[', ']']);
+        u.scheme() == "https"
+            || host == "localhost"
+            || host.parse::<std::net::IpAddr>().is_ok_and(|ip| ip.is_loopback())
+    })
 }
 
 fn under(base: &str, url: &str) -> bool {
@@ -934,6 +945,15 @@ mod tests {
         }
         assert!(is_hf("https://huggingface.co/a/b/resolve/main/m.gguf"));
         assert!(!is_hf("https://huggingface.co.evil.example/m.gguf") && !is_hf("http://huggingface.co/m.gguf"));
+        assert!(
+            encrypted("https://hf-mirror.com/x")
+                && encrypted("http://127.0.0.1:8000/x")
+                && encrypted("http://localhost/x")
+        );
+        assert!(
+            !encrypted("http://mirror.example/x") && !encrypted("http://192.168.1.5/x"),
+            "the token would travel in clear"
+        );
     }
 
     #[test]
