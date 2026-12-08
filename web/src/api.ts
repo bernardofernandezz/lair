@@ -117,6 +117,17 @@ export type MemoryHit = { source: "chat" | "file"; ref: string; title: string; t
 /** What memory holds; `model` is the embedding model in use, `suggested` the one to download when there is none. */
 export type MemoryStatus = { enabled: boolean; pieces: number; embedded: number; model: string | null; suggested: { repo: string; file: string } };
 
+/** One undoable file edit by the agent: `call` is the tool call's id, `created` means undo removes the file,
+ *  `ago` is seconds since it and `lines` the lines it added (negative: removed). */
+export type Edit = { call: string; tool: string; path: string; created: boolean; ago: number; lines: number };
+/** What left this machine since lair started, per destination; `badge` reads like `⛨ local` or `↑ hub 1.2 GB`,
+ *  `left` is set once something went beyond the user's own machines. */
+export type Egress = { badge: string; left: boolean; tally: { name: string; requests: number; bytes: number }[] };
+/** The HUD: this node, its memory use (`VRAM 5.0/8.0 GB`), the models in its memory and the peers online. */
+export type Status = { node: string; memory: string | null; loaded: LoadedModel[]; peers: number; verify: string | null; egress: Egress };
+/** One tool the agent ran, from `<data>/audit.jsonl`; `at` is Unix seconds. */
+export type AuditEntry = { at: number; conv: string; tool: string; subject: string; arguments: unknown; status: ToolStatus; sandbox?: string };
+
 /** Who a node on the tailnet says it is. */
 export type NodeInfo = { name: string; version: string; models: ModelInfo[]; active?: number };
 
@@ -137,6 +148,8 @@ export type Config = Partial<{
   hfToken: string | boolean;
   memory: boolean;
   sandbox: SandboxMode;
+  /** Shell command run after the agent changes files; a failure goes back to the model. */
+  verify: string;
 }>;
 export type Settings = {
   saved: Config;
@@ -266,6 +279,15 @@ export function client(token: string) {
     update: (id: string, c: Partial<Pick<Conversation, "title" | "model" | "effort" | "agent">>) =>
       send<Conversation>("PATCH", conv(id), c),
     remove: (id: string) => send<void>("DELETE", conv(id)),
+    /** The agent's undoable file edits in this conversation, oldest first. */
+    checkpoints: (id: string) => get<Edit[]>(`${conv(id)}/checkpoints`),
+    /** Reverts the last `n` file edits, newest first; `error` says why it stopped early. */
+    undo: (id: string, n: number) => send<{ undone: Edit[]; error: string | null }>("POST", `${conv(id)}/undo`, { n }),
+    /** The biggest chat model past `model`, here or on a peer; throws when there is none. */
+    escalate: (model: string) => get<{ model: string }>(`/lair/v1/escalate?model=${encodeURIComponent(model)}`),
+    status: () => get<Status>("/lair/v1/status"),
+    /** The newest `n` tool calls the agent made, newest first; `path` is null when the log is off. */
+    audit: (n = 50) => get<{ path: string | null; entries: AuditEntry[] }>(`/lair/v1/audit?n=${n}`),
     /** Answers a tool call that is waiting for the user. */
     approve: (callId: string, d: { allow: boolean; always?: boolean }) =>
       send<void>("POST", `/lair/v1/approvals/${encodeURIComponent(callId)}`, d),

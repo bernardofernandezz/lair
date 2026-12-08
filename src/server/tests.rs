@@ -236,6 +236,71 @@ async fn settings_never_give_the_hugging_face_token_back() {
 }
 
 #[tokio::test]
+async fn the_verify_command_is_a_setting_the_ui_saves_and_clears() {
+    let s = state(None);
+    let set = json!({ "verify": "  cargo check  " });
+    assert_eq!(call(&s, "PATCH", "/lair/v1/settings", None, Some(set)).await.0, StatusCode::NO_CONTENT);
+    let (_, settings) = call(&s, "GET", "/lair/v1/settings", None, None).await;
+    assert_eq!(settings["saved"]["verify"], "cargo check");
+    assert_eq!(s.lair.config().verify.as_deref(), Some("cargo check"), "what the turn reads");
+    assert_eq!(
+        call(&s, "PATCH", "/lair/v1/settings", None, Some(json!({ "verify": "" }))).await.0,
+        StatusCode::NO_CONTENT
+    );
+    assert!(s.lair.config().verify.is_none());
+}
+
+#[tokio::test]
+async fn the_agents_file_edits_are_listed_and_undone_newest_first() {
+    let s = state(Some("secret"));
+    let t = Some("secret");
+    let conv = s.lair.store.create(Default::default()).unwrap().id;
+    let ws = s.lair.workspace.clone();
+    let file = ws.join("a.txt");
+    s.lair.checkpoints.record(&conv, "c1", "write_file", &ws, &json!({ "path": "a.txt" }));
+    std::fs::write(&file, "one\n").unwrap();
+    s.lair.checkpoints.record(&conv, "c2", "edit_file", &ws, &json!({ "path": "a.txt" }));
+    std::fs::write(&file, "one\ntwo\nthree\n").unwrap();
+
+    let path = format!("/lair/v1/conversations/{conv}/checkpoints");
+    assert_eq!(call(&s, "GET", &path, None, None).await.0, StatusCode::UNAUTHORIZED);
+    let (status, edits) = call(&s, "GET", &path, t, None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(edits[0]["call"], "c1");
+    assert_eq!((edits[0]["path"].as_str(), edits[0]["created"].as_bool()), (Some("a.txt"), Some(true)));
+    assert_eq!((edits[1]["call"].as_str(), edits[1]["lines"].as_i64()), (Some("c2"), Some(2)), "{edits}");
+
+    let undo = format!("/lair/v1/conversations/{conv}/undo");
+    let (_, r) = call(&s, "POST", &undo, t, Some(json!({}))).await;
+    assert_eq!((r["undone"][0]["call"].as_str(), r["error"].is_null()), (Some("c2"), true), "{r}");
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), "one\n");
+    let (_, r) = call(&s, "POST", &undo, t, Some(json!({ "n": 5 }))).await;
+    assert_eq!(r["undone"].as_array().map(Vec::len), Some(1), "only what there was: {r}");
+    assert!(!file.exists(), "created by the agent, so undo removes it");
+    assert_eq!(call(&s, "GET", &path, t, None).await.1, json!([]));
+}
+
+#[tokio::test]
+async fn the_hud_audit_and_escalate_routes_answer_behind_the_token() {
+    let s = state(Some("secret"));
+    let t = Some("secret");
+    for path in ["/lair/v1/status", "/lair/v1/audit", "/lair/v1/escalate?model=x"] {
+        assert_eq!(call(&s, "GET", path, None, None).await.0, StatusCode::UNAUTHORIZED, "{path}");
+    }
+    let (status, hud) = call(&s, "GET", "/lair/v1/status", t, None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!((hud["node"].as_str(), hud["peers"].as_u64()), (Some("test"), Some(0)), "{hud}");
+    assert!(hud["loaded"].is_array() && hud["egress"]["badge"].is_string() && hud["egress"]["left"].is_boolean());
+    assert_eq!(hud["egress"]["tally"].as_array().map(Vec::len), Some(5), "{hud}");
+    let (status, audit) = call(&s, "GET", "/lair/v1/audit?n=5", t, None).await;
+    assert!(status == StatusCode::OK && audit["entries"].is_array(), "{audit}");
+    // Nothing bigger than the largest chat model, nor anything at all without models.
+    let largest = crate::models::bigger(&s.lair.models.list(), "").map(|m| m.id.clone()).unwrap_or_default();
+    let (status, _) = call(&s, "GET", &format!("/lair/v1/escalate?model={largest}"), t, None).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
 #[ignore = "needs LAIR_TEST_MODEL=/path/to/model.gguf"]
 async fn a_chat_completion_with_a_real_model() {
     let _alone = crate::engine::tests::REAL_MODEL.lock().await;

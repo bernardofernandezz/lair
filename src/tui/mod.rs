@@ -1346,9 +1346,7 @@ fn execute_slash(
         "timeline" | "checkpoints" => {
             let list = lair.checkpoints.list(app.conv_id.as_deref().unwrap_or_default());
             for c in &list {
-                let lines = |b: &[u8]| b.iter().filter(|&&c| c == b'\n').count() as i64;
-                let now = std::fs::read(&c.path).map_or(0, |b| lines(&b));
-                let delta = now - c.before.as_deref().map_or(0, lines);
+                let delta = c.lines_delta();
                 let ago = theme::format_duration(c.time.elapsed());
                 let path = theme::shorten_home(&c.path);
                 app.push_notice(

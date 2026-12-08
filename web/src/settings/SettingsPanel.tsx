@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import type { Api, Config, MemoryStatus, SandboxMode, Settings } from "../api";
-import { modelName } from "../api";
+import type { Api, AuditEntry, Config, MemoryStatus, SandboxMode, Settings, Status } from "../api";
+import { convPath, modelName } from "../api";
+import { ago } from "../Hud";
 import { BrandMark } from "../Brand";
 import { isEffort, MODES, num } from "../models";
 import { SkillsTab } from "../skills/SkillsPanel";
@@ -9,7 +10,20 @@ import { pick } from "../i18n";
 
 const T = pick({
   en: {
-    tabs: { general: "General", models: "Models", tailnet: "Tailnet", skills: "Skills", system: "System" },
+    tabs: { general: "General", models: "Models", tailnet: "Tailnet", skills: "Skills", privacy: "Privacy", system: "System" },
+    verify: "Verify command",
+    verifyHint: "In agent mode, runs in the workspace after the agent changes files (e.g. cargo check or npm test). A failure goes back to the model to fix, up to 3 rounds. Empty turns it off.",
+    egress: "What left this machine",
+    egressHint: "Since lair started. Your own tailnet machines count as local.",
+    nothingLeft: "Nothing has left this machine since lair started.",
+    dest: { hub: "Hugging Face", web: "Web (search, pages)", peers: "Your tailnet machines", update: "Update check", skills: "Skills downloads" } as Record<string, string>,
+    requests: (n: number) => `${num(n)} ${n === 1 ? "request" : "requests"}`,
+    received: (s: string) => `${s} received`,
+    audit: "Agent audit log",
+    auditHint: "Every tool the agent ran, kept after its chat is gone: ",
+    auditOff: "The audit log is off in this process.",
+    auditEmpty: "The agent hasn't run any tools yet.",
+    chat: "chat",
     settings: "Settings", close: "Close",
     intro: "Changes apply right away and are kept for the next starts. Anything set on the command line only changes by restarting the server without the flag.",
     flagNote: "Set on the command line; it stays until the server restarts without the flag.",
@@ -54,7 +68,20 @@ const T = pick({
     flags1: "Port, context and GPU are chosen by the command that starts lair; see ", flags2: " for the rest.",
   },
   pt: {
-    tabs: { general: "Geral", models: "Modelos", tailnet: "Tailnet", skills: "Skills", system: "Sistema" },
+    tabs: { general: "Geral", models: "Modelos", tailnet: "Tailnet", skills: "Skills", privacy: "Privacidade", system: "Sistema" },
+    verify: "Comando de verificação",
+    verifyHint: "No modo agente, roda no workspace depois que o agente muda arquivos (ex.: cargo check ou npm test). Uma falha volta para o modelo corrigir, até 3 rodadas. Vazio desliga.",
+    egress: "O que saiu desta máquina",
+    egressHint: "Desde que o lair iniciou. Suas próprias máquinas na tailnet contam como locais.",
+    nothingLeft: "Nada saiu desta máquina desde que o lair iniciou.",
+    dest: { hub: "Hugging Face", web: "Web (busca, páginas)", peers: "Suas máquinas na tailnet", update: "Checagem de atualização", skills: "Downloads de skills" } as Record<string, string>,
+    requests: (n: number) => `${num(n)} ${n === 1 ? "requisição" : "requisições"}`,
+    received: (s: string) => `${s} recebidos`,
+    audit: "Registro de auditoria do agente",
+    auditHint: "Toda ferramenta que o agente rodou, guardada mesmo depois que a conversa some: ",
+    auditOff: "O registro de auditoria está desligado neste processo.",
+    auditEmpty: "O agente ainda não rodou nenhuma ferramenta.",
+    chat: "conversa",
     settings: "Configurações", close: "Fechar",
     intro: "Mudanças valem na hora e ficam salvas para os próximos inícios. O que veio da linha de comando só muda reiniciando o servidor sem a flag.",
     flagNote: "Veio da linha de comando e vale até o servidor reiniciar sem a flag.",
@@ -100,7 +127,7 @@ const T = pick({
   },
 });
 
-export type Tab = "general" | "models" | "tailnet" | "skills" | "system";
+export type Tab = "general" | "models" | "tailnet" | "skills" | "privacy" | "system";
 type Props = {
   api: Api;
   open: boolean;
@@ -111,7 +138,7 @@ type Props = {
   onModelsChanged: () => void;
 };
 
-const TABS = (["general", "models", "tailnet", "skills", "system"] as Tab[]).map((id) => ({ id, label: T.tabs[id] }));
+const TABS = (["general", "models", "tailnet", "skills", "privacy", "system"] as Tab[]).map((id) => ({ id, label: T.tabs[id] }));
 
 /** Saves `change` on top of everything else the UI saved, then says `what` was saved. */
 type Save = (change: Config, what: string) => Promise<void>;
@@ -195,6 +222,7 @@ export function SettingsPanel({ api, open, onClose, tab: openOn, onModelsChanged
           <SkillsTab api={api} />
         </>
       )}
+      {st && tab === "privacy" && <Privacy api={api} st={st} />}
       {st && tab === "system" && <System st={st} />}
     </dialog>
   );
@@ -216,7 +244,7 @@ function Field({ id, label, hint, flag, children }: { id: string; label: string;
 }
 
 /** The value a text setting shows: the flag's when there is one, else what was saved. */
-const shown = (st: Settings, key: "searxng" | "skillsIndex" | "name") => st.flags[key] ?? st.saved[key] ?? "";
+const shown = (st: Settings, key: "searxng" | "skillsIndex" | "name" | "verify") => st.flags[key] ?? st.saved[key] ?? "";
 /** A field's text; `undefined` for a disabled field, which the form leaves out, so a flag's setting is never cleared. */
 const text = (form: HTMLFormElement, name: string) => {
   const v = new FormData(form).get(name);
@@ -260,6 +288,7 @@ function General({ st, save }: { st: Settings; save: Save }) {
             searxng: text(e.currentTarget, "searxng"),
             reasoning: reasoning && isEffort(reasoning) ? reasoning : undefined,
             sandbox: sandbox && isSandboxMode(sandbox) ? sandbox : undefined,
+            verify: text(e.currentTarget, "verify"),
             hfToken,
           },
           T.generalSaved,
@@ -294,6 +323,9 @@ function General({ st, save }: { st: Settings; save: Save }) {
         </span>
         <span>{sb.detail}</span>
       </p>
+      <Field id="set-verify" label={T.verify} hint={T.verifyHint} flag={locked(st, "verify")}>
+        <input id="set-verify" name="verify" className="mono" defaultValue={shown(st, "verify")} disabled={locked(st, "verify")} placeholder="cargo check" />
+      </Field>
       <Field id="set-hf-token" label={T.hfToken} hint={T.hfTokenHint} flag={locked(st, "hfToken")}>
         <input
           id="set-hf-token"
@@ -490,6 +522,84 @@ function Tailnet({ st, save }: { st: Settings; save: Save }) {
         </ul>
       </div>
     </>
+  );
+}
+
+/** Bytes as `12 kB`, `3.4 MB`, `1.2 GB`. */
+const bytes = (n: number) => (n < 1e6 ? `${num(n / 1e3)} kB` : n < 1e9 ? `${num(n / 1e6, 1)} MB` : `${num(n / 1e9, 1)} GB`);
+
+/** `/privacy` and `lair audit`: what left this machine, the command sandbox, and what the agent ran. */
+function Privacy({ api, st }: { api: Api; st: Settings }) {
+  const [status, setStatus] = useState<Status | null>(null);
+  const [log, setLog] = useState<{ path: string | null; entries: AuditEntry[] } | null>(null);
+  useEffect(() => {
+    api.status().then(setStatus, () => {});
+    api.audit(100).then(setLog, () => {});
+  }, [api]);
+  const used = status?.egress.tally.filter((t) => t.requests > 0) ?? [];
+  const sb = st.system.sandbox;
+  const now = Math.floor(Date.now() / 1000);
+  return (
+    <div className="set-grid">
+      <h3>{T.egress}</h3>
+      {status && (
+        <p className="sandbox-status">
+          <span className={`badge${status.egress.left ? " is-warn" : " is-live"}`}>{status.egress.badge}</span>
+          <span>{T.egressHint}</span>
+        </p>
+      )}
+      {status && used.length === 0 && <p className="hint">{T.nothingLeft}</p>}
+      {used.length > 0 && (
+        <ul className="skill-list">
+          {used.map((t) => (
+            <li key={t.name}>
+              <div className="skill-main">
+                <span className="skill-name">{T.dest[t.name] ?? t.name}</span>
+                <span className="badge">{T.requests(t.requests)}</span>
+                <span className="badge">{T.received(bytes(t.bytes))}</span>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+      <h3>{T.sandbox}</h3>
+      <p className="sandbox-status">
+        <span className={`badge${sb.active ? " is-live" : sb.mode === "strict" ? " is-warn" : ""}`}>
+          {sb.active ? T.sandboxActive(sb.backend ?? "sandbox") : T.sandboxInactive}
+        </span>
+        <span>{sb.detail}</span>
+      </p>
+      <h3>{T.audit}</h3>
+      {log && (
+        <p className="hint">
+          {log.path ? (
+            <>
+              {T.auditHint}
+              <code>{log.path}</code>
+            </>
+          ) : (
+            T.auditOff
+          )}
+        </p>
+      )}
+      {log?.path && log.entries.length === 0 && <p className="hint">{T.auditEmpty}</p>}
+      {log && log.entries.length > 0 && (
+        <ol className="audit-list">
+          {log.entries.map((e, i) => (
+            <li key={i}>
+              <span className="mono hint">{ago(Math.max(0, now - e.at))}</span>
+              <strong>{e.tool}</strong>
+              <span className={`badge${e.status === "ok" ? " is-live" : " is-warn"}`}>{e.status}</span>
+              {e.subject && <code title={e.subject}>{e.subject}</code>}
+              {e.sandbox && <span className="badge">sandbox {e.sandbox}</span>}
+              <a className="hint" href={convPath(e.conv)}>
+                {T.chat} {e.conv.slice(0, 8)}
+              </a>
+            </li>
+          ))}
+        </ol>
+      )}
+    </div>
   );
 }
 
