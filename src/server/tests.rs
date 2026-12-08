@@ -431,8 +431,10 @@ async fn on_the_lan_only_a_paired_node_gets_in_and_a_code_pairs_once() {
     let app = router(a.clone()).into_make_service_with_connect_info::<SocketAddr>();
     tokio::spawn(async move { axum::serve(listener, app).await });
 
-    assert_eq!(call(&a, "POST", "/lair/v1/pair/code", None, None).await.0, StatusCode::UNAUTHORIZED);
-    let (status, shown) = call(&a, "POST", "/lair/v1/pair/code", Some("tok"), None).await;
+    assert_eq!(call(&a, "POST", "/lair/v1/pair/code", None, Some(json!({}))).await.0, StatusCode::UNAUTHORIZED);
+    let no_json = call(&a, "POST", "/lair/v1/pair/code", Some("tok"), None).await.0;
+    assert_eq!(no_json, StatusCode::UNSUPPORTED_MEDIA_TYPE, "a page can't issue codes with a simple POST");
+    let (status, shown) = call(&a, "POST", "/lair/v1/pair/code", Some("tok"), Some(json!({}))).await;
     assert_eq!(status, StatusCode::OK, "{shown}");
     let code = shown["code"].as_str().unwrap().to_owned();
     let pair = |code: &str| json!({ "code": code, "node": at });
@@ -455,13 +457,15 @@ async fn on_the_lan_only_a_paired_node_gets_in_and_a_code_pairs_once() {
     assert_eq!((listed["lan"].as_bool(), listed["seen"].as_array().map(Vec::len)), (Some(true), Some(0)));
     assert_eq!(listed["paired"], json!([{ "name": "test", "addr": "127.0.0.1:8080" }]));
     assert!(!listed.to_string().contains(&secret), "the browser never gets a secret");
-    assert_eq!(ask_node(&a, other, Some(&secret)).await, StatusCode::OK);
+    assert_eq!(ask_node(&a, here, Some(&secret)).await, StatusCode::OK, "from where it was paired");
+    let elsewhere = ask_node(&a, other, Some(&secret)).await;
+    assert_eq!(elsewhere, StatusCode::UNAUTHORIZED, "a secret is only good from where it was paired");
     assert_eq!(ask_node(&a, other, Some("tok")).await, StatusCode::OK);
-    assert_eq!(ask_node(&a, other, Some(&secret[1..])).await, StatusCode::UNAUTHORIZED);
+    assert_eq!(ask_node(&a, here, Some(&secret[1..])).await, StatusCode::UNAUTHORIZED);
     assert_eq!(ask_node(&a, here, None).await, StatusCode::UNAUTHORIZED, "the token still guards this machine");
 
     assert_eq!(call(&a, "DELETE", "/lair/v1/pair/test", Some("tok"), None).await.0, StatusCode::NO_CONTENT);
-    assert_eq!(ask_node(&a, other, Some(&secret)).await, StatusCode::UNAUTHORIZED, "forgotten at once");
+    assert_eq!(ask_node(&a, here, Some(&secret)).await, StatusCode::UNAUTHORIZED, "forgotten at once");
     assert_eq!(call(&a, "DELETE", "/lair/v1/pair/test", Some("tok"), None).await.0, StatusCode::NOT_FOUND);
     assert_eq!(call(&a, "GET", "/lair/v1/pair", Some("tok"), None).await.1["paired"], json!([]));
 }

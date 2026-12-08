@@ -5,7 +5,7 @@
 
 use std::collections::{HashMap, HashSet};
 use std::io::Write;
-use std::net::Ipv4Addr;
+use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, RwLock};
 use std::time::{Duration, Instant};
@@ -20,6 +20,10 @@ const SERVICE: &str = "_lair._tcp.local.";
 /// How long a pairing code can be entered, and how many guesses burn it.
 pub const CODE_TTL: Duration = Duration::from_secs(300);
 const CODE_TRIES: u32 = 5;
+/// Wrong guesses across all codes before redeeming stops for `LOCKOUT`: a new code resets a code's own
+/// tries, so this is what bounds guessing when codes keep being issued.
+const MAX_FAILURES: u32 = 20;
+const LOCKOUT: Duration = Duration::from_secs(600);
 
 /// A pairing code waiting to be entered on the other node.
 struct Code {
@@ -28,29 +32,49 @@ struct Code {
     tries: u32,
 }
 
-/// The one pairing code this node shows at a time.
+/// The one pairing code this node shows at a time, and the wrong guesses made against any code.
 #[derive(Default)]
-pub struct Codes(Mutex<Option<Code>>);
+pub struct Codes(Mutex<CodeState>);
+
+#[derive(Default)]
+struct CodeState {
+    code: Option<Code>,
+    failures: u32,
+    locked_until: Option<Instant>,
+}
 
 impl Codes {
     /// A new six-digit code, replacing any earlier one.
     pub fn issue(&self) -> Result<String> {
         let digits = format!("{:06}", getrandom::u64().context("no randomness from the system")? % 1_000_000);
-        *self.0.lock().unwrap() = Some(Code { digits: digits.clone(), at: Instant::now(), tries: 0 });
+        self.0.lock().unwrap().code = Some(Code { digits: digits.clone(), at: Instant::now(), tries: 0 });
         Ok(digits)
     }
 
     /// Whether `guess` is the current code. A right guess uses it up; so do time and too many wrong ones.
+    /// After `MAX_FAILURES` wrong guesses overall, every guess fails for `LOCKOUT`.
     pub fn redeem(&self, guess: &str) -> bool {
-        let mut slot = self.0.lock().unwrap();
-        let Some(code) = slot.as_mut() else {
+        let mut st = self.0.lock().unwrap();
+        if st.locked_until.is_some_and(|t| Instant::now() < t) {
+            return false;
+        }
+        let Some(code) = st.code.as_mut() else {
             return false;
         };
         code.tries += 1;
         let fresh = code.at.elapsed() < CODE_TTL;
         let ok = fresh && constant_time_eq(guess.as_bytes(), code.digits.as_bytes());
         if ok || !fresh || code.tries >= CODE_TRIES {
-            *slot = None;
+            st.code = None;
+        }
+        if ok {
+            st.failures = 0;
+        } else if fresh {
+            st.failures += 1;
+            if st.failures >= MAX_FAILURES {
+                (st.failures, st.locked_until, st.code) = (0, Some(Instant::now() + LOCKOUT), None);
+                eprintln!("too many wrong pairing codes; pairing is locked for {} minutes", LOCKOUT.as_secs() / 60);
+            }
         }
         ok
     }
@@ -108,19 +132,21 @@ impl Pairs {
         Ok(true)
     }
 
-    /// Whether `bearer` is the secret of a paired node. Every secret is compared, so the time taken
-    /// says nothing about which one came close.
-    pub fn trusts(&self, bearer: &str) -> bool {
-        self.list
-            .read()
-            .unwrap()
-            .iter()
-            .fold(false, |ok, p| constant_time_eq(bearer.as_bytes(), p.secret.as_bytes()) | ok)
+    /// Whether `bearer` is the secret of the node paired at `from`. A secret is only good from the address
+    /// it was paired at, so one that leaks can't be used from elsewhere. Every secret is compared, so the
+    /// time taken says nothing about which one came close.
+    pub fn trusts(&self, bearer: &str, from: IpAddr) -> bool {
+        self.list.read().unwrap().iter().fold(false, |ok, p| {
+            let here = p.addr.parse::<SocketAddr>().is_ok_and(|a| a.ip().to_canonical() == from.to_canonical());
+            (constant_time_eq(bearer.as_bytes(), p.secret.as_bytes()) & here) | ok
+        })
     }
 
     /// Readable by this user only: the file holds the secrets.
     fn save(&self, list: &[Paired]) -> Result<()> {
         let tmp = self.path.with_extension("tmp");
+        // A stale tmp file from a crash would keep its own, possibly wider, mode.
+        let _ = std::fs::remove_file(&tmp);
         let mut file = std::fs::OpenOptions::new();
         file.write(true).create(true).truncate(true);
         #[cfg(unix)]
@@ -228,7 +254,7 @@ pub async fn cli(server: &str, code: Option<String>, node: Option<String>, forge
     let req = match (&forget, &code, &node) {
         (Some(name), ..) => http.delete(format!("{base}/{name}")),
         (None, Some(code), Some(node)) => http.post(&base).json(&json!({ "code": code, "node": node })),
-        _ => http.post(format!("{base}/code")),
+        _ => http.post(format!("{base}/code")).json(&json!({})),
     };
     let req = match std::env::var("LAIR_TOKEN") {
         Ok(t) if !t.is_empty() => req.bearer_auth(t),
@@ -278,13 +304,28 @@ mod tests {
         assert!(!codes.redeem(&code), "burned by the guesses");
 
         let code = codes.issue().unwrap();
-        codes.0.lock().unwrap().as_mut().unwrap().at = Instant::now().checked_sub(CODE_TTL).unwrap();
+        codes.0.lock().unwrap().code.as_mut().unwrap().at = Instant::now().checked_sub(CODE_TTL).unwrap();
         assert!(!codes.redeem(&code), "expired");
-        assert!(codes.0.lock().unwrap().is_none(), "and gone");
+        assert!(codes.0.lock().unwrap().code.is_none(), "and gone");
 
         let first = codes.issue().unwrap();
         let second = codes.issue().unwrap();
         assert!(first == second || !codes.redeem(&first), "a new code replaces the old one");
+    }
+
+    #[test]
+    fn fresh_codes_dont_buy_endless_guesses() {
+        let codes = Codes::default();
+        for _ in 0..MAX_FAILURES {
+            let code = codes.issue().unwrap();
+            assert!(!codes.redeem(if code == "000000" { "000001" } else { "000000" }));
+        }
+        assert!(codes.0.lock().unwrap().locked_until.is_some(), "locked after {MAX_FAILURES} misses");
+        let code = codes.issue().unwrap();
+        assert!(!codes.redeem(&code), "even the right code fails while locked");
+        codes.0.lock().unwrap().locked_until = Some(Instant::now());
+        let code = codes.issue().unwrap();
+        assert!(codes.redeem(&code), "and works again after the lockout");
     }
 
     #[test]
@@ -294,11 +335,14 @@ mod tests {
         let pairs = Pairs::load(path.clone());
         let s = secret().unwrap();
         assert!(is_secret(&s) && s != secret().unwrap());
-        assert!(!pairs.trusts(&s));
+        let desk: IpAddr = "192.168.1.20".parse().unwrap();
+        assert!(!pairs.trusts(&s, desk));
         pairs.add(Paired { name: "desk".into(), addr: "192.168.1.20:8080".into(), secret: s.clone() }).unwrap();
-        assert!(pairs.trusts(&s));
-        assert!(!pairs.trusts(""));
-        assert!(!pairs.trusts(&s[..63]));
+        assert!(pairs.trusts(&s, desk));
+        assert!(pairs.trusts(&s, "::ffff:192.168.1.20".parse().unwrap()), "IPv4-mapped is the same host");
+        assert!(!pairs.trusts(&s, "192.168.1.66".parse().unwrap()), "not from another address");
+        assert!(!pairs.trusts("", desk));
+        assert!(!pairs.trusts(&s[..63], desk));
         let again = Pairs::load(path.clone());
         assert_eq!(again.list(), pairs.list());
         #[cfg(unix)]
@@ -308,7 +352,7 @@ mod tests {
         }
         assert!(again.remove("desk").unwrap());
         assert!(!again.remove("desk").unwrap());
-        assert!(!again.trusts(&s));
+        assert!(!again.trusts(&s, desk));
         assert!(Pairs::load(path.clone()).list().is_empty());
         std::fs::remove_file(&path).unwrap();
     }

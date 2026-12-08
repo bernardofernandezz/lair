@@ -185,7 +185,7 @@ async fn require_token(
         let cookie = cookie_value(&req, "lair_asset").unwrap_or_default();
         let ok = (!want.is_empty()
             && (constant_time_eq(bearer.as_bytes(), want) || constant_time_eq(cookie.as_bytes(), want)))
-            || s.lair.peers.pairs.trusts(bearer)
+            || s.lair.peers.pairs.trusts(bearer, from.ip())
             || (s.lair.config().trust_tailnet() && s.lair.peers.trusts(from.ip()).await);
         if !ok {
             // Nested routers see their own part of the path; the dialect is in the whole of it.

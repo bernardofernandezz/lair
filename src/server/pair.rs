@@ -33,8 +33,10 @@ pub fn open() -> Router<Arc<AppState>> {
     Router::new().route("/pair/accept", post(accept))
 }
 
-/// A new code to enter on the other node; it replaces any earlier one.
-async fn code(State(s): S) -> ApiResult<Json<Value>> {
+/// A new code to enter on the other node; it replaces any earlier one. The JSON body is required so a
+/// web page can't issue codes through the browser: a cross-site JSON POST needs a CORS preflight, which
+/// `/lair/v1` never grants.
+async fn code(State(s): S, Json(_): Json<Value>) -> ApiResult<Json<Value>> {
     let (code, ttl) = (s.lair.peers.codes.issue()?, lan::CODE_TTL.as_secs());
     Ok(Json(json!({ "code": code, "name": s.lair.node_name(), "expires_in": ttl })))
 }
@@ -109,6 +111,9 @@ async fn pair(State(s): S, Json(r): Json<Pair>) -> ApiResult<Json<Value>> {
         .await
         .map_err(|e| ApiError(StatusCode::BAD_GATEWAY, format!("{node} didn't answer: {e}")))?;
     let status = answer.status();
+    // Kept as the address that answered, not the name typed: the node's requests come from that IP, and
+    // its secret is only good from there.
+    let addr = answer.remote_addr().map_or(addr, |a| SocketAddr::new(a.ip().to_canonical(), a.port()).to_string());
     if !status.is_success() {
         let why = answer.text().await.unwrap_or_default();
         return Err(ApiError(StatusCode::BAD_GATEWAY, format!("{node} answered {status}: {why}")));

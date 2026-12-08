@@ -311,7 +311,7 @@ export function client(token: string) {
 
     pairing: () => get<Pairing>("/lair/v1/pair"),
     /** A one-time code for the other node; `expires_in` is in seconds. */
-    pairCode: () => send<{ code: string; name: string; expires_in: number }>("POST", "/lair/v1/pair/code"),
+    pairCode: () => send<{ code: string; name: string; expires_in: number }>("POST", "/lair/v1/pair/code", {}),
     /** Sends `code` to `node` (a name seen on the LAN, or host:port); answers its name. */
     pair: (code: string, node: string) => send<{ name: string }>("POST", "/lair/v1/pair", { code, node }),
     forgetPair: (name: string) => send<void>("DELETE", `/lair/v1/pair/${encodeURIComponent(name)}`),

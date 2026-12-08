@@ -198,9 +198,10 @@ impl Peers {
             }
         }
         for p in self.pairs.list() {
-            // Where mDNS sees it now, as DHCP may have moved it; else where it was paired.
-            let addr = self.seen_on_lan(&p.name).unwrap_or(p.addr);
-            candidates.push((self.base(&addr), Some(p.secret)));
+            // Only where it was paired: anyone on the LAN can announce a paired name over mDNS, and the
+            // secret must not follow the name there.
+            // shortcut: a node whose address changes (DHCP) has to be paired again; reserve its address.
+            candidates.push((self.base(&p.addr), Some(p.secret)));
         }
         let mut probes = tokio::task::JoinSet::new();
         for (base, secret) in candidates {
