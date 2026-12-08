@@ -590,7 +590,7 @@ code {
   background: none;
   color: var(--ink-muted);
   font-size: 13.5px;
-  text-align: left;
+  text-align: start;
 }
 
 .conv-list li:hover .conv,
@@ -698,7 +698,7 @@ code {
   color: var(--ink-muted);
   font-family: var(--mono);
   font-size: 12.5px;
-  text-align: left;
+  text-align: start;
   transition: background-color 0.12s var(--ease), color 0.12s var(--ease);
 }
 
@@ -982,7 +982,7 @@ code {
   border-radius: var(--r-lg);
   background: var(--surface);
   box-shadow: 0 1px 0 var(--bevel) inset, 0 16px 40px -24px var(--shadow);
-  text-align: left;
+  text-align: start;
   transition: border-color 0.15s var(--ease), box-shadow 0.15s var(--ease);
 }
 
@@ -1515,7 +1515,7 @@ code {
   color: var(--ink-muted);
   font-size: 13.5px;
   font-weight: 500;
-  text-align: left;
+  text-align: start;
   transition: background-color 0.12s var(--ease), color 0.12s var(--ease);
 }
 
@@ -1884,7 +1884,7 @@ code {
 .answer td {
   padding: 7px 12px;
   border-bottom: 1px solid var(--line);
-  text-align: left;
+  text-align: start;
 }
 
 .answer th {
@@ -2746,7 +2746,7 @@ a.ref-chip {
 
 .install-url .hint {
   margin-top: 8px;
-  text-align: left;
+  text-align: start;
 }
 
 /* Settings form grid */
@@ -2767,7 +2767,7 @@ a.ref-chip {
 .set-grid .hint {
   grid-column: 1 / -1;
   margin: -4px 0 4px;
-  text-align: left;
+  text-align: start;
 }
 
 .set-grid .editor-actions {
@@ -2808,7 +2808,7 @@ a.ref-chip {
 
 .discovered .hint {
   margin: 8px 0 0;
-  text-align: left;
+  text-align: start;
 }
 
 .discovered .skill-list {
@@ -3049,7 +3049,7 @@ a.ref-chip {
   border: 1px solid var(--line);
   border-radius: var(--r-md);
   background: var(--bg);
-  text-align: left;
+  text-align: start;
   transition: background-color 0.12s, border-color 0.12s;
 }
 

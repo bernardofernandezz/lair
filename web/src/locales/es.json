@@ -61,7 +61,8 @@
         "label": "Buscar chats anteriores con @",
         "prompt": "Resume lo que decidimos en @ "
       }
-    }
+    },
+    "hardwareSummary": "Resumen del hardware"
   },
   "composer": {
     "remove": "Quitar {name}",

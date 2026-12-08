@@ -55,7 +55,8 @@
         "label": "@ で過去のチャットを検索",
         "prompt": "@ で決めたことをまとめてください "
       }
-    }
+    },
+    "hardwareSummary": "ハードウェアの概要"
   },
   "composer": {
     "remove": "{name} を削除",

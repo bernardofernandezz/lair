@@ -55,7 +55,8 @@
         "label": "Cari chat lama dengan @",
         "prompt": "Ringkas apa yang kita putuskan di @ "
       }
-    }
+    },
+    "hardwareSummary": "Ringkasan perangkat keras"
   },
   "composer": {
     "remove": "Hapus {name}",

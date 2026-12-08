@@ -58,7 +58,8 @@
         "label": "Frühere Chats mit @ durchsuchen",
         "prompt": "Fasse zusammen, was wir in @ entschieden haben "
       }
-    }
+    },
+    "hardwareSummary": "Hardware-Übersicht"
   },
   "composer": {
     "remove": "{name} entfernen",

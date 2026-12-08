@@ -431,7 +431,7 @@ export function Chat({
             <Orb signal={signal} />
             <h1 className="hero-title">{T.headline}</h1>
             {telemetry.length > 0 && (
-              <p className="telemetry" aria-label="Hardware summary">
+              <p className="telemetry" aria-label={T.hardwareSummary}>
                 {telemetry.map((seg, i) => (
                   <span key={i} className="telemetry-seg">
                     {i > 0 && <span className="telemetry-div" aria-hidden>|</span>}

@@ -58,7 +58,8 @@
         "label": "@ ile geçmiş sohbetlerde ara",
         "prompt": "@ içinde ne karar verdiğimizi özetle "
       }
-    }
+    },
+    "hardwareSummary": "Donanım özeti"
   },
   "composer": {
     "remove": "{name} öğesini kaldır",

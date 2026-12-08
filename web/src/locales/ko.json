@@ -55,7 +55,8 @@
         "label": "@로 지난 채팅 검색",
         "prompt": "@에서 결정한 내용을 요약해 주세요 "
       }
-    }
+    },
+    "hardwareSummary": "하드웨어 요약"
   },
   "composer": {
     "remove": "{name} 제거",

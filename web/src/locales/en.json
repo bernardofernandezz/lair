@@ -58,7 +58,8 @@
         "label": "Search past chats with @",
         "prompt": "Summarize what we decided in @ "
       }
-    }
+    },
+    "hardwareSummary": "Hardware summary"
   },
   "composer": {
     "remove": "Remove {name}",

@@ -61,7 +61,8 @@
         "label": "Chercher dans les chats avec @",
         "prompt": "Résume ce que nous avons décidé dans @ "
       }
-    }
+    },
+    "hardwareSummary": "Résumé du matériel"
   },
   "composer": {
     "remove": "Retirer {name}",

@@ -55,7 +55,8 @@
         "label": "用 @ 搜索过往对话",
         "prompt": "总结我们在 @ 中决定的内容 "
       }
-    }
+    },
+    "hardwareSummary": "硬件概览"
   },
   "composer": {
     "remove": "移除 {name}",

@@ -61,7 +61,8 @@
         "label": "Buscar conversas com @",
         "prompt": "Resuma o que decidimos em @ "
       }
-    }
+    },
+    "hardwareSummary": "Resumo do hardware"
   },
   "composer": {
     "remove": "Remover {name}",
