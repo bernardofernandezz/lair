@@ -134,14 +134,18 @@ Read the full threat model and network audit in [docs/security.md](docs/security
 <details>
 <summary>Skills &amp; 3D scenes</summary>
 
-A skill is a folder with two files that activates when one of its `when` phrases matches a whole word in your message (at most one runs per reply):
+A skill is a folder with a `SKILL.md`, the same [Agent Skills](https://docs.claude.com/en/docs/agents-and-tools/agent-skills/overview) format Claude Code and other tools use: frontmatter with `name` and `description`, then instructions in Markdown. It activates when one of its phrases matches whole words in your message (at most one runs per reply). The phrases come from lair's optional `when` list; a skill without one activates on its own name (`pdf-tools` matches "pdf-tools" or "pdf tools"):
 
-```text
-pirate/skill.json   { "name": "Pirate", "description": "Talks like a pirate.", "when": ["pirate", "arr"] }
-pirate/prompt.md    Answer like an 18th-century pirate.
+```markdown
+---
+name: pirate
+description: Talks like a pirate.
+when: [pirate, arr]
+---
+Answer like an 18th-century pirate.
 ```
 
-- Manage skills in **Settings → Skills**, or install from a `.zip`, GitHub folder (`github.com/owner/repo/tree/branch/folder`), or URL (only `skill.json` and `prompt.md` are ever read).
+- Manage skills in **Settings → Skills**, or install from a `.zip`, GitHub folder (`github.com/owner/repo/tree/branch/folder`), or URL (only the `SKILL.md` is ever read; scripts and other files in the folder are ignored, never run). Older `skill.json` + `prompt.md` folders still load.
 - lair ships with one built-in skill, **3D scenes**, which turns "3D" requests into an interactive Three.js scene (pass `--assets <folder>` to expose local `.glb`/`.gltf` models).
 - Optional flags: `--skills-index <url>` to browse a JSON catalog (`{ "skills": [{ "id", "name", "description", "url" }] }`), `--skills-dir <folder>` for an extra read-only folder, `--no-skills` to disable all skills.
 - In agent mode, `save_skill` can write skills into `<data>/skills` (with approval). Streamed API replies announce the active skill in a `lair.skill` SSE event.

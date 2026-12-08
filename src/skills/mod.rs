@@ -1,7 +1,8 @@
 //! Skills: prompt packages added to a request when the user's message asks for one.
 //!
-//! A skill is a folder with `skill.json` (`name`, `when`, optional `description` and `source`) and
-//! `prompt.md`. They come from three places, later ones replacing earlier ones with the same id:
+//! A skill is a folder with a `SKILL.md`, the Agent Skills format other tools use: a `---` frontmatter
+//! block (`name`, `description`, and lair's optional `when` trigger list and `source`), then the
+//! instructions in Markdown. The older `skill.json` + `prompt.md` pair still loads. They come from three places, later ones replacing earlier ones with the same id:
 //! the built-ins embedded in the binary, an optional read-only folder (`--skills-dir`), and lair's
 //! own writable folder, where skills created in the UI and installed from a URL live. They are
 //! prompts, not executable plugins. A `{{assets}}` slot in the prompt receives the local 3D asset list.
@@ -18,8 +19,10 @@ use serde::{Deserialize, Serialize};
 use crate::generation::{Msg, with_system};
 use crate::store::Named;
 
-const BUILTINS: &[(&str, &str, &str)] =
-    &[("3d", include_str!("../../skills/3d/skill.json"), include_str!("../../skills/3d/prompt.md"))];
+const BUILTINS: &[(&str, &str)] = &[("3d", include_str!("../../skills/3d/SKILL.md"))];
+
+/// The standard skill file: frontmatter, then the instructions.
+pub const SKILL_MD: &str = "SKILL.md";
 
 /// Ids of skills switched off in the UI, kept next to the writable skills.
 const DISABLED_FILE: &str = "disabled.json";
@@ -87,9 +90,9 @@ impl Catalog {
         let disabled = self.disabled();
         let mut skills: Vec<Skill> = BUILTINS
             .iter()
-            .map(|(id, manifest, prompt)| {
-                let manifest = serde_json::from_str(manifest).expect("built-in skill.json is valid");
-                Skill::parse(id, manifest, prompt, Origin::Builtin).expect("built-in skills are valid")
+            .map(|(id, text)| {
+                let (manifest, prompt) = parse_skill_md(text).expect("built-in SKILL.md is valid");
+                Skill::parse(id, manifest, &prompt, Origin::Builtin).expect("built-in skills are valid")
             })
             .collect();
         let folders = [(self.extra.as_deref(), Origin::Extra), (self.own.as_deref(), Origin::Created)];
@@ -134,8 +137,11 @@ impl Catalog {
         Skill::parse(id, manifest.clone(), prompt, Origin::Created)?;
         let dir = self.own()?.join(id);
         std::fs::create_dir_all(&dir)?;
-        std::fs::write(dir.join("skill.json"), serde_json::to_string_pretty(manifest)?)?;
-        std::fs::write(dir.join("prompt.md"), prompt)?;
+        std::fs::write(dir.join(SKILL_MD), to_skill_md(manifest, prompt))?;
+        // A legacy pair left beside it would only be stale: SKILL.md wins on load.
+        for old in ["skill.json", "prompt.md"] {
+            let _ = std::fs::remove_file(dir.join(old));
+        }
         self.reload();
         Ok(self.skills.iter().find(|s| s.id == id).cloned().expect("just saved"))
     }
@@ -186,23 +192,29 @@ impl Skill {
             bail!("name must not be empty");
         }
         if prompt.trim().is_empty() {
-            bail!("prompt.md is empty");
+            bail!("the skill's instructions are empty");
         }
-        let mut triggers = Vec::new();
-        for w in m.when.iter().map(|w| normalize(w.trim())) {
-            if !w.is_empty() && !triggers.contains(&w) {
-                triggers.push(w);
+        let mut when: Vec<String> = m.when.iter().map(|w| w.trim().to_owned()).filter(|w| !w.is_empty()).collect();
+        if when.is_empty() {
+            // Standard SKILL.md files have no `when`: the skill's own name is the phrase surely about it.
+            when.push(name.clone());
+            let spaced = name.replace(['-', '_'], " ");
+            if spaced != name {
+                when.push(spaced);
             }
         }
-        if triggers.is_empty() {
-            bail!("`when` needs at least one trigger phrase");
+        let mut triggers = Vec::new();
+        for w in when.iter().map(|w| normalize(w)) {
+            if !triggers.contains(&w) {
+                triggers.push(w);
+            }
         }
         let origin = if origin == Origin::Created && m.source.is_some() { Origin::Installed } else { origin };
         Ok(Self {
             id: id.to_owned(),
             name,
             description: m.description.trim().to_owned(),
-            when: m.when.iter().map(|w| w.trim().to_owned()).filter(|w| !w.is_empty()).collect(),
+            when,
             prompt: prompt.to_owned(),
             origin,
             source: m.source,
@@ -234,13 +246,7 @@ fn load_dir(dir: &Path, origin: Origin) -> Vec<Skill> {
     let mut skills: Vec<Skill> = Vec::new();
     for path in entries.flatten().map(|e| e.path()).filter(|p| p.is_dir()) {
         let id = path.file_name().unwrap_or_default().to_string_lossy().to_ascii_lowercase();
-        let parsed = std::fs::read_to_string(path.join("skill.json"))
-            .and_then(|m| Ok((m, std::fs::read_to_string(path.join("prompt.md"))?)))
-            .map_err(anyhow::Error::from)
-            .and_then(|(manifest, prompt)| {
-                let manifest = serde_json::from_str(&manifest).context("invalid skill.json")?;
-                Skill::parse(&id, manifest, &prompt, origin)
-            });
+        let parsed = read_skill(&path).and_then(|(manifest, prompt)| Skill::parse(&id, manifest, &prompt, origin));
         match parsed {
             Ok(skill) if skills.iter().any(|s| s.id == skill.id) => {
                 eprintln!("skills: skipping {}: another folder is also called {id}", path.display());
@@ -251,6 +257,115 @@ fn load_dir(dir: &Path, origin: Origin) -> Vec<Skill> {
     }
     skills.sort_by(|a, b| a.id.cmp(&b.id));
     skills
+}
+
+/// A skill folder's manifest and instructions: `SKILL.md`, or the older `skill.json` + `prompt.md`.
+fn read_skill(dir: &Path) -> Result<(Manifest, String)> {
+    match std::fs::read_to_string(dir.join(SKILL_MD)) {
+        Ok(text) => parse_skill_md(&text),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            let manifest = std::fs::read_to_string(dir.join("skill.json"))?;
+            let manifest = serde_json::from_str(&manifest).context("invalid skill.json")?;
+            Ok((manifest, std::fs::read_to_string(dir.join("prompt.md"))?))
+        }
+        Err(e) => Err(e.into()),
+    }
+}
+
+/// Splits a `SKILL.md` into its frontmatter and its Markdown instructions.
+// shortcut: reads one-line `key: value` pairs and `when` as a `[..]` or `- item` list, skipping the
+// rest of YAML (folded `>` text, nested maps); switch to a YAML crate if real skills need more.
+pub fn parse_skill_md(text: &str) -> Result<(Manifest, String)> {
+    let text = text.strip_prefix('\u{feff}').unwrap_or(text);
+    let rest = text
+        .strip_prefix("---")
+        .and_then(|r| r.strip_prefix('\n').or_else(|| r.strip_prefix("\r\n")))
+        .context("SKILL.md must start with a --- frontmatter block")?;
+    let mut m = Manifest::default();
+    let (mut used, mut closed, mut in_when) = (0, false, false);
+    for line in rest.split_inclusive('\n') {
+        used += line.len();
+        let l = line.trim_end();
+        if l == "---" {
+            closed = true;
+            break;
+        }
+        if in_when && let Some(item) = l.trim_start().strip_prefix('-') {
+            m.when.push(scalar(item.trim()));
+            continue;
+        }
+        in_when = false;
+        // Indented lines belong to fields lair doesn't read (`metadata:` maps and the like).
+        if l.starts_with([' ', '\t']) || l.starts_with('#') {
+            continue;
+        }
+        let Some((key, value)) = l.split_once(':') else { continue };
+        let value = value.trim();
+        match key.trim() {
+            "name" => m.name = scalar(value),
+            "description" => m.description = scalar(value),
+            "source" => m.source = Some(scalar(value)).filter(|s| !s.is_empty()),
+            "when" if value.is_empty() => in_when = true,
+            "when" => m.when = list(value),
+            _ => {}
+        }
+    }
+    if !closed {
+        bail!("SKILL.md frontmatter has no closing ---");
+    }
+    Ok((m, rest[used..].trim_start_matches(['\r', '\n']).to_owned()))
+}
+
+/// A YAML scalar as plain text: double quotes are JSON-compatible escapes, single quotes double `'`.
+fn scalar(v: &str) -> String {
+    if v.len() >= 2 && v.starts_with('"') && v.ends_with('"') {
+        return serde_json::from_str(v).unwrap_or_else(|_| v[1..v.len() - 1].to_owned());
+    }
+    if v.len() >= 2 && v.starts_with('\'') && v.ends_with('\'') {
+        return v[1..v.len() - 1].replace("''", "'");
+    }
+    v.to_owned()
+}
+
+/// A flow list `[a, "b c"]`, or one bare value as a list of one.
+fn list(v: &str) -> Vec<String> {
+    let Some(inner) = v.strip_prefix('[').and_then(|v| v.strip_suffix(']')) else {
+        return vec![scalar(v)];
+    };
+    if let Ok(items) = serde_json::from_str(v) {
+        return items;
+    }
+    // Split on commas outside quotes, so `[x, "y, z"]` is two items.
+    let (mut items, mut quote, mut start) = (Vec::new(), None, 0);
+    for (i, c) in inner.char_indices() {
+        match (quote, c) {
+            (None, '"' | '\'') => quote = Some(c),
+            (Some(q), _) if c == q => quote = None,
+            (None, ',') => {
+                items.push(&inner[start..i]);
+                start = i + 1;
+            }
+            _ => {}
+        }
+    }
+    items.push(&inner[start..]);
+    items.into_iter().map(|i| scalar(i.trim())).filter(|i| !i.is_empty()).collect()
+}
+
+/// The `SKILL.md` for a manifest; strings are written JSON-quoted, which YAML reads as double-quoted.
+pub fn to_skill_md(m: &Manifest, prompt: &str) -> String {
+    let q = |s: &str| serde_json::to_string(s).expect("strings serialize");
+    let mut out = format!("---\nname: {}\n", q(&m.name));
+    if !m.description.is_empty() {
+        let _ = writeln!(out, "description: {}", q(&m.description));
+    }
+    if !m.when.is_empty() {
+        let _ = writeln!(out, "when: {}", serde_json::to_string(&m.when).expect("strings serialize"));
+    }
+    if let Some(source) = &m.source {
+        let _ = writeln!(out, "source: {}", q(source));
+    }
+    out + "---\n\n" + prompt
 }
 
 const LISTED_ASSETS: usize = 40;
@@ -380,11 +495,48 @@ mod tests {
         let mut c = Catalog::load(None, own.clone(), vec![]);
         assert!(c.save("Bad Id", &manifest("x", &["x"]), "x").is_err());
         assert!(c.save("Pirate", &manifest("x", &["x"]), "x").is_err(), "folders load lowercased, so ids are too");
-        assert!(c.save("silent", &manifest("Sem gatilho", &[]), "x").is_err());
+        assert!(c.save("empty", &manifest("x", &["x"]), "  ").is_err());
         std::fs::create_dir_all(own.join("broken")).unwrap();
         std::fs::write(own.join("broken/skill.json"), "{not json").unwrap();
         std::fs::write(own.join("broken/prompt.md"), "x").unwrap();
         assert!(Catalog::load(None, own, vec![]).list().iter().all(|s| s.id != "broken"));
         assert!(Catalog::off().save("a", &manifest("A", &["a"]), "x").is_err(), "--no-skills");
+    }
+
+    #[test]
+    fn skill_md_frontmatter_is_read_and_round_trips() {
+        let text = "---\nname: pdf-tools\ndescription: 'Fill PDF forms, it''s quick'\nlicense: MIT\nmetadata:\n  when: nope\nwhen:\n  - pdf\n  - \"formulário\"\n---\n\n# PDF\nUse it.\n";
+        let (m, body) = parse_skill_md(text).unwrap();
+        assert_eq!((m.name.as_str(), m.description.as_str()), ("pdf-tools", "Fill PDF forms, it's quick"));
+        assert_eq!(m.when, ["pdf", "formulário"], "nested keys of other fields are skipped");
+        assert_eq!(body, "# PDF\nUse it.\n");
+        assert_eq!(parse_skill_md("---\nname: a\nwhen: [x, \"y, z\"]\n---\nb").unwrap().0.when, ["x", "y, z"]);
+
+        let m = Manifest { name: "Pi: \"rata\"".into(), when: vec!["arr".into()], source: Some("u".into()), ..m };
+        let (back, body) = parse_skill_md(&to_skill_md(&m, "Arr.")).unwrap();
+        assert_eq!((back.name, back.description, back.when, back.source), (m.name, m.description, m.when, m.source));
+        assert_eq!(body, "Arr.");
+
+        assert!(parse_skill_md("# no frontmatter").is_err());
+        assert!(parse_skill_md("---\nname: a\n").is_err(), "unclosed frontmatter");
+    }
+
+    #[test]
+    fn skill_md_without_when_triggers_on_its_name_and_legacy_folders_still_load() {
+        let own = temp("md");
+        std::fs::create_dir_all(own.join("pdf-tools")).unwrap();
+        std::fs::write(own.join("pdf-tools/SKILL.md"), "---\nname: pdf-tools\ndescription: d\n---\nUse it.").unwrap();
+        std::fs::create_dir_all(own.join("old")).unwrap();
+        std::fs::write(own.join("old/skill.json"), r#"{"name": "Old", "when": ["antigo"]}"#).unwrap();
+        std::fs::write(own.join("old/prompt.md"), "Old.").unwrap();
+        let mut c = Catalog::load(None, own.clone(), vec![]);
+        assert_eq!(triggered(&c, "use pdf tools here").as_deref(), Some("pdf-tools"));
+        assert_eq!(triggered(&c, "run pdf-tools").as_deref(), Some("pdf-tools"));
+        assert_eq!(triggered(&c, "a pdf"), None, "part of the name is not enough");
+        assert_eq!(triggered(&c, "o jeito antigo").as_deref(), Some("old"));
+
+        c.save("old", &manifest("Old", &["antigo"]), "New.").unwrap();
+        assert!(own.join("old/SKILL.md").is_file() && !own.join("old/skill.json").exists(), "saving writes SKILL.md");
+        assert_eq!(c.list().iter().find(|s| s.id == "old").unwrap().prompt, "New.");
     }
 }

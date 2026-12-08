@@ -81,7 +81,7 @@ export const MEMORY_ROWS: Row[] = [
   ["Chats", "SQLite, searchable, cite with @"],
   ["Search", "FTS5 + local bge-m3 embeddings"],
   ["Documents", "PDFs, code and Markdown"],
-  ["Skills", "a folder with skill.json + prompt.md"],
+  ["Skills", "standard SKILL.md folders"],
   ["Where", "~/.local/share/lair, nowhere else"],
 ];
 
