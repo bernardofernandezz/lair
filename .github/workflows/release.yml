@@ -241,7 +241,7 @@ jobs:
           tar -czf dist/lair-packaging-manifests.tar.gz -C "$pkg" lair.json lair-cpu.json winget aur
           gh release upload "$GITHUB_REF_NAME" dist/lair-packaging-manifests.tar.gz --clobber
       - name: Attest build provenance
-        uses: actions/attest-build-provenance@v2
+        uses: actions/attest-build-provenance@v4
         with:
           subject-path: |
             dist/*.tar.gz
