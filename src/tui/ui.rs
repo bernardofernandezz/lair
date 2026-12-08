@@ -1169,7 +1169,7 @@ mod tests {
         Arc::new(
             Lair::new(Parts {
                 engine,
-                peers: Peers::new(PathBuf::new(), 8080, http.clone()),
+                peers: Peers::new(PathBuf::new(), 8080, http.clone(), PathBuf::new()),
                 auto_name: "test".into(),
                 store: Store::memory(),
                 skills: Catalog::off(),

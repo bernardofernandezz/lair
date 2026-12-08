@@ -16,6 +16,7 @@ mod hub;
 mod hw;
 mod jail;
 mod lair;
+mod lan;
 mod memory;
 mod models;
 mod net;
@@ -150,6 +151,21 @@ enum Cmd {
     /// Update lair to the latest release
     #[command(visible_alias = "self-update")]
     Update,
+    /// Pair with another lair node on this network, so each can use the other's models: run it with no
+    /// code on one node to show a code, then with that code and the node's name on the other
+    Pair {
+        /// The code the other node showed
+        #[arg(requires = "node")]
+        code: Option<String>,
+        /// The node that showed it: its name, when started with --lan, or host:port
+        node: Option<String>,
+        /// Unpair this node instead: it can't use this one any more
+        #[arg(long, value_name = "NODE", conflicts_with = "code")]
+        forget: Option<String>,
+        /// The running `lair serve` to pair
+        #[arg(long, env = "LAIR_URL", default_value = "http://127.0.0.1:8080")]
+        server: String,
+    },
     /// Show the most recent tools the agent ran, from <data>/audit.jsonl
     Audit {
         /// How many entries to show
@@ -250,6 +266,10 @@ struct ServeArgs {
     /// Open the web UI in your browser once the server is listening
     #[arg(long)]
     open: bool,
+    /// Find lair nodes on the local network (mDNS) and let in the ones paired with `lair pair`; listens
+    /// on every interface, and every other machine then needs the token or a pairing
+    #[arg(long, env = "LAIR_LAN", value_parser = clap::builder::BoolishValueParser::new())]
+    lan: bool,
     #[command(flatten)]
     network: NetworkArgs,
 }
@@ -275,8 +295,8 @@ struct NetworkArgs {
     /// Another lair node to use, as host[:port] (repeatable); nodes on your tailnet are found on their own
     #[arg(long = "peer", env = "LAIR_PEERS", value_delimiter = ',')]
     peers: Vec<String>,
-    /// tailscaled's socket, for finding and trusting other nodes on the tailnet
-    #[arg(long, env = "LAIR_TAILSCALE_SOCKET", default_value = "/var/run/tailscale/tailscaled.sock")]
+    /// tailscaled's socket (a named pipe on Windows), for finding and trusting other nodes on the tailnet
+    #[arg(long, env = "LAIR_TAILSCALE_SOCKET", default_value = peers::TAILSCALE_SOCKET)]
     tailscale_socket: PathBuf,
     /// This node's name on the network (default: its Tailscale host name)
     #[arg(long, env = "LAIR_NAME")]
@@ -445,7 +465,10 @@ async fn run_serve(
     hf_token: Option<String>,
     open_mode: Option<bool>,
 ) -> Result<()> {
-    if args.token.is_none() && !args.host.parse::<IpAddr>().map_or(args.host == "localhost", |ip| ip.is_loopback()) {
+    let loopback = args.host.parse::<IpAddr>().map_or(args.host == "localhost", |ip| ip.is_loopback());
+    if args.lan && loopback {
+        args.host = "0.0.0.0".into();
+    } else if args.token.is_none() && !args.lan && !loopback {
         eprintln!("warning: serving on {} without --token; anyone who can reach it can use it", args.host);
     }
     let data = config::data_dir(data)?;
@@ -472,7 +495,7 @@ async fn run_serve(
         eprintln!("no models yet; download one from Settings → Models, or with `lair pull`");
     }
     let http = net::client();
-    let peers = Peers::new(args.network.tailscale_socket, args.port, http.clone());
+    let peers = Peers::new(args.network.tailscale_socket, args.port, http.clone(), data.join("paired.json"));
     let auto_name = peers.auto_name().await;
     eprintln!("node name {auto_name}{}", if peers.on_tailnet() { ", looking for peers on the tailnet" } else { "" });
     let assets = Assets::new(&args.skills.assets);
@@ -504,7 +527,7 @@ async fn run_serve(
             }
         })
     });
-    let res = server::run(lair, args.token, format!("{}:{}", args.host, args.port)).await;
+    let res = server::run(lair, args.token, format!("{}:{}", args.host, args.port), args.lan).await;
     if let Some(task) = open_task {
         task.abort();
     }
@@ -543,7 +566,7 @@ async fn run_tui(mut args: TuiArgs, data: Option<PathBuf>, hf_token: Option<Stri
         Err(e) => return Err(e),
     };
     let http = net::client();
-    let peers = Peers::new(args.network.tailscale_socket, 8080, http.clone());
+    let peers = Peers::new(args.network.tailscale_socket, 8080, http.clone(), data.join("paired.json"));
     let auto_name = peers.auto_name().await;
     let assets = Assets::new(&args.skills.assets);
     let lair = Arc::new(Lair::new(Parts {
@@ -624,6 +647,7 @@ async fn main() -> Result<()> {
             cli::pull_on(&server, &node, &model, std::env::var("LAIR_TOKEN").ok().as_deref()).await
         }
         Cmd::Pull { model, dir, .. } => cli::pull(&model, &dir.resolve(data)?, token.as_deref()).await,
+        Cmd::Pair { code, node, forget, server } => lan::cli(&server, code, node, forget).await,
         Cmd::Rm { name, dir } => cli::rm(&name, &dir.resolve(data)?),
         Cmd::List { dir } => list_models(dir, data),
         Cmd::Serve { serve } => {

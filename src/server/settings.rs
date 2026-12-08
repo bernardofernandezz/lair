@@ -71,7 +71,7 @@ mod tests {
         std::fs::create_dir_all(&workspace).unwrap();
         let lair = Lair::new(Parts {
             engine: crate::engine::tests::test_engine(),
-            peers: Peers::new(PathBuf::new(), 8080, http.clone()),
+            peers: Peers::new(PathBuf::new(), 8080, http.clone(), PathBuf::new()),
             auto_name: "test".into(),
             store: Store::memory(),
             skills: crate::skills::Catalog::off(),
@@ -84,7 +84,7 @@ mod tests {
             mcp: Default::default(),
         })
         .unwrap();
-        Arc::new(AppState { lair: Arc::new(lair), token: None, addr: "127.0.0.1:0".into() })
+        Arc::new(AppState { lair: Arc::new(lair), token: None, addr: "127.0.0.1:0".into(), lan: false })
     }
 
     async fn call(s: &Arc<AppState>, method: &str, body: Option<Value>) -> (StatusCode, Value) {
