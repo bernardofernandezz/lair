@@ -22,14 +22,13 @@ What lair ships today, what comes next, and what it intentionally leaves out. Pl
 
 - **Multi-GPU tensor split controls:** Configure tensor split ratios and device selection directly from the UI and CLI instead of relying only on `llama.cpp`'s automatic split.
 - **Richer MCP server management in the UI:** Inspect running MCP servers, see tool lists and errors, and add/toggle servers from Settings without hand-editing `mcp.json`.
-- **Lightweight native desktop tray app:** Optional small native wrapper for start-on-login, quick open, and seeing loaded models / GPU usage — without shipping a browser engine.
 - **Distributed inference & routing improvements:** Smarter multi-node load balancing for `auto`, prefix caching for vision prompts, and exploring speculative decoding / draft-model support where `llama.cpp` exposes it cleanly.
 
 ## Non-Goals
 
 - **Cloud accounts or hosted sync:** No sign-in walls, no subscriptions, no required cloud coordinator.
 - **Telemetry or analytics:** Nothing leaves your machine unless you explicitly ask (downloading models, optional SearXNG search, or talking to your own peers).
-- **An Electron wrapper:** lair stays a single small binary serving a plain web app.
+- **An Electron wrapper or native tray app:** lair stays a single small binary serving a plain web app; `lair app`, the PWA, and `lair service` cover the desktop.
 - **Proprietary model formats or custom registries:** Standard `.gguf` files on disk and Hugging Face stay first-class.
 
 ## How to help

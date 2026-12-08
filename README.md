@@ -55,7 +55,7 @@ Open http://localhost:8080 and start chatting. On first run, if no models are fo
 
 The installers verify `SHA256SUMS` before extracting, install into `~/.local/bin` (`%LOCALAPPDATA%\Programs\lair` on Windows) without root/admin, and automatically pick the Vulkan build on Linux and Windows when a GPU driver is present (NVIDIA, AMD, and Intel — no CUDA required) or the CPU build otherwise. Macs use Metal.
 
-- **Desktop mode & autostart:** run `lair app` to open lair in a standalone window, `lair service install` to start it quietly at login, install the web UI as a PWA, or use the lightweight native menu-bar / system-tray helpers — see [Desktop & System Tray](docs/desktop.md).
+- **Desktop mode & autostart:** run `lair app` to open lair in a standalone window, `lair service install` to start it quietly at login, or install the web UI as a PWA — see [Desktop](docs/desktop.md).
 - **Package managers:** build or run with Nix via [`flake.nix`](flake.nix) (`nix run` / `nix develop`), and find Scoop, Winget, and AUR (`lair-bin`) manifests attached to every release (`lair-packaging-manifests.tar.gz`).
 
 ### Windows
@@ -96,7 +96,7 @@ VRAM model picks, laptop-to-desktop Tailscale setup, and troubleshooting: [docs/
 1. **Picks and tunes for your hardware** — Probes CPU, RAM, and every GPU (Metal, Vulkan, CUDA, CPU), ranks live trending and curated Hugging Face GGUF repos against your machine, estimates `~tok/s` before you download (scaling MoE models like `Qwen3-30B-A3B` by active weights per token), fits GPU layers and 8k–32k context per model, keeps multiple models loaded concurrently with LRU eviction, and verifies speed with reproducible `lair bench --compare-ollama` ([docs/benchmarks.md](docs/benchmarks.md)).
 2. **All your machines, one AI** — Nodes on your [Tailscale](https://tailscale.com) network discover each other automatically and trust requests via `tailscale whois`. Pick any remote model as `model@machine`, download or manage models on another node (`lair pull <repo> --node <box>` or **Settings → Models**), or use `auto` to route each message to the biggest fast model across your machines while chat history, files, and agent tools stay local.
 3. **Works with every tool you already use** — OpenAI (`/v1`), Ollama (`/api`), and Anthropic (`/v1/messages`) on one port with CORS, tool calling on any chat model (even without a native tool template), grammar-constrained JSON output (`response_format` / `format`), local embeddings (`/v1/embeddings`, `/api/embed`), inline base64 images, and controllable reasoning modes (`none` / `low` / `high`). Ready-to-paste configs for Continue, Zed, Open WebUI, Aider, Cline, and SDKs in [docs/integrations.md](docs/integrations.md).
-4. **Agent, memory & desktop UX** — Persistent SQLite chats searchable and citable with `@`, local hybrid semantic memory (FTS5 + local `bge-m3` embeddings over chats and workspace PDFs/code/Markdown), agent mode with workspace tools, `update_plan`, up to 20 tool steps, and hot-reloaded `mcp.json` servers, plus `lair app`, background autostart (`lair service install`), PWA install, and lightweight native tray helpers ([docs/desktop.md](docs/desktop.md)).
+4. **Agent, memory & desktop UX** — Persistent SQLite chats searchable and citable with `@`, local hybrid semantic memory (FTS5 + local `bge-m3` embeddings over chats and workspace PDFs/code/Markdown), agent mode with workspace tools, `update_plan`, up to 20 tool steps, and hot-reloaded `mcp.json` servers, plus `lair app`, background autostart (`lair service install`), and PWA install ([docs/desktop.md](docs/desktop.md)).
 
 ## Usage
 
@@ -240,7 +240,6 @@ src/desktop.rs       `lair app`, `--open`, and `lair service` (systemd, LaunchAg
 src/tui/             full-screen interactive TUI (`lair tui` / `lair run`) with cached Markdown & agent tools
 src/jail.rs          workspace and asset path confinement
 web/                 React UI (chat, sidebar, agent cards, model manager, skills, PWA, 3D scenes)
-packaging/desktop/   native macOS menu-bar app, Windows tray script, Linux tray + .desktop entry
 ```
 
 </details>

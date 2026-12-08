@@ -98,12 +98,12 @@ export const TRUST = [
 export const FEATURES = [
   { title: "Fit", blurb: "Tuned for the machine it runs on.", items: ["CPU, RAM and GPU probing", "Live Hugging Face ranking", "MoE-aware speed estimates", "Per-model VRAM & ctx fitting", "Multi-model LRU pool", "KV-cache prefix reuse"] },
   { title: "Speak", blurb: "Every API your tools expect.", items: ["OpenAI /v1", "Ollama /api", "Anthropic /v1/messages", "Tool calling on any model", "JSON schema grammar", "Local embeddings"] },
-  { title: "Use", blurb: "Wherever you work.", items: ["Web chat & PWA", "lair app desktop window", "lair tui in the terminal", "Autostart at login", "Menu-bar & tray helpers", "3D scenes skill"] },
+  { title: "Use", blurb: "Wherever you work.", items: ["Web chat & PWA", "lair app desktop window", "lair tui in the terminal", "Autostart at login", "3D scenes skill"] },
 ];
 
 export const FOOTER = [
   { title: "Product", links: [["From Ollama", "#ollama"], ["Mesh", "#mesh"], ["Agent", "#agent"], ["Install", "#install"]] },
-  { title: "Docs", links: [["Claude Code", doc("docs/claude-code.md")], ["Integrations", doc("docs/integrations.md")], ["Desktop & tray", doc("docs/desktop.md")], ["Benchmarks", doc("docs/benchmarks.md")]] },
+  { title: "Docs", links: [["Claude Code", doc("docs/claude-code.md")], ["Integrations", doc("docs/integrations.md")], ["Desktop", doc("docs/desktop.md")], ["Benchmarks", doc("docs/benchmarks.md")]] },
   { title: "Trust", links: [["Threat model", doc("docs/security.md")], ["Report a vulnerability", doc("SECURITY.md")], ["Releases", `${REPO}/releases`]] },
   { title: "Community", links: [["GitHub", REPO], ["Discussions", `${REPO}/discussions`], ["Roadmap", doc("ROADMAP.md")], ["Contributing", doc("CONTRIBUTING.md")]] },
 ];
