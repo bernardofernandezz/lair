@@ -69,19 +69,15 @@ struct Cli {
 // Parsed once at startup; boxing `Serve`'s flags would only make the clap derive harder to read.
 #[allow(clippy::large_enum_variant)]
 enum Cmd {
-    /// Interactive chat in the terminal (launches the TUI on a TTY; use --plain for line mode)
-    #[command(visible_alias = "run")]
+    /// Interactive chat in the terminal: full-screen TUI with agent tools and saved chats (--plain for line mode)
+    // `tui` stays as a hidden alias so scripts from before the merge keep working.
+    #[command(visible_alias = "run", alias = "tui")]
     Chat {
         #[command(flatten)]
         tui: TuiArgs,
         /// Use plain line-by-line terminal output instead of the full-screen TUI
         #[arg(long)]
         plain: bool,
-    },
-    /// Full-screen interactive TUI with local models, agent tools, and persistent chats
-    Tui {
-        #[command(flatten)]
-        tui: TuiArgs,
     },
     /// Download a model: a Hugging Face repo (`Qwen/Qwen3-8B-GGUF`, `...:Q5_K_M`, or a name to search) or a .gguf URL
     Pull {
@@ -577,7 +573,6 @@ async fn main() -> Result<()> {
     let Cli { cmd, data, hf_token } = Cli::parse();
     let token = hf_token.filter(|t| !t.is_empty());
     match cmd {
-        Cmd::Tui { tui } => run_tui(tui, data, token).await,
         Cmd::Chat { mut tui, plain } => {
             if !plain && std::io::stdin().is_terminal() && std::io::stdout().is_terminal() {
                 return run_tui(tui, data, token).await;
@@ -831,7 +826,7 @@ mod tests {
 
     #[test]
     fn cli_parses_tui_and_chat_flags() {
-        let Cli { cmd: Cmd::Tui { tui }, .. } =
+        let Cli { cmd: Cmd::Chat { tui, plain: false }, .. } =
             Cli::try_parse_from(["lair", "tui", "qwen", "--auto", "--continue", "--sandbox", "strict"]).unwrap()
         else {
             unreachable!()
@@ -848,6 +843,7 @@ mod tests {
         assert!(plain && tui.no_agent && !tui.auto);
         assert_eq!(tui.resume.as_deref(), Some("abc123"));
 
+        assert!(matches!(Cli::try_parse_from(["lair", "chat"]).unwrap().cmd, Cmd::Chat { .. }));
         assert!(Cli::try_parse_from(["lair", "tui", "--auto", "--no-agent"]).is_err());
         assert!(Cli::try_parse_from(["lair", "tui", "-c", "--resume", "abc"]).is_err());
     }

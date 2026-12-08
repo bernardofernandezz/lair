@@ -123,7 +123,7 @@ Each phase ships on its own and leaves lair working.
 
 - **Speech-native shortcut:** when the chosen chat model itself has audio input (Gemma 4 E2B/E4B, Qwen3-Omni, Voxtral), send audio straight to it and skip STT. It is faster, but the cascade remains the default because it works with any model.
 - **STT/TTS on a tailnet peer:** a phone or laptop with a weak CPU borrows the desktop GPU, following the `Models::generate` peer routing.
-- **Terminal voice:** `lair tui` push-to-talk would need `cpal`, a new native dependency. Revisit when someone asks.
+- **Terminal voice:** `lair chat` push-to-talk would need `cpal`, a new native dependency. Revisit when someone asks.
 - **Custom voices:** a reference clip for Qwen3-TTS Base.
 
 ## Settings → Voice

@@ -55,8 +55,8 @@ Open http://localhost:8080 and start chatting. On first run, if no models are fo
 
 The installers verify `SHA256SUMS` before extracting, install into `~/.local/bin` (`%LOCALAPPDATA%\Programs\lair` on Windows) without root/admin, and automatically pick the Vulkan build on Linux and Windows when a GPU driver is present (NVIDIA, AMD, and Intel — no CUDA required) or the CPU build otherwise. Macs use Metal.
 
-- **Desktop mode & autostart:** run `lair app` to open lair in a standalone window, `lair service install` to start it quietly at login, install the web UI as a PWA, or use the lightweight native menu-bar / system-tray helpers — see [Desktop & System Tray](docs/desktop.md).
-- **Package managers:** build or run with Nix via [`flake.nix`](flake.nix) (`nix run` / `nix develop`), and find Scoop, Winget, and AUR (`lair-bin`) manifests attached to every release (`lair-packaging-manifests.tar.gz`).
+- **Desktop mode & autostart:** run `lair app` to open lair in a standalone window, `lair service install` to start it quietly at login, or install the web UI as a PWA — see [Desktop](docs/desktop.md).
+- **Package managers:** build or run with Nix via [`flake.nix`](flake.nix) (`nix run` / `nix develop`), install with Scoop (`scoop bucket add lair https://github.com/bernardofernandezz/lair`, then `scoop install lair/lair`), or find the Winget and AUR (`lair-bin`) manifests attached to every release (`lair-packaging-manifests.tar.gz`).
 
 ### Windows
 
@@ -96,16 +96,15 @@ VRAM model picks, laptop-to-desktop Tailscale setup, and troubleshooting: [docs/
 1. **Picks and tunes for your hardware** — Probes CPU, RAM, and every GPU (Metal, Vulkan, CUDA, CPU), ranks live trending and curated Hugging Face GGUF repos against your machine, estimates `~tok/s` before you download (scaling MoE models like `Qwen3-30B-A3B` by active weights per token), fits GPU layers and 8k–32k context per model, keeps multiple models loaded concurrently with LRU eviction, and verifies speed with reproducible `lair bench --compare-ollama` ([docs/benchmarks.md](docs/benchmarks.md)).
 2. **All your machines, one AI** — Nodes on your [Tailscale](https://tailscale.com) network discover each other automatically and trust requests via `tailscale whois`. Pick any remote model as `model@machine`, download or manage models on another node (`lair pull <repo> --node <box>` or **Settings → Models**), or use `auto` to route each message to the biggest fast model across your machines while chat history, files, and agent tools stay local.
 3. **Works with every tool you already use** — OpenAI (`/v1`), Ollama (`/api`), and Anthropic (`/v1/messages`) on one port with CORS, tool calling on any chat model (even without a native tool template), grammar-constrained JSON output (`response_format` / `format`), local embeddings (`/v1/embeddings`, `/api/embed`), inline base64 images, and controllable reasoning modes (`none` / `low` / `high`). Ready-to-paste configs for Continue, Zed, Open WebUI, Aider, Cline, and SDKs in [docs/integrations.md](docs/integrations.md).
-4. **Agent, memory & desktop UX** — Persistent SQLite chats searchable and citable with `@`, local hybrid semantic memory (FTS5 + local `bge-m3` embeddings over chats and workspace PDFs/code/Markdown), agent mode with workspace tools, `update_plan`, up to 20 tool steps, and hot-reloaded `mcp.json` servers, plus `lair app`, background autostart (`lair service install`), PWA install, and lightweight native tray helpers ([docs/desktop.md](docs/desktop.md)).
+4. **Agent, memory & desktop UX** — Persistent SQLite chats searchable and citable with `@`, local hybrid semantic memory (FTS5 + local `bge-m3` embeddings over chats and workspace PDFs/code/Markdown), agent mode with workspace tools, `update_plan`, up to 20 tool steps, and hot-reloaded `mcp.json` servers, plus `lair app`, background autostart (`lair service install`), and PWA install ([docs/desktop.md](docs/desktop.md)).
 
 ## Usage
 
 ```bash
 lair serve                               # web UI and APIs on http://localhost:8080 (add --open to launch browser)
 lair app                                 # start lair in the background and open it as a desktop app window
-lair tui [name]                          # full-screen TUI with local models, agent tools, and persistent chats
-lair run [name]                          # launches the TUI in interactive terminals (pass --plain for line mode)
-lair tui --verify "cargo check"          # agent edits are checked before it answers; failures go back to it
+lair chat [name]                         # terminal chat: full-screen TUI with agent tools and saved chats (--plain for line mode)
+lair chat --verify "cargo check"         # agent edits are checked before it answers; failures go back to it
 lair audit                               # what the agent did: every tool call, with status and sandbox mode
 lair pull Qwen/Qwen3-8B-GGUF             # pick the best quant for this machine (or :Q5_K_M, qwen3, URL)
 lair pull Qwen/Qwen3-8B-GGUF --node box  # download onto tailnet node `box`, fitted for its hardware
@@ -135,14 +134,18 @@ Read the full threat model and network audit in [docs/security.md](docs/security
 <details>
 <summary>Skills &amp; 3D scenes</summary>
 
-A skill is a folder with two files that activates when one of its `when` phrases matches a whole word in your message (at most one runs per reply):
+A skill is a folder with a `SKILL.md`, the same [Agent Skills](https://docs.claude.com/en/docs/agents-and-tools/agent-skills/overview) format Claude Code and other tools use: frontmatter with `name` and `description`, then instructions in Markdown. It activates when one of its phrases matches whole words in your message (at most one runs per reply). The phrases come from lair's optional `when` list; a skill without one activates on its own name (`pdf-tools` matches "pdf-tools" or "pdf tools"):
 
-```text
-pirate/skill.json   { "name": "Pirate", "description": "Talks like a pirate.", "when": ["pirate", "arr"] }
-pirate/prompt.md    Answer like an 18th-century pirate.
+```markdown
+---
+name: pirate
+description: Talks like a pirate.
+when: [pirate, arr]
+---
+Answer like an 18th-century pirate.
 ```
 
-- Manage skills in **Settings → Skills**, or install from a `.zip`, GitHub folder (`github.com/owner/repo/tree/branch/folder`), or URL (only `skill.json` and `prompt.md` are ever read).
+- Manage skills in **Settings → Skills**, or install from a `.zip`, GitHub folder (`github.com/owner/repo/tree/branch/folder`), or URL (only the `SKILL.md` is ever read; scripts and other files in the folder are ignored, never run). Older `skill.json` + `prompt.md` folders still load.
 - lair ships with one built-in skill, **3D scenes**, which turns "3D" requests into an interactive Three.js scene (pass `--assets <folder>` to expose local `.glb`/`.gltf` models).
 - Optional flags: `--skills-index <url>` to browse a JSON catalog (`{ "skills": [{ "id", "name", "description", "url" }] }`), `--skills-dir <folder>` for an extra read-only folder, `--no-skills` to disable all skills.
 - In agent mode, `save_skill` can write skills into `<data>/skills` (with approval). Streamed API replies announce the active skill in a `lair.skill` SSE event.
@@ -237,10 +240,9 @@ src/agent/           tool protocol/parser, workspace tools, approvals, MCP clien
 src/skills/          skill catalog and URL/zip/GitHub installer
 src/server/          HTTP adapters (OpenAI, Ollama, Anthropic, native UI), CORS, auth, settings
 src/desktop.rs       `lair app`, `--open`, and `lair service` (systemd, LaunchAgent, Windows Startup)
-src/tui/             full-screen interactive TUI (`lair tui` / `lair run`) with cached Markdown & agent tools
+src/tui/             full-screen interactive TUI (`lair chat`, alias `run`) with cached Markdown & agent tools
 src/jail.rs          workspace and asset path confinement
 web/                 React UI (chat, sidebar, agent cards, model manager, skills, PWA, 3D scenes)
-packaging/desktop/   native macOS menu-bar app, Windows tray script, Linux tray + .desktop entry
 ```
 
 </details>

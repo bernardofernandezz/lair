@@ -22,7 +22,7 @@ Why I built it: every time I set up local models on a new laptop, desktop, or Li
 
 What it does:
 
-- Single binary, built on llama.cpp: embedded React UI, terminal chat (`lair run`), agent mode with explicit approval cards, MCP servers (`mcp.json` hot-reloaded), local SQLite memory (FTS5 + local embeddings via bge-m3), and three HTTP APIs on port 8080.
+- Single binary, built on llama.cpp: embedded React UI, terminal chat (`lair chat`), agent mode with explicit approval cards, MCP servers (`mcp.json` hot-reloaded), local SQLite memory (FTS5 + local embeddings via bge-m3), and three HTTP APIs on port 8080.
 - Hardware auto-pick and MoE speed estimation: on startup it reads CPU, RAM, and GPU memory (Metal, Vulkan, CUDA, or CPU), checks trending + curated GGUF repos on Hugging Face, and ranks what actually fits. Once any model runs, it measures memory bandwidth (`s/tok = bytes_read * (f / K_gpu + (1 - f) / K_cpu)`) and estimates tokens/s for models you haven't downloaded yet — scaling MoE models like Qwen3-30B-A3B by their active expert share rather than total file size.
 - Per-model tuning and multi-model pool: each model gets its own GPU layer offload and context size (8k–32k) fitted to free memory at load time. Multiple models stay resident concurrently and evict LRU when memory gets tight.
 - Tailscale multi-machine mesh: nodes on the same tailnet discover each other via the local `tailscaled` socket and trust requests via `tailscale whois` (no cloud coordinator). Remote models appear as `model@machine`, and `model: "auto"` routes each request to the biggest model that is fast right now across your machines, accounting for active load. History, files, and agent tools stay on the local node.

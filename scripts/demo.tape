@@ -54,7 +54,7 @@ Enter
 Sleep 7s
 
 # 3. Run an interactive local chat turn
-Type "lair run"
+Type "lair chat"
 Enter
 Sleep 2s
 

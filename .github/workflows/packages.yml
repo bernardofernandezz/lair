@@ -1,0 +1,95 @@
+# Submits a published release's lair-packaging-manifests.tar.gz to the package managers: Scoop (the
+# bucket/ folder in this repo), Winget (a pull request to microsoft/winget-pkgs) and the AUR (lair-bin).
+# release.yml calls it after publishing; run it by hand to retry one: Actions → packages → Run workflow.
+# Winget and the AUR each skip cleanly until their secret is set (docs/releasing.md lists them).
+name: packages
+
+on:
+  workflow_call:
+    inputs:
+      tag:
+        type: string
+        required: true
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag to submit, e.g. v1.0.0
+        type: string
+        required: true
+
+permissions:
+  contents: write
+
+env:
+  TAG: ${{ inputs.tag }}
+  MANIFESTS: https://github.com/${{ github.repository }}/releases/download/${{ inputs.tag }}/lair-packaging-manifests.tar.gz
+
+jobs:
+  # `scoop bucket add lair https://github.com/bernardofernandezz/lair` reads bucket/ from main.
+  scoop:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+      - run: mkdir -p bucket && curl -fsSL "$MANIFESTS" | tar -xz -C bucket lair.json lair-cpu.json
+      - run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add bucket
+          git diff --cached --quiet && exit 0
+          git commit -m "chore: Scoop manifests for $TAG"
+          # The Homebrew job pushes to main around the same time.
+          git pull --rebase && git push
+
+  winget:
+    runs-on: windows-latest
+    env:
+      WINGET_TOKEN: ${{ secrets.WINGET_TOKEN }}
+    steps:
+      - if: env.WINGET_TOKEN == ''
+        run: echo "::notice::WINGET_TOKEN is not set; skipping Winget."
+      - if: env.WINGET_TOKEN != ''
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory -Force manifests | Out-Null
+          curl.exe -fsSL -o manifests.tar.gz $env:MANIFESTS
+          tar -xzf manifests.tar.gz -C manifests
+          Invoke-WebRequest https://aka.ms/wingetcreate/latest -OutFile wingetcreate.exe
+          $version = $env:TAG.TrimStart('v')
+          .\wingetcreate.exe submit --no-open --prtitle "New version: bernardofernandezz.lair version $version" --token $env:WINGET_TOKEN manifests\winget
+          if ($LASTEXITCODE -ne 0) { throw "wingetcreate submit failed with exit code $LASTEXITCODE" }
+
+  aur:
+    runs-on: ubuntu-latest
+    # makepkg, which writes .SRCINFO, only exists on Arch.
+    container: archlinux:base-devel
+    env:
+      AUR_SSH_PRIVATE_KEY: ${{ secrets.AUR_SSH_PRIVATE_KEY }}
+    steps:
+      - if: env.AUR_SSH_PRIVATE_KEY == ''
+        run: echo "::notice::AUR_SSH_PRIVATE_KEY is not set; skipping the AUR."
+      - if: env.AUR_SSH_PRIVATE_KEY != ''
+        run: |
+          set -euo pipefail
+          pacman -Sy --noconfirm --needed git openssh
+          mkdir -p ~/.ssh manifests
+          printf '%s\n' "$AUR_SSH_PRIVATE_KEY" > ~/.ssh/aur && chmod 600 ~/.ssh/aur
+          # shortcut: trusts the host key seen on first contact; pin it in known_hosts if the AUR's is published stably.
+          ssh-keyscan -t ed25519 aur.archlinux.org >> ~/.ssh/known_hosts
+          export GIT_SSH_COMMAND="ssh -i $HOME/.ssh/aur"
+          curl -fsSL "$MANIFESTS" | tar -xz -C manifests aur/PKGBUILD
+          git clone ssh://aur@aur.archlinux.org/lair-bin.git lair-bin
+          cp manifests/aur/PKGBUILD lair-bin/PKGBUILD
+          # makepkg refuses to run as root.
+          useradd -m builder && chown -R builder lair-bin
+          su builder -c 'cd lair-bin && makepkg --printsrcinfo > .SRCINFO'
+          git config --global --add safe.directory "$PWD/lair-bin"
+          cd lair-bin
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add PKGBUILD .SRCINFO
+          git diff --cached --quiet && exit 0
+          git commit -m "Update lair-bin to ${TAG#v}"
+          git push origin HEAD:master
