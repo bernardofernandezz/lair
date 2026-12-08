@@ -2,76 +2,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Api, Download, Fit, Hardware, HubFile, HubRepo, LoadedModel, ModelInfo, Suggestion, Why } from "../api";
 import { ModelTags } from "../ModelTags";
 import { bareName, gb, num } from "../models";
-import { pick } from "../i18n";
+import { fmt, messages } from "../i18n";
 
-const T = pick({
-  en: {
-    machine: "Machine", thisMachine: "This machine",
-    downloads: "Downloads",
-    downloadCount: (n: string) => `${n} downloads`,
-    fit: {
-      fits: { label: "Fits", hint: "Runs fully on the GPU (or in RAM, without a GPU)." },
-      tight: { label: "Tight", hint: "Runs with some layers on the CPU: works, but slower." },
-      no: { label: "Doesn't fit", hint: "Bigger than this machine's memory." },
-    },
-    noGpu: "No GPU found", vram: " VRAM", ram: " RAM", reading: "Reading the hardware…",
-    free: (a: string, b: string) => `${a} free of ${b}`, cores: (n: number) => `${n} threads`,
-    runsOn: { cuda: "Runs on CUDA", vulkan: "Runs on Vulkan", metal: "Runs on Metal", cpu: "Runs on the CPU" },
-    wsl: "Inside WSL, where lair runs on the CPU: the GPU is only reachable through a slow emulation.",
-    ready: "Done: it's in the model list now.", of: (a: string, b: string) => `${a} of ${b}`, downloading: (f: string) => `Downloading ${f}`,
-    verifying: "Checking the download against its published hash…", resume: "Continue",
-    resumeHint: "What was already downloaded is kept; this continues from there.",
-    cancel: "Cancel", dismiss: "Dismiss", recommended: "Recommended", forThis: "Best for this machine, from Hugging Face",
-    forThisHint: "What is trending on Hugging Face and what lair vouches for, judged against this machine. The best pick is the biggest model from a trusted publisher that runs fully here, fast, at 4 bits or better.",
-    asking: "Asking Hugging Face…", hfDown: "Couldn't reach Hugging Face right now.", best: "Best pick", noFit: "Doesn't fit",
-    why: {
-      fits: "runs fully on this machine", tight: "runs partly on the CPU", fast: "fast here", slow: "slow here",
-      trusted: "trusted publisher", trending: "trending", gated: "needs a Hugging Face token", low_quant: "heavily compressed",
-    },
-    search: "Search Hugging Face", searchPlaceholder: "E.g. qwen3, llama, mistral, gemma", searchLabel: "Search GGUF models on Hugging Face",
-    searchHint: "Only repos with .gguf files. Gated and private repos need a Hugging Face token (General tab).", nothing: "Nothing found.",
-    installed: "Installed", download: "Download", listing: "Listing files…", noFiles: "No .gguf model in this repo.",
-    parts: (n: number) => `${n} parts`,
-    onDisk: "On this machine", none: "No models yet. Pick one below.", inMemory: "In memory",
-    loadedAs: (g: number, l: number, c: number) => `${g} of ${l} layers on the GPU, context ${num(c)}`,
-    unload: "Unload", unloadHint: "Frees its memory; it loads again when a chat uses it.",
-    remove: "Delete", confirmRemove: (m: string) => `Delete ${m} from this machine? Its file is removed from disk.`,
-    freed: (s: string) => `Deleted; ${s} freed.`,
-  },
-  pt: {
-    machine: "Máquina", thisMachine: "Esta máquina",
-    downloads: "Downloads",
-    downloadCount: (n: string) => `${n} downloads`,
-    fit: {
-      fits: { label: "Cabe", hint: "Roda inteiro na GPU (ou na RAM, sem GPU)." },
-      tight: { label: "Apertado", hint: "Roda com parte das camadas na CPU: funciona, mais devagar." },
-      no: { label: "Não cabe", hint: "Maior que a memória desta máquina." },
-    },
-    noGpu: "Sem GPU detectada", vram: " de VRAM", ram: " de RAM", reading: "Lendo o hardware…",
-    free: (a: string, b: string) => `${a} livres de ${b}`, cores: (n: number) => `${n} threads`,
-    runsOn: { cuda: "Roda em CUDA", vulkan: "Roda em Vulkan", metal: "Roda em Metal", cpu: "Roda na CPU" },
-    wsl: "Dentro do WSL, onde o lair roda na CPU: a GPU só é alcançada por uma emulação lenta.",
-    ready: "Pronto: já aparece na lista de modelos.", of: (a: string, b: string) => `${a} de ${b}`, downloading: (f: string) => `Baixando ${f}`,
-    verifying: "Conferindo o download com o hash publicado…", resume: "Continuar",
-    resumeHint: "O que já foi baixado fica guardado; o download continua de onde parou.",
-    cancel: "Cancelar", dismiss: "Dispensar", recommended: "Recomendado", forThis: "Melhores para esta máquina, do Hugging Face",
-    forThisHint: "O que está em alta no Hugging Face e o que o lair recomenda, avaliados para esta máquina. A melhor escolha é o maior modelo de um publicador confiável que roda inteiro aqui, rápido, com 4 bits ou mais.",
-    asking: "Consultando o Hugging Face…", hfDown: "Não foi possível falar com o Hugging Face agora.", best: "Melhor escolha", noFit: "Não cabe",
-    why: {
-      fits: "roda inteiro nesta máquina", tight: "roda em parte na CPU", fast: "rápido aqui", slow: "lento aqui",
-      trusted: "publicador confiável", trending: "em alta", gated: "precisa de token do Hugging Face", low_quant: "muito comprimido",
-    },
-    search: "Buscar no Hugging Face", searchPlaceholder: "Ex.: qwen3, llama, mistral, gemma", searchLabel: "Buscar modelos GGUF no Hugging Face",
-    searchHint: "Só repositórios com arquivos .gguf. Repositórios restritos ou privados precisam de um token do Hugging Face (aba Geral).", nothing: "Nada encontrado.",
-    installed: "Instalado", download: "Baixar", listing: "Listando arquivos…", noFiles: "Nenhum modelo .gguf neste repositório.",
-    parts: (n: number) => `${n} partes`,
-    onDisk: "Nesta máquina", none: "Nenhum modelo ainda. Escolha um abaixo.", inMemory: "Na memória",
-    loadedAs: (g: number, l: number, c: number) => `${g} de ${l} camadas na GPU, contexto ${num(c)}`,
-    unload: "Descarregar", unloadHint: "Libera a memória; ele carrega de novo quando uma conversa usar.",
-    remove: "Apagar", confirmRemove: (m: string) => `Apagar ${m} desta máquina? O arquivo é removido do disco.`,
-    freed: (s: string) => `Apagado; ${s} liberados.`,
-  },
-});
+const T = messages("modelsTab");
 
 const FIT: Record<Fit, { label: string; hint: string }> = T.fit;
 
@@ -166,8 +99,8 @@ export function ModelsTab({ api: here, nodes, onInstalled }: { api: Api; nodes: 
     }
   };
   const remove = (m: ModelInfo) => {
-    if (!confirm(T.confirmRemove(m.id))) return;
-    change(async () => T.freed(gb((await api.removeModel(m.id)).freed)));
+    if (!confirm(fmt(T.confirmRemove, { model: m.id }))) return;
+    change(async () => fmt(T.freed, { size: gb((await api.removeModel(m.id)).freed) }));
   };
 
   const running = (repo: string, file: string) => downloads.find((d) => d.repo === repo && d.file === file && active(d));
@@ -222,7 +155,7 @@ export function ModelsTab({ api: here, nodes, onInstalled }: { api: Api; nodes: 
                     {bareName(m.id)}
                     {loaded && <span className="badge is-live">{T.inMemory}</span>}
                   </span>
-                  {loaded && <span className="skill-desc">{T.loadedAs(loaded.gpu_layers, loaded.layers, loaded.ctx)}</span>}
+                  {loaded && <span className="skill-desc">{fmt(T.loadedAs, { gpu: loaded.gpu_layers, layers: loaded.layers, ctx: loaded.ctx })}</span>}
                   {/* In memory shows as the badge by its name. */}
                   <ModelTags {...m} name={m.id} loaded={false} />
                 </div>
@@ -251,10 +184,10 @@ export function ModelsTab({ api: here, nodes, onInstalled }: { api: Api; nodes: 
                 <div className="skill-main">
                   <span className="skill-name">{d.file}</span>
                   <span className="skill-desc">
-                    {d.error ? d.error : d.finished ? T.ready : d.verifying ? T.verifying : T.of(gb(d.done), gb(d.total))}
+                    {d.error ? d.error : d.finished ? T.ready : d.verifying ? T.verifying : fmt(T.of, { done: gb(d.done), total: gb(d.total) })}
                   </span>
                   {active(d) && (
-                    <progress max={d.total || 1} value={d.done} aria-label={T.downloading(d.file)} />
+                    <progress max={d.total || 1} value={d.done} aria-label={fmt(T.downloading, { file: d.file })} />
                   )}
                 </div>
                 <div className="skill-actions">
@@ -333,15 +266,15 @@ function HardwarePanel({ hw }: { hw: Hardware | null }) {
     <div className="hw-panel">
       <p className="hw-line">
         {hw.cpu || "CPU"}
-        <span className="tag">{T.cores(hw.cores)}</span>
-        {hw.ram > 0 && <span className="tag">{(hw.ram_free > 0 ? T.free(gb(hw.ram_free), gb(hw.ram)) : gb(hw.ram)) + T.ram}</span>}
+        <span className="tag">{fmt(T.cores, { n: hw.cores })}</span>
+        {hw.ram > 0 && <span className="tag">{(hw.ram_free > 0 ? fmt(T.free, { free: gb(hw.ram_free), total: gb(hw.ram) }) : gb(hw.ram)) + T.ram}</span>}
         <span className={`tag${hw.backend === "cpu" ? "" : " is-on"}`}>{T.runsOn[hw.backend]}</span>
       </p>
       {hw.gpus.length === 0 && <p className="hw-line">{T.noGpu}</p>}
       {hw.gpus.map((g, i) => (
         <p className="hw-line" key={i}>
           {g.name}
-          <span className="tag">{(g.free > 0 && g.free < g.total ? T.free(gb(g.free), gb(g.total)) : gb(g.total)) + T.vram}</span>
+          <span className="tag">{(g.free > 0 && g.free < g.total ? fmt(T.free, { free: gb(g.free), total: gb(g.total) }) : gb(g.total)) + T.vram}</span>
         </p>
       ))}
       {hw.wsl && hw.backend === "cpu" && <p className="hint">{T.wsl}</p>}
@@ -352,7 +285,7 @@ function HardwarePanel({ hw }: { hw: Hardware | null }) {
 function FileTags({ file, vision, thinks }: { file: HubFile; vision?: boolean; thinks?: boolean }) {
   return (
     <ModelTags name={file.name} size={file.size} tps={file.tps} thinks={thinks} vision={vision}>
-      {(file.parts ?? 1) > 1 && <span className="tag">{T.parts(file.parts!)}</span>}
+      {(file.parts ?? 1) > 1 && <span className="tag">{fmt(T.parts, { n: file.parts! })}</span>}
       <span className={`tag fit-${file.fit}`} title={FIT[file.fit].hint}>
         {FIT[file.fit].label}
       </span>
@@ -399,7 +332,7 @@ function RepoRow({
     <li>
       <button className="repo-head" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
         <span className="skill-name">{repo.id}</span>
-        <span className="skill-desc">{T.downloadCount(num(repo.downloads))}</span>
+        <span className="skill-desc">{fmt(T.downloadCount, { n: repo.downloads })}</span>
       </button>
       {open && (
         <div className="repo-files">

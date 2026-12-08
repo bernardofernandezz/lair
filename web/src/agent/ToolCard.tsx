@@ -1,26 +1,14 @@
 import { useState } from "react";
 import type { ToolStep } from "../parts";
 import { domain, parseSources, type Source } from "./sources";
-import { pick } from "../i18n";
+import { fmt, messages } from "../i18n";
 
-const T = pick({
-  en: { pending: "Waiting for you", running: "Running", ok: "Done", error: "Failed", denied: "Denied", awaiting: "Action waiting for approval", allow: "Allow", always: "Always in this chat", deny: "Deny", less: "Show less", all: "Show all", undo: (n: number) => (n === 1 ? "Undo this edit" : `Undo this and ${n - 1} later edits`) },
-  pt: { pending: "Aguardando você", running: "Executando", ok: "Feito", error: "Falhou", denied: "Negado", awaiting: "Ação aguardando aprovação", allow: "Permitir", always: "Sempre nesta conversa", deny: "Negar", less: "Ver menos", all: "Ver tudo", undo: (n: number) => (n === 1 ? "Desfazer esta edição" : `Desfazer esta e mais ${n - 1} edições depois`) },
-});
+const T = messages("toolCard");
 
 const STATUS: Record<ToolStep["status"], string> = T;
 
-/** The server names tools in English; Portuguese UIs show these instead. One per tool in src/agent/tools.rs;
- *  a tool missing here shows the server's label. */
-const LABEL = pick<Record<string, string>>({
-  en: {},
-  pt: {
-    list_dir: "Listar pasta", read_file: "Ler arquivo", write_file: "Escrever arquivo", edit_file: "Editar arquivo",
-    delete_file: "Apagar arquivo", run_command: "Rodar comando", web_search: "Buscar na web", fetch_url: "Abrir página",
-    search_conversations: "Buscar conversas", search_memory: "Buscar na memória", read_conversation: "Ler conversa", list_skills: "Listar skills", save_skill: "Salvar skill", update_plan: "Plano",
-    verify: "Verificar",
-  },
-});
+/** Tool names in the UI's language, one per tool in src/agent/tools.rs; a tool missing here shows the server's label. */
+const LABEL: Record<string, string | undefined> = messages("tools");
 
 type Props = {
   step: ToolStep;
@@ -62,7 +50,7 @@ export function ToolCard({ step, onDecide, undo, onUndo }: Props) {
       {!pending && undo && onUndo && (
         <div className="tool-actions">
           <button className="ghost" onClick={onUndo}>
-            ↶ {T.undo(undo)}
+            ↶ {undo === 1 ? T.undoOne : fmt(T.undo, { n: undo - 1 })}
           </button>
         </div>
       )}

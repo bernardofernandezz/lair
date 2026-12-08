@@ -1,9 +1,6 @@
-import { pick } from "./i18n";
+import { fmt, messages } from "./i18n";
 
-const T = pick({
-  en: { badToken: "That token doesn't open this server.", lost: "the connection dropped", answered: (s: number) => `The server answered ${s}.` },
-  pt: { badToken: "Esse token não abre este servidor.", lost: "a conexão caiu", answered: (s: number) => `O servidor respondeu ${s}.` },
-});
+const T = messages("api");
 /**
  * `node` is the peer machine the model runs on; absent for this one.
  * `size` is the file's bytes and `ctx` the context it runs with. `quant`, `family` and `params` come from
@@ -128,6 +125,14 @@ export type Status = { node: string; memory: string | null; loaded: LoadedModel[
 /** One tool the agent ran, from `<data>/audit.jsonl`; `at` is Unix seconds. */
 export type AuditEntry = { at: number; conv: string; tool: string; subject: string; arguments: unknown; status: ToolStatus; sandbox?: string };
 
+/** `GET /lair/v1/pair`: LAN discovery (`--lan`) and the nodes paired with this one; never their secrets. */
+export type Pairing = {
+  lan: boolean;
+  name: string;
+  seen: { name: string; addr: string; paired: boolean }[];
+  paired: { name: string; addr: string }[];
+};
+
 /** Who a node on the tailnet says it is. */
 export type NodeInfo = { name: string; version: string; models: ModelInfo[]; active?: number };
 
@@ -192,7 +197,7 @@ async function check(r: Response): Promise<Response> {
   if (r.status === 401) throw new AuthError(T.badToken);
   if (!r.ok) {
     const body = await r.json().catch(() => null);
-    throw new Error(body?.error?.message ?? T.answered(r.status));
+    throw new Error(body?.error?.message ?? fmt(T.answered, { status: String(r.status) }));
   }
   return r;
 }
@@ -303,6 +308,13 @@ export function client(token: string) {
     uploadSkill: (file: File) => upload<Skill>("/lair/v1/skills/upload", one("file", file)),
     skillsIndex: () => get<{ configured: boolean; skills: { entry: IndexEntry; installed: boolean }[] }>("/lair/v1/skills/index"),
 
+
+    pairing: () => get<Pairing>("/lair/v1/pair"),
+    /** A one-time code for the other node; `expires_in` is in seconds. */
+    pairCode: () => send<{ code: string; name: string; expires_in: number }>("POST", "/lair/v1/pair/code"),
+    /** Sends `code` to `node` (a name seen on the LAN, or host:port); answers its name. */
+    pair: (code: string, node: string) => send<{ name: string }>("POST", "/lair/v1/pair", { code, node }),
+    forgetPair: (name: string) => send<void>("DELETE", `/lair/v1/pair/${encodeURIComponent(name)}`),
 
     settings: () => get<Settings>("/lair/v1/settings"),
     /** Changes the named settings; `""` clears one, the others stay. */

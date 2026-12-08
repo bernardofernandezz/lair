@@ -2,12 +2,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type * as THREE from "three";
 import { parseScene } from "./schema";
 import { HELPER, SceneView } from "./Scene";
-import { pick } from "../i18n";
+import { fmt, messages } from "../i18n";
 
-const T = pick({
-  en: { scene: "3D scene", pause: "Pause", spin: "Spin", reset: "Reset", copied: "JSON copied.", copyFailed: "Couldn't copy.", copy: "Copy JSON", exportFailed: "Couldn't export: ", glb: "Download .glb", exit: "Exit", full: "Full screen", building: "Building the scene…", failed: "Couldn't build the scene: ", limit: (n: number) => `Limit of ${n} interactive scenes in this chat. This one stays as JSON; ask for a new scene to see it in 3D.`, unavailable: "Model unavailable — ", json: "View JSON" },
-  pt: { scene: "Cena 3D", pause: "Pausar", spin: "Girar", reset: "Reiniciar", copied: "JSON copiado.", copyFailed: "Não foi possível copiar.", copy: "Copiar JSON", exportFailed: "Não foi possível exportar: ", glb: "Baixar .glb", exit: "Sair", full: "Tela cheia", building: "Montando a cena…", failed: "Não foi possível montar a cena: ", limit: (n: number) => `Limite de ${n} cenas interativas nesta conversa. Esta ficou só como JSON; peça uma nova cena se quiser vê-la em 3D.`, unavailable: "Modelo indisponível — ", json: "Ver JSON" },
-});
+const T = messages("sceneCard");
 
 /** Saves the scene as a binary glTF, without the grid and shadow catcher. */
 async function downloadGlb(scene: THREE.Scene, title: string) {
@@ -142,7 +139,7 @@ export function SceneCard({ source, closed, render }: Props) {
 
       {parsed.ok && !render && (
         <p className="scene-note">
-          {T.limit(MAX_CANVASES)}
+          {fmt(T.limit, { n: MAX_CANVASES })}
         </p>
       )}
 

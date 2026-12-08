@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use axum::extract::{ConnectInfo, Path, State};
 use axum::http::StatusCode;
-use axum::routing::{delete, post};
+use axum::routing::{delete, get, post};
 use axum::{Json, Router};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -22,7 +22,10 @@ const PAIR_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// Behind the token check.
 pub fn routes() -> Router<Arc<AppState>> {
-    Router::new().route("/pair", post(pair)).route("/pair/code", post(code)).route("/pair/{name}", delete(forget))
+    Router::new()
+        .route("/pair", get(list).post(pair))
+        .route("/pair/code", post(code))
+        .route("/pair/{name}", delete(forget))
 }
 
 /// Open: the node asking has no secret yet. The one-time code is what it proves.
@@ -32,7 +35,22 @@ pub fn open() -> Router<Arc<AppState>> {
 
 /// A new code to enter on the other node; it replaces any earlier one.
 async fn code(State(s): S) -> ApiResult<Json<Value>> {
-    Ok(Json(json!({ "code": s.lair.peers.codes.issue()?, "name": s.lair.node_name() })))
+    let (code, ttl) = (s.lair.peers.codes.issue()?, lan::CODE_TTL.as_secs());
+    Ok(Json(json!({ "code": code, "name": s.lair.node_name(), "expires_in": ttl })))
+}
+
+/// For the settings UI: whether this node is on the LAN, the nodes seen there, and the paired ones.
+/// Never the secrets: the browser has no use for them.
+async fn list(State(s): S) -> Json<Value> {
+    let peers = &s.lair.peers;
+    let paired = peers.pairs.list();
+    let is_paired = |name: &str| paired.iter().any(|p| p.name == name);
+    let seen = peers.lan_nodes();
+    let seen: Vec<Value> = (seen.iter().flatten())
+        .map(|(name, addr)| json!({ "name": name, "addr": addr, "paired": is_paired(name) }))
+        .collect();
+    let paired: Vec<Value> = paired.iter().map(|p| json!({ "name": p.name, "addr": p.addr })).collect();
+    Json(json!({ "lan": s.lan, "name": s.lair.node_name(), "seen": seen, "paired": paired }))
 }
 
 #[derive(Deserialize)]

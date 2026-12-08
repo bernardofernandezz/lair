@@ -5,9 +5,9 @@ import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { loadAsset } from "./assets";
 import type { Geometry, Light, Material, Node, Scene, Vec3 } from "./schema";
-import { pick } from "../i18n";
+import { messages } from "../i18n";
 
-const T = pick({ en: { webgl: "Couldn't start WebGL: " }, pt: { webgl: "Não foi possível abrir o WebGL: " } });
+const T = messages("scene");
 
 type Props = {
   scene: Scene;

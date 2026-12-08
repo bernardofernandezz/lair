@@ -7,36 +7,9 @@ import { MAX_CANVASES, SceneCard } from "./scene/SceneCard";
 import { splitMessage, type Segment } from "./scene/split";
 import { convPath } from "./api";
 import { hasText, type AssistantTurn, type Attached, type Turn } from "./parts";
-import { pick } from "./i18n";
+import { fmt, messages } from "./i18n";
 
-const T = pick({
-  en: {
-    attached: "Document attached to the message",
-    loading: "Loading ",
-    preparing: "Getting the answer ready",
-    skill: "Skill in use",
-    sources: "Sources",
-    thinking: "Thinking",
-    thought: (s: number) => `Thought for ${s} s`,
-    reasoning: "Reasoning",
-    copy: "Copy",
-    copied: "Copied",
-    code: "code",
-  },
-  pt: {
-    attached: "Documento anexado à mensagem",
-    loading: "Carregando ",
-    preparing: "Preparando a resposta",
-    skill: "Skill ativada",
-    sources: "Fontes",
-    thinking: "Pensando",
-    thought: (s: number) => `Pensou por ${s} s`,
-    reasoning: "Raciocínio",
-    copy: "Copiar",
-    copied: "Copiado",
-    code: "código",
-  },
-});
+const T = messages("turns");
 
 type Props = {
   turns: Turn[];
@@ -278,7 +251,7 @@ function Reasoning({ text, thinking, ms }: { text: string; thinking: boolean; ms
     if (thinking && body.current) body.current.scrollTop = body.current.scrollHeight;
   }, [text, thinking]);
 
-  const label = thinking ? T.thinking : ms ? T.thought(Math.max(1, Math.round(ms / 1000))) : T.reasoning;
+  const label = thinking ? T.thinking : ms ? fmt(T.thought, { s: Math.max(1, Math.round(ms / 1000)) }) : T.reasoning;
   return (
     <details className={`reasoning${thinking ? " is-live" : ""}`} open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
       <summary>

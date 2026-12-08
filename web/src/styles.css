@@ -38,6 +38,9 @@
   --r-md: 10px;
   --r-lg: 14px;
 
+  /* 1 in left-to-right, -1 in right-to-left: multiplies the transforms that slide along the inline axis. */
+  --dir: 1;
+
   --sidebar: 268px;
   --topbar: 52px;
   --ease: cubic-bezier(0.23, 1, 0.32, 1);
@@ -414,7 +417,7 @@ code {
   width: 0;
   padding: 0;
   overflow: hidden;
-  border-right: 0 solid var(--line);
+  border-inline-end: 0 solid var(--line);
   background: var(--rail);
   transition: width 0.24s var(--ease), padding 0.24s var(--ease);
 }
@@ -422,7 +425,7 @@ code {
 .has-sidebar .sidebar {
   width: var(--sidebar);
   padding: 12px 12px 12px;
-  border-right-width: 1px;
+  border-inline-end-width: 1px;
 }
 
 .sidebar-head {
@@ -570,9 +573,10 @@ code {
   position: absolute;
   top: 6px;
   bottom: 6px;
-  left: 0;
+  inset-inline-start: 0;
   width: 3px;
-  border-radius: 0 2px 2px 0;
+  border-start-end-radius: 2px;
+  border-end-end-radius: 2px;
   background: var(--accent);
 }
 
@@ -612,7 +616,7 @@ code {
 
 .conv-actions {
   display: none;
-  padding-right: 4px;
+  padding-inline-end: 4px;
 }
 
 .conv-list li:hover .conv-actions,
@@ -1093,7 +1097,7 @@ code {
 
 .hud-panel {
   position: absolute;
-  right: 0;
+  inset-inline-end: 0;
   bottom: calc(100% + 6px);
   z-index: 5;
   width: min(420px, 100%);
@@ -1359,7 +1363,7 @@ code {
 
 .picker-panel {
   position: absolute;
-  right: 0;
+  inset-inline-end: 0;
   bottom: calc(100% + 10px);
   z-index: 20;
   display: flex;
@@ -1538,12 +1542,12 @@ code {
   position: absolute;
   top: 3px;
   bottom: 3px;
-  left: 3px;
+  inset-inline-start: 3px;
   width: calc((100% - 6px) / 3);
   border-radius: calc(var(--r-md) - 3px);
   background: var(--raised);
   box-shadow: 0 1px 2px var(--shadow);
-  transform: translateX(calc(var(--i) * 100%));
+  transform: translateX(calc(var(--i) * 100% * var(--dir)));
   transition: transform 0.22s var(--ease);
 }
 
@@ -1732,9 +1736,10 @@ code {
   margin-top: 8px;
   padding: 10px 14px;
   overflow-y: auto;
-  border-left: 2px solid var(--line-strong);
+  border-inline-start: 2px solid var(--line-strong);
   background: var(--rail);
-  border-radius: 0 var(--r-md) var(--r-md) 0;
+  border-start-end-radius: var(--r-md);
+  border-end-end-radius: var(--r-md);
   font-family: var(--mono);
   font-size: 12.5px;
   white-space: pre-wrap;
@@ -1742,7 +1747,7 @@ code {
 
 .reasoning.is-live .reasoning-body {
   max-height: 10em;
-  border-left-color: var(--accent);
+  border-inline-start-color: var(--accent);
 }
 
 /* Assistant Markdown typography & code blocks */
@@ -1766,7 +1771,7 @@ code {
 
 .answer ul,
 .answer ol {
-  padding-left: 1.35em;
+  padding-inline-start: 1.35em;
 }
 
 .answer li + li {
@@ -1861,8 +1866,9 @@ code {
 }
 
 .answer blockquote {
-  padding: 2px 0 2px 14px;
-  border-left: 2px solid var(--accent);
+  padding-block: 2px;
+  padding-inline: 14px 0;
+  border-inline-start: 2px solid var(--accent);
   color: var(--ink-muted);
 }
 
@@ -1926,7 +1932,7 @@ code {
 }
 
 a.ref-chip {
-  padding-right: 10px;
+  padding-inline-end: 10px;
 }
 
 .ref-chip button {
@@ -1961,7 +1967,7 @@ a.ref-chip {
 }
 
 .ref-chip.is-image {
-  padding-left: 3px;
+  padding-inline-start: 3px;
 }
 
 .ref-chip.is-image img {
@@ -2007,7 +2013,7 @@ a.ref-chip {
 .mention {
   position: absolute;
   bottom: calc(100% + 8px);
-  left: 12px;
+  inset-inline-start: 12px;
   z-index: 20;
   min-width: 260px;
   max-width: min(420px, calc(100% - 24px));
@@ -2113,7 +2119,7 @@ a.ref-chip {
 
 .tool-status {
   flex: none;
-  margin-left: auto;
+  margin-inline-start: auto;
   color: var(--ink-muted);
   font-family: var(--mono);
   font-size: 12px;
@@ -2281,7 +2287,7 @@ a.ref-chip {
 }
 
 .sources-label {
-  margin-right: 4px;
+  margin-inline-end: 4px;
   color: var(--ink-muted);
   font-size: 11px;
   font-weight: 650;
@@ -2364,7 +2370,7 @@ a.ref-chip {
   flex-wrap: wrap;
   justify-content: flex-end;
   gap: 4px;
-  margin-left: auto;
+  margin-inline-start: auto;
 }
 
 .scene-actions .ghost {
@@ -2635,7 +2641,7 @@ a.ref-chip {
   content: "";
   position: absolute;
   top: 2px;
-  left: 2px;
+  inset-inline-start: 2px;
   width: 16px;
   height: 16px;
   border-radius: 50%;
@@ -2649,7 +2655,7 @@ a.ref-chip {
 }
 
 .switch[aria-checked="true"]::after {
-  transform: translateX(16px);
+  transform: translateX(calc(16px * var(--dir)));
   background: var(--accent-ink);
 }
 
@@ -3070,12 +3076,12 @@ a.ref-chip {
     position: fixed;
     top: 0;
     bottom: 0;
-    left: 0;
+    inset-inline-start: 0;
     z-index: 30;
     width: min(86vw, 310px);
     padding: 12px;
-    border-right-width: 1px;
-    transform: translateX(-100%);
+    border-inline-end-width: 1px;
+    transform: translateX(calc(-100% * var(--dir)));
     transition: transform 0.24s var(--ease);
   }
 
@@ -3251,3 +3257,36 @@ a.ref-chip {
     transition: none !important;
   }
 }
+
+/* LAN pairing (Settings → Machines) */
+
+.pair-show {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  margin-top: 10px;
+}
+
+.pair-show .hint {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+.pair-code {
+  font-size: 32px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  color: var(--ink);
+  direction: ltr;
+}
+
+.pair-form {
+  margin-top: 6px;
+}
+
+/* Right-to-left: the layout above mirrors through logical properties; these are the
+ * transforms and decorations that cannot (chevrons, the sliding thumb, the accent bar). */
+:root[dir="rtl"] { --dir: -1; }
+:root[dir="rtl"] .reasoning summary::before { transform: rotate(135deg); }
+:root[dir="rtl"] .reasoning[open] summary::before { transform: rotate(45deg) translate(1px, -1px); }
