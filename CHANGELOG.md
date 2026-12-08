@@ -12,7 +12,7 @@
 
 ### Mesh without Tailscale
 
-- `lair serve --lan` finds other lair nodes on the local network over mDNS. `lair pair` pairs two nodes with a one-time code; their models then show up as `model@machine` and in `auto`. Nothing found on the LAN is trusted until paired, and with `--lan` other machines need the token, a pairing or tailnet trust. `lair pair --forget <node>` revokes a node.
+- `lair serve --lan` finds other lair nodes on the local network over mDNS. `lair pair` pairs two nodes with a one-time code; their models then show up as `model@machine` and in `auto`. Nothing found on the LAN is trusted until paired, and with `--lan` other machines need the token, a pairing or tailnet trust. `lair pair --forget <node>` revokes a node. **Settings → Machines** does the same from the web UI: it shows the nodes seen on the LAN, issues a code with its countdown, pairs with a seen or typed node and forgets one; `GET /lair/v1/pair` lists the state without ever returning a secret.
 - Tailnet discovery on Windows: lair talks to tailscaled's named pipe, so peers and `whois` trust work like on Linux and macOS.
 
 ### Web UI
@@ -21,6 +21,7 @@
 - Live HUD under the composer: where the model runs, VRAM/RAM, GPU layers, tok/s, peers online and the egress meter.
 - Privacy tab in Settings: what left this machine by destination, the command sandbox status, and the agent's audit log.
 - Easier to use on phones: 44px touch targets, no zoom on iOS when tapping a field, settings fit a 360px screen, sidebar as a drawer.
+- The web UI speaks 13 languages — English, Portuguese, Spanish, French, German, Chinese, Japanese, Korean, Hindi, Arabic (right to left), Russian, Indonesian and Turkish — picked in Settings → General or from the browser and switched without a reload. Each catalog is tested against English for keys, placeholders, plural forms and the spaces messages are joined with.
 - New API routes: `GET /lair/v1/status`, `/lair/v1/audit`, `/lair/v1/escalate`, `/lair/v1/conversations/{id}/checkpoints`, `POST /lair/v1/conversations/{id}/undo`.
 
 ### One product
@@ -29,7 +30,7 @@
 - `lair chat` is the single terminal command; `run` and `tui` still work as aliases.
 - Skills can be standard `SKILL.md` folders (Agent Skills format); a skill without `when` activates on its name. `skill.json` + `prompt.md` still load.
 - Removed the unmaintained macOS, Windows and Linux tray helpers; `lair app`, the PWA and `lair service` are the desktop story.
-- The landing page is published to GitHub Pages at https://bernardofernandezz.github.io/lair/.
+- The landing page is published to GitHub Pages at https://bernardofernandezz.github.io/lair/ in the same 13 languages, each at its own URL with hreflang, canonical links and right-to-left Arabic, plus a hint when the browser prefers another language.
 
 ## 1.0.0
 
