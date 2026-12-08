@@ -137,6 +137,8 @@ export type Config = Partial<{
   hfToken: string | boolean;
   memory: boolean;
   sandbox: SandboxMode;
+  /** Shell command run after the agent changes files; a failure goes back to the model. */
+  verify: string;
 }>;
 export type Settings = {
   saved: Config;

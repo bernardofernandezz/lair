@@ -10,6 +10,8 @@ import { pick } from "../i18n";
 const T = pick({
   en: {
     tabs: { general: "General", models: "Models", tailnet: "Tailnet", skills: "Skills", system: "System" },
+    verify: "Verify command",
+    verifyHint: "In agent mode, runs in the workspace after the agent changes files (e.g. cargo check or npm test). A failure goes back to the model to fix, up to 3 rounds. Empty turns it off.",
     settings: "Settings", close: "Close",
     intro: "Changes apply right away and are kept for the next starts. Anything set on the command line only changes by restarting the server without the flag.",
     flagNote: "Set on the command line; it stays until the server restarts without the flag.",
@@ -55,6 +57,8 @@ const T = pick({
   },
   pt: {
     tabs: { general: "Geral", models: "Modelos", tailnet: "Tailnet", skills: "Skills", system: "Sistema" },
+    verify: "Comando de verificação",
+    verifyHint: "No modo agente, roda no workspace depois que o agente muda arquivos (ex.: cargo check ou npm test). Uma falha volta para o modelo corrigir, até 3 rodadas. Vazio desliga.",
     settings: "Configurações", close: "Fechar",
     intro: "Mudanças valem na hora e ficam salvas para os próximos inícios. O que veio da linha de comando só muda reiniciando o servidor sem a flag.",
     flagNote: "Veio da linha de comando e vale até o servidor reiniciar sem a flag.",
@@ -216,7 +220,7 @@ function Field({ id, label, hint, flag, children }: { id: string; label: string;
 }
 
 /** The value a text setting shows: the flag's when there is one, else what was saved. */
-const shown = (st: Settings, key: "searxng" | "skillsIndex" | "name") => st.flags[key] ?? st.saved[key] ?? "";
+const shown = (st: Settings, key: "searxng" | "skillsIndex" | "name" | "verify") => st.flags[key] ?? st.saved[key] ?? "";
 /** A field's text; `undefined` for a disabled field, which the form leaves out, so a flag's setting is never cleared. */
 const text = (form: HTMLFormElement, name: string) => {
   const v = new FormData(form).get(name);
@@ -260,6 +264,7 @@ function General({ st, save }: { st: Settings; save: Save }) {
             searxng: text(e.currentTarget, "searxng"),
             reasoning: reasoning && isEffort(reasoning) ? reasoning : undefined,
             sandbox: sandbox && isSandboxMode(sandbox) ? sandbox : undefined,
+            verify: text(e.currentTarget, "verify"),
             hfToken,
           },
           T.generalSaved,
@@ -294,6 +299,9 @@ function General({ st, save }: { st: Settings; save: Save }) {
         </span>
         <span>{sb.detail}</span>
       </p>
+      <Field id="set-verify" label={T.verify} hint={T.verifyHint} flag={locked(st, "verify")}>
+        <input id="set-verify" name="verify" className="mono" defaultValue={shown(st, "verify")} disabled={locked(st, "verify")} placeholder="cargo check" />
+      </Field>
       <Field id="set-hf-token" label={T.hfToken} hint={T.hfTokenHint} flag={locked(st, "hfToken")}>
         <input
           id="set-hf-token"

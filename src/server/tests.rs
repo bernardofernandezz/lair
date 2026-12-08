@@ -236,6 +236,21 @@ async fn settings_never_give_the_hugging_face_token_back() {
 }
 
 #[tokio::test]
+async fn the_verify_command_is_a_setting_the_ui_saves_and_clears() {
+    let s = state(None);
+    let set = json!({ "verify": "  cargo check  " });
+    assert_eq!(call(&s, "PATCH", "/lair/v1/settings", None, Some(set)).await.0, StatusCode::NO_CONTENT);
+    let (_, settings) = call(&s, "GET", "/lair/v1/settings", None, None).await;
+    assert_eq!(settings["saved"]["verify"], "cargo check");
+    assert_eq!(s.lair.config().verify.as_deref(), Some("cargo check"), "what the turn reads");
+    assert_eq!(
+        call(&s, "PATCH", "/lair/v1/settings", None, Some(json!({ "verify": "" }))).await.0,
+        StatusCode::NO_CONTENT
+    );
+    assert!(s.lair.config().verify.is_none());
+}
+
+#[tokio::test]
 #[ignore = "needs LAIR_TEST_MODEL=/path/to/model.gguf"]
 async fn a_chat_completion_with_a_real_model() {
     let _alone = crate::engine::tests::REAL_MODEL.lock().await;
