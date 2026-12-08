@@ -5,22 +5,24 @@ import Ollama from "./demo/Ollama.astro";
 import Mesh from "./demo/Mesh.astro";
 import ClaudeCode from "./demo/ClaudeCode.astro";
 import Agent from "./demo/Agent.astro";
+import { locale } from "../i18n";
+const { t } = locale(Astro.currentLocale);
 
-/** Each tab shows one terminal session from ./demo. Add a session: write the file, add a row here. */
+/** Each tab shows one terminal session from ./demo (terminal output stays English, like the CLI). Add a session: write the file, add a row here. */
 const groups: { label: string; tabs: { id: string; label: string; icon: IconName; title: string; Panel: typeof Hardware }[] }[] = [
   {
-    label: "Run",
+    label: t.demo.run,
     tabs: [
-      { id: "hw", label: "Hardware pick", icon: "chip", title: "~ — lair serve", Panel: Hardware },
-      { id: "ol", label: "Ollama drop-in", icon: "swap", title: "~ — zero re-downloads", Panel: Ollama },
-      { id: "mesh", label: "Mesh", icon: "mesh", title: "laptop — lair across the tailnet", Panel: Mesh },
+      { id: "hw", label: t.demo.hw, icon: "chip", title: "~ — lair serve", Panel: Hardware },
+      { id: "ol", label: t.demo.ol, icon: "swap", title: "~ — zero re-downloads", Panel: Ollama },
+      { id: "mesh", label: t.demo.mesh, icon: "mesh", title: "laptop — lair across the tailnet", Panel: Mesh },
     ],
   },
   {
-    label: "Build",
+    label: t.demo.build,
     tabs: [
-      { id: "cc", label: "Claude Code", icon: "term", title: "~/code/app — claude", Panel: ClaudeCode },
-      { id: "ag", label: "Agent", icon: "bot", title: "lair — agent mode", Panel: Agent },
+      { id: "cc", label: t.demo.cc, icon: "term", title: "~/code/app — claude", Panel: ClaudeCode },
+      { id: "ag", label: t.demo.ag, icon: "bot", title: "lair — agent mode", Panel: Agent },
     ],
   },
 ];
@@ -28,7 +30,7 @@ const all = groups.flatMap((g) => g.tabs);
 ---
 <div class="demo">
   <div class="glow" aria-hidden="true"></div>
-  <div class="tabs seg" role="tablist" aria-label="What lair does">
+  <div class="tabs seg" role="tablist" aria-label={t.demo.label}>
     {groups.map((g) => (
       <>
         <span class="grp" aria-hidden="true">{g.label}</span>
@@ -56,7 +58,7 @@ const all = groups.flatMap((g) => g.tabs);
         ))}
       </div>
     </div>
-    <p class="note">Example sessions. Models and speeds depend on your hardware.</p>
+    <p class="note">{t.demo.note}</p>
   </div>
 </div>
 
@@ -68,8 +70,8 @@ const all = groups.flatMap((g) => g.tabs);
   }
   :global([data-theme="light"]) .glow { background: radial-gradient(50% 45% at 50% 45%, rgb(94 106 210 / 0.08), transparent 70%); }
   .tabs { position: relative; display: flex; width: fit-content; margin: 0 auto 28px; align-items: center; }
-  .grp { font: 400 10px/1 var(--mono); letter-spacing: 0.22em; text-transform: uppercase; color: var(--faint); padding: 0 8px 0 14px; white-space: nowrap; }
-  button + .grp { border-left: 1px solid var(--border-strong); margin-left: 6px; padding-left: 16px; }
+  .grp { font: 400 10px/1 var(--mono); letter-spacing: 0.22em; text-transform: uppercase; color: var(--faint); padding-block: 0; padding-inline: 14px 8px; white-space: nowrap; }
+  button + .grp { border-inline-start: 1px solid var(--border-strong); margin-inline-start: 6px; padding-inline-start: 16px; }
   .tilt { position: relative; max-width: 1040px; margin: 0 auto; transform-origin: 50% 0; }
   @supports (animation-timeline: scroll()) {
     @media (prefers-reduced-motion: no-preference) and (min-width: 800px) {
@@ -88,13 +90,13 @@ const all = groups.flatMap((g) => g.tabs);
   .window :global(.term) { margin: 0; padding: 22px 24px 26px; font: var(--t-small)/1.8 var(--mono); overflow-x: auto; min-height: 420px; white-space: pre; }
   .window :global(.key) { display: inline-block; padding: 0 9px; border-radius: 6px; background: rgb(255 255 255 / 0.06); box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.12); line-height: 22px; }
   .window :global(.key.acc) { background: var(--pro); box-shadow: inset 0 1px 0 #ffffffb3, 0 2px 0 var(--pro-base); color: var(--pro-fg); font-weight: 600; }
-  .note { margin: 14px 0 0; font: 400 11px/1.4 var(--mono); color: var(--faint); text-align: right; }
+  .note { margin: 14px 0 0; font: 400 11px/1.4 var(--mono); color: var(--faint); text-align: end; }
   @media (max-width: 640px) {
     .demo { margin-top: 64px; padding-bottom: 64px; }
     .tabs { margin-inline: 0; }
     .window { border-radius: var(--r-lg); }
     .window :global(.term) { min-height: 0; padding: 18px 16px; font-size: 11.5px; }
-    .note { text-align: left; }
+    .note { text-align: start; }
   }
 </style>
 

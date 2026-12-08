@@ -2,14 +2,16 @@
 import Icon from "../components/Icon.astro";
 import InstallSwitcher from "../components/InstallSwitcher.astro";
 import { REPO } from "../data/site";
+import { locale } from "../i18n";
+const { t } = locale(Astro.currentLocale);
 ---
 <section class="cta">
   <div class="wrap">
     <div class="mark"><Icon name="mark" size={44} /></div>
-    <h2 class="display"><span class="volume">Your hardware. Your models.</span> <span class="volume dim">One AI across every machine.</span></h2>
+    <h2 class="display"><span class="volume">{t.cta.top}</span> <span class="volume dim">{t.cta.dim}</span></h2>
     <div class="ctas">
-      <a class="btn btn-pro" href="#install">Install lair</a>
-      <a class="btn btn-ghost" href={REPO}><Icon name="gh" size={17} />Star on GitHub</a>
+      <a class="btn btn-pro" href="#install">{t.hero.install}</a>
+      <a class="btn btn-ghost" href={REPO}><Icon name="gh" size={17} />{t.cta.star}</a>
     </div>
     <InstallSwitcher id="cta" />
   </div>

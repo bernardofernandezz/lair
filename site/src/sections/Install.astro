@@ -3,21 +3,24 @@ import Section from "../components/Section.astro";
 import Icon from "../components/Icon.astro";
 import CopyButton from "../components/CopyButton.astro";
 import { INSTALLS, REPO } from "../data/site";
+import { locale } from "../i18n";
+const { t } = locale(Astro.currentLocale);
+const i = t.install;
 ---
-<Section id="install" eyebrow="Install" title="One line, or your package manager" band>
-  <Fragment slot="lede">Installs into your user folder without root. Picks Vulkan when a GPU driver is present, Metal on Apple Silicon, CPU otherwise.</Fragment>
+<Section id="install" eyebrow={i.eyebrow} title={i.title} band>
+  <Fragment slot="lede" set:html={i.lede} />
   <div class="list surface reveal">
     {INSTALLS.map((it) => (
       <div class="row">
-        <h3>{it.label}<small>{it.note}</small></h3>
+        <h3>{it.label}<small>{i.notes[it.id]}</small></h3>
         <pre class="term-box"><code>{it.lines.map((l, i) => <>{i > 0 && "\n"}<span class="p">{it.prompt}</span> {l}</>)}</code></pre>
-        <CopyButton text={it.lines.join("\n")} label={`Copy ${it.label} install command`} />
+        <CopyButton text={it.lines.join("\n")} label={i.copy.replace("{method}", it.label)} />
       </div>
     ))}
     <div class="row">
-      <h3>Scoop · Winget · AUR<small>manifests on every release</small></h3>
+      <h3>Scoop · Winget · AUR<small>{i.manifests}</small></h3>
       <pre class="term-box"><span class="f">lair-packaging-manifests.tar.gz · AUR package</span> lair-bin</pre>
-      <a class="icon-btn" href={`${REPO}/releases`} aria-label="Open releases"><Icon name="arrow" size={16} /></a>
+      <a class="icon-btn" href={`${REPO}/releases`} aria-label={i.releases}><Icon name="arrow" size={16} /></a>
     </div>
   </div>
 </Section>

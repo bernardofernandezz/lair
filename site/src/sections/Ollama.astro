@@ -1,40 +1,37 @@
 ---
 import Section from "../components/Section.astro";
 import Rows from "../components/Rows.astro";
-import { OLLAMA_CHANGES, OLLAMA_ENDPOINTS } from "../data/site";
-
-const steps: [string, string][] = [
-  ["Stop Ollama", "Its models stay exactly where they are."],
-  ["lair serve --port 11434", "Same port, same /api calls."],
-  ["Keep working", "Your clients don't notice the swap."],
-];
+import { OLLAMA_ENDPOINTS } from "../data/site";
+import { locale } from "../i18n";
+const { t } = locale(Astro.currentLocale);
+const o = t.ollama;
 ---
-<Section id="ollama" eyebrow="Move" title="Switch from Ollama in 30 seconds">
-  <Fragment slot="lede">Zero re-downloads. lair reads <code>~/.ollama/models</code> in place, vision projectors included, and never modifies or deletes Ollama's blobs.</Fragment>
+<Section id="ollama" eyebrow={o.eyebrow} title={o.title}>
+  <Fragment slot="lede" set:html={o.lede} />
   <ol class="steps reveal">
-    {steps.map(([t, d], i) => (
+    {o.steps.map(([title, d], i) => (
       <li>
         <span class="n">{String(i + 1).padStart(2, "0")}</span>
-        <strong class:list={{ mono: i === 1 }}>{t}</strong>
+        <strong class:list={{ mono: i === 1 }}>{title}</strong>
         <span class="d">{d}</span>
       </li>
     ))}
   </ol>
   <div class="split">
     <div>
-      <h3>Same port, same calls</h3>
-      <p class="sub">Stop Ollama, start lair on 11434. Your clients don't notice.</p>
+      <h3>{o.same.title}</h3>
+      <p class="sub">{o.same.sub}</p>
       <pre class="code term-box"><span class="p">$</span> lair list
 <span class="p">$</span> lair serve --port 11434
 <span class="p">$</span> curl http://localhost:11434/api/tags</pre>
-      <div class="chips" aria-label="Ollama endpoints">
+      <div class="chips" aria-label={o.endpoints}>
         {OLLAMA_ENDPOINTS.map(([method, path]) => <span class="chip"><b>{method}</b>{path}</span>)}
       </div>
     </div>
     <div>
-      <h3>What changes</h3>
-      <p class="sub">Everything you had, plus what Ollama leaves to you.</p>
-      <Rows rows={OLLAMA_CHANGES} />
+      <h3>{o.changes.title}</h3>
+      <p class="sub">{o.changes.sub}</p>
+      <Rows rows={o.changes.rows} />
     </div>
   </div>
 </Section>
@@ -43,10 +40,11 @@ const steps: [string, string][] = [
   .steps { list-style: none; margin: 72px 0 0; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
   .steps li { position: relative; display: grid; gap: 6px; padding: 22px 22px 24px; border-radius: var(--r-lg); background: var(--card); box-shadow: inset 0 0 0 1px var(--border); }
   .steps li:not(:last-child)::after {
-    content: "→"; position: absolute; right: -11px; top: 50%; translate: 0 -50%; z-index: 1;
+    content: "→"; position: absolute; inset-inline-end: -11px; top: 50%; translate: 0 -50%; z-index: 1;
     display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%;
     font-size: 12px; color: var(--muted-fg); background: var(--bg); box-shadow: inset 0 0 0 1px var(--border-strong);
   }
+  :global([dir="rtl"]) .steps li::after { scale: -1 1; }
   .n { font: 400 var(--t-meta)/1 var(--mono); color: var(--accent); }
   strong { margin-top: 10px; font-size: var(--t-title); font-weight: 600; letter-spacing: -0.02em; }
   .mono { font: 500 1rem/1.4 var(--mono); letter-spacing: 0; }
@@ -55,6 +53,6 @@ const steps: [string, string][] = [
   .chip b { color: var(--accent); font-weight: 500; }
   @media (max-width: 800px) {
     .steps { grid-template-columns: 1fr; }
-    .steps li:not(:last-child)::after { content: "↓"; right: auto; left: 50%; top: auto; bottom: -11px; translate: -50% 0; }
+    .steps li:not(:last-child)::after { content: "↓"; inset-inline-end: auto; left: 50%; top: auto; bottom: -11px; translate: -50% 0; }
   }
 </style>

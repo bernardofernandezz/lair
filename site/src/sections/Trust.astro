@@ -1,21 +1,24 @@
 ---
 import Section from "../components/Section.astro";
-import Icon, { type IconName } from "../components/Icon.astro";
-import { TRUST, doc } from "../data/site";
+import Icon from "../components/Icon.astro";
+import { TRUST_ICONS, doc } from "../data/site";
+import { locale } from "../i18n";
+const { t } = locale(Astro.currentLocale);
+const tr = t.trust;
 ---
-<Section id="trust" eyebrow="Trust" title="Zero telemetry. Prompts never leave hardware you own.">
-  <Fragment slot="lede">Every optional outbound request is listed in the <a class="link" href={doc("docs/security.md")}>network audit</a>, including air-gapped startup.</Fragment>
+<Section id="trust" eyebrow={tr.eyebrow} title={tr.title}>
+  <Fragment slot="lede" set:html={tr.lede.replace("<a>", `<a class="link" href="${doc("docs/security.md")}">`)} />
   <div class="grid">
-    {TRUST.map((t, i) => (
+    {tr.items.map(([title, body], i) => (
       <article class="ticket reveal">
         <div class="stub">
           <span class="id">SEC-{String(i + 1).padStart(2, "0")}</span>
-          <span class="ok"><span class="led" aria-hidden="true"></span>built in</span>
+          <span class="ok"><span class="led" aria-hidden="true"></span>{tr.builtIn}</span>
         </div>
         <div class="body">
-          <Icon name={t.icon as IconName} size={22} />
-          <h3>{t.title}</h3>
-          <p set:html={t.body} />
+          <Icon name={TRUST_ICONS[i]} size={22} />
+          <h3>{title}</h3>
+          <p set:html={body} />
         </div>
       </article>
     ))}
@@ -23,8 +26,9 @@ import { TRUST, doc } from "../data/site";
 </Section>
 
 <style>
-  .link { color: var(--fg); text-decoration: underline; text-decoration-color: var(--border-strong); text-underline-offset: 3px; }
-  .link:hover { text-decoration-color: var(--fg); }
+  /* The lede is set as HTML, so its link is outside this component's scope. */
+  :global(.link) { color: var(--fg); text-decoration: underline; text-decoration-color: var(--border-strong); text-underline-offset: 3px; }
+  :global(.link:hover) { text-decoration-color: var(--fg); }
   .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-top: 72px; }
   .ticket { display: flex; flex-direction: column; filter: drop-shadow(0 24px 32px rgb(0 0 0 / 0.35)); }
   :global([data-theme="light"]) .ticket { filter: drop-shadow(0 12px 20px rgb(19 20 23 / 0.08)); }
