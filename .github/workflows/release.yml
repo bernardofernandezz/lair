@@ -92,6 +92,12 @@ jobs:
           $sdk = (Get-ChildItem C:\VulkanSDK | Select-Object -First 1).FullName
           "VULKAN_SDK=$sdk" >> $env:GITHUB_ENV
           "$sdk\Bin" >> $env:GITHUB_PATH
+      # llama-cpp-sys turns off MSBuild file tracking, and then VS runs ggml-vulkan's
+      # vulkan-shaders-gen configure and install steps in parallel, so install fails. Ninja keeps them in order.
+      - if: runner.os == 'Windows' && matrix.features == 'vulkan'
+        uses: ilammy/msvc-dev-cmd@v1
+      - if: runner.os == 'Windows' && matrix.features == 'vulkan'
+        run: echo "CMAKE_GENERATOR=Ninja" >> "$GITHUB_ENV"
       - uses: dtolnay/rust-toolchain@stable
       - run: cargo build --release ${{ matrix.features && format('--features {0}', matrix.features) || '' }}
       - name: Sign and notarize (macOS, optional)
