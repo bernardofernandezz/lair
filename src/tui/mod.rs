@@ -1,4 +1,4 @@
-//! Interactive terminal UI (`lair tui`, and `lair run` / `lair chat` in an interactive terminal).
+//! Interactive terminal UI (`lair chat`, alias `run`/`tui`, in an interactive terminal).
 //!
 //! Connects directly to [`Lair`] and [`crate::turn::run`] for local GGUF / Ollama / Tailscale peer
 //! inference, agent workspace tools, inline approvals, SQLite persistence, and local memory — with

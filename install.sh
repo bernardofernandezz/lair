@@ -75,7 +75,7 @@ esac
 echo
 echo "  lair serve            web UI and API on http://localhost:8080 (downloads a starter model the first time)"
 echo "  lair app              start lair and open it as a desktop app"
-echo "  lair run              chat in the terminal"
+echo "  lair chat             chat in the terminal"
 echo "  lair pull <model>     download a model (Hugging Face, Ollama name, or .gguf URL)"
 echo "  lair list             show your models"
 echo "  lair service install  start lair automatically in the background"
