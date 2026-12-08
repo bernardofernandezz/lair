@@ -68,4 +68,4 @@ lair's web interface includes a Web App Manifest, so your browser can install it
    - **Safari on macOS (Sonoma 14+):** Choose **File → Add to Dock…** and click **Add**.
    - **Safari on iPhone / iPad** *(when reaching a lair node over Tailscale or your local network)*: Tap the **Share** button and choose **Add to Home Screen**.
 
-Once installed, lair opens in its own dedicated window with the pearl icon, remembers your conversations, and behaves like a native desktop app.
+Once installed, lair opens in its own dedicated window with the lair emblem, remembers your conversations, and behaves like a native desktop app.
