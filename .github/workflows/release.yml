@@ -97,7 +97,10 @@ jobs:
       - if: runner.os == 'Windows' && matrix.features == 'vulkan'
         uses: ilammy/msvc-dev-cmd@v1
       - if: runner.os == 'Windows' && matrix.features == 'vulkan'
-        run: echo "CMAKE_GENERATOR=Ninja" >> "$GITHUB_ENV"
+        # Git Bash's coreutils `link` would shadow MSVC's link.exe once the dev env is on PATH.
+        run: |
+          rm -f /usr/bin/link.exe
+          echo "CMAKE_GENERATOR=Ninja" >> "$GITHUB_ENV"
       - uses: dtolnay/rust-toolchain@stable
       - run: cargo build --release ${{ matrix.features && format('--features {0}', matrix.features) || '' }}
       - name: Sign and notarize (macOS, optional)
