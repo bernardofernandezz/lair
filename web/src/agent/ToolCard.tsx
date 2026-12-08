@@ -4,8 +4,8 @@ import { domain, parseSources, type Source } from "./sources";
 import { pick } from "../i18n";
 
 const T = pick({
-  en: { pending: "Waiting for you", running: "Running", ok: "Done", error: "Failed", denied: "Denied", awaiting: "Action waiting for approval", allow: "Allow", always: "Always in this chat", deny: "Deny", less: "Show less", all: "Show all" },
-  pt: { pending: "Aguardando você", running: "Executando", ok: "Feito", error: "Falhou", denied: "Negado", awaiting: "Ação aguardando aprovação", allow: "Permitir", always: "Sempre nesta conversa", deny: "Negar", less: "Ver menos", all: "Ver tudo" },
+  en: { pending: "Waiting for you", running: "Running", ok: "Done", error: "Failed", denied: "Denied", awaiting: "Action waiting for approval", allow: "Allow", always: "Always in this chat", deny: "Deny", less: "Show less", all: "Show all", undo: (n: number) => (n === 1 ? "Undo this edit" : `Undo this and ${n - 1} later edits`) },
+  pt: { pending: "Aguardando você", running: "Executando", ok: "Feito", error: "Falhou", denied: "Negado", awaiting: "Ação aguardando aprovação", allow: "Permitir", always: "Sempre nesta conversa", deny: "Negar", less: "Ver menos", all: "Ver tudo", undo: (n: number) => (n === 1 ? "Desfazer esta edição" : `Desfazer esta e mais ${n - 1} edições depois`) },
 });
 
 const STATUS: Record<ToolStep["status"], string> = T;
@@ -25,9 +25,12 @@ const LABEL = pick<Record<string, string>>({
 type Props = {
   step: ToolStep;
   onDecide: (allow: boolean, always: boolean) => void;
+  /** File edits undoing this step reverts (it and every later one); absent when it can't be undone. */
+  undo?: number;
+  onUndo?: () => void;
 };
 
-export function ToolCard({ step, onDecide }: Props) {
+export function ToolCard({ step, onDecide, undo, onUndo }: Props) {
   const [deciding, setDeciding] = useState(false);
   const pending = step.status === "pending";
   const detail = pending ? JSON.stringify(step.arguments, null, 2) : step.output;
@@ -56,6 +59,13 @@ export function ToolCard({ step, onDecide }: Props) {
           detail && <pre className="tool-detail">{detail}</pre>
         )}
       </details>
+      {!pending && undo && onUndo && (
+        <div className="tool-actions">
+          <button className="ghost" onClick={onUndo}>
+            ↶ {T.undo(undo)}
+          </button>
+        </div>
+      )}
       {pending && (
         <div className="tool-actions">
           <button className="solid" disabled={deciding} onClick={() => decide(true)}>

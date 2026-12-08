@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import type { Api, ModelInfo, Status } from "./api";
+import type { Api, Edit, ModelInfo, Status } from "./api";
 import { pick } from "./i18n";
 import { speedLabel } from "./models";
 
@@ -10,6 +10,11 @@ const T = pick({
     peers: (n: number) => `${n} ${n === 1 ? "peer" : "peers"}`,
     verify: "verify",
     verifyHint: (c: string) => `After the agent changes files it runs: ${c}`,
+    edits: (n: number) => `${n} ${n === 1 ? "edit" : "edits"}`,
+    timeline: "File edits the agent made in this chat, newest first",
+    undoTo: "Undo to here",
+    undoHint: (n: number) => (n === 1 ? "Reverts this edit" : `Reverts this edit and the ${n - 1} after it`),
+    cantUndo: "What run_command did can't be undone.",
   },
   pt: {
     hud: "Onde esta conversa roda",
@@ -17,6 +22,11 @@ const T = pick({
     peers: (n: number) => `${n} ${n === 1 ? "peer" : "peers"}`,
     verify: "verificar",
     verifyHint: (c: string) => `Depois que o agente muda arquivos, roda: ${c}`,
+    edits: (n: number) => `${n} ${n === 1 ? "edição" : "edições"}`,
+    timeline: "Edições de arquivos que o agente fez nesta conversa, da mais nova à mais antiga",
+    undoTo: "Desfazer até aqui",
+    undoHint: (n: number) => (n === 1 ? "Reverte esta edição" : `Reverte esta edição e as ${n - 1} depois dela`),
+    cantUndo: "O que o run_command fez não dá para desfazer.",
   },
 });
 
@@ -29,11 +39,14 @@ type Props = {
   model: ModelInfo | undefined;
   /** Speed of the last reply; 0 before one. */
   tps: number;
+  edits: Edit[];
+  busy: boolean;
+  onUndo: (n: number) => void;
 };
 
-/** The live strip under the composer: where the model runs, memory, GPU layers, speed and peers. Parts that
- *  say least drop first on narrow screens. */
-export function Hud({ api, model, tps }: Props) {
+/** The live strip under the composer: where the model runs, memory, GPU layers, speed, peers, the file edits
+ *  that can be undone. Parts that say least drop first on narrow screens. */
+export function Hud({ api, model, tps, edits, busy, onUndo }: Props) {
   const [st, setSt] = useState<Status | null>(null);
   useEffect(() => {
     let live = true;
@@ -64,6 +77,38 @@ export function Hud({ api, model, tps }: Props) {
           ✓ {T.verify}
         </span>
       )}
+      <span className="tools-gap" />
+      {edits.length > 0 && <Timeline edits={edits} busy={busy} onUndo={onUndo} />}
     </div>
+  );
+}
+
+/** `12s`, `4m`, `3h`. */
+export const ago = (s: number) => (s < 60 ? `${s}s` : s < 3600 ? `${Math.floor(s / 60)}m` : `${Math.floor(s / 3600)}h`);
+
+/** `/timeline` and `/undo N`: the edits newest first, each able to undo back to itself. */
+function Timeline({ edits, busy, onUndo }: { edits: Edit[]; busy: boolean; onUndo: (n: number) => void }) {
+  const newest = [...edits].reverse();
+  return (
+    <details className="hud-pop">
+      <summary className="hud-btn">↶ {T.edits(edits.length)}</summary>
+      <div className="hud-panel" aria-label={T.timeline}>
+        <ol>
+          {newest.map((e, i) => (
+            <li key={e.call}>
+              <code title={e.path}>{e.path}</code>
+              <span className="hint">
+                {e.tool} · {e.lines >= 0 ? "+" : ""}
+                {e.lines} · {ago(e.ago)}
+              </span>
+              <button type="button" className="ghost" disabled={busy} title={T.undoHint(i + 1)} onClick={() => onUndo(i + 1)}>
+                {T.undoTo}
+              </button>
+            </li>
+          ))}
+        </ol>
+        <p className="hint">{T.cantUndo}</p>
+      </div>
+    </details>
   );
 }

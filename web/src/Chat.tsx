@@ -5,6 +5,7 @@ import {
   ConnectionLost,
   type Api,
   type Conversation,
+  type Edit,
   type Effort,
   type FileTypes,
   type Hardware,
@@ -39,6 +40,8 @@ const T = pick({
     agent: "Agent",
     chose: (m: string, why: string) => `Auto chose ${m}: ${why}.`,
     recalled: (n: string) => `Recalled from ${n}`,
+    undone: (paths: string[]) => `Undid the agent's edits to ${paths.join(", ")}.`,
+    undoFailed: "Undo stopped: ",
     localModels: (n: number) => `${n} local ${n === 1 ? "model" : "models"}`,
     nodes: (n: number) => `${n} tailnet ${n === 1 ? "node" : "nodes"}`,
     threads: (n: number) => `${n} ${n === 1 ? "thread" : "threads"}`,
@@ -62,6 +65,8 @@ const T = pick({
     agent: "Agente",
     chose: (m: string, why: string) => `O Auto escolheu ${m}: ${why}.`,
     recalled: (n: string) => `Lembrado de ${n}`,
+    undone: (paths: string[]) => `Desfeitas as edições do agente em ${paths.join(", ")}.`,
+    undoFailed: "O desfazer parou: ",
     localModels: (n: number) => `${n} ${n === 1 ? "modelo local" : "modelos locais"}`,
     nodes: (n: number) => `${n} ${n === 1 ? "nó tailnet" : "nós tailnet"}`,
     threads: (n: number) => `${n} ${n === 1 ? "thread" : "threads"}`,
@@ -140,6 +145,8 @@ export function Chat({
   const [route, setRoute] = useState<{ id: string; why: string } | null>(null);
   const [recalled, setRecalled] = useState<MemoryHit[]>([]);
   const [seed, setSeed] = useState<{ text: string; nonce: number } | null>(null);
+  const [edits, setEdits] = useState<Edit[]>([]);
+  const [note, setNote] = useState<string | null>(null);
   const conv = useRef(conversationId);
   const abort = useRef<AbortController | null>(null);
   const log = useRef<HTMLDivElement>(null);
@@ -154,6 +161,11 @@ export function Chat({
     return m ? displayName(m) : bareName(id);
   };
   const active = turns.length > 0;
+  const refreshEdits = () => {
+    if (conv.current) api.checkpoints(conv.current).then((e) => alive.current && setEdits(e), () => {});
+  };
+  // Busy: the agent may be about to touch the same files.
+  const undoable = new Map(busy ? [] : edits.map((e, i) => [e.call, edits.length - i]));
   useEffect(() => () => abort.current?.abort(), []);
   useEffect(() => save("model", model), [model]);
   useEffect(() => {
@@ -169,6 +181,7 @@ export function Chat({
         if (c.model && initialModels.some((m) => m.id === c.model)) setModel(c.model);
         if (c.effort) setEffort(c.effort);
         setAgent(c.agent);
+        refreshEdits();
       },
       (e) => (e instanceof AuthError ? onAuthLost() : onNew()),
     );
@@ -187,6 +200,7 @@ export function Chat({
     setError(null);
     setRoute(null);
     setRecalled([]);
+    setNote(null);
     recovered(signal.current);
     setBusy(true);
     const before: Turn[] = [
@@ -266,8 +280,22 @@ export function Chat({
       setBusy(false);
       abort.current = null;
       onTurnEnd();
+      refreshEdits();
       api.models().then(setModels, () => {});
     }
+  }
+
+  /** `/undo N`: reverts the agent's last `n` file edits in this chat, newest first. */
+  async function undo(n: number) {
+    if (!conv.current || busy || n < 1) return;
+    try {
+      const r = await api.undo(conv.current, n);
+      setNote(r.undone.length ? T.undone([...new Set(r.undone.map((e) => e.path))]) : null);
+      setError(r.error && T.undoFailed + r.error);
+    } catch (e) {
+      setError(T.undoFailed + (e as Error).message);
+    }
+    refreshEdits();
   }
 
   async function recover() {
@@ -395,8 +423,11 @@ export function Chat({
               loading={!current.loaded && current.id !== AUTO && current.id}
               fileUrl={api.fileUrl}
               onDecide={(id, allow, always) => api.approve(id, { allow, always }).catch((e) => setError((e as Error).message))}
+              undoable={undoable}
+              onUndo={undo}
               onOpen={onOpen}
             />
+            {note && <p className="hint turn-note">{note}</p>}
             {route && <p className="hint turn-note">{T.chose(nameOf(route.id), route.why)}</p>}
             {recalled.length > 0 && (
               <p className="hint turn-note" title={recalled.map((n) => n.text).join("\n\n")}>
@@ -411,7 +442,7 @@ export function Chat({
           </div>
           <div className="composer-dock">
             {composer}
-            <Hud api={api} model={answered ?? current} tps={last?.tps ?? 0} />
+            <Hud api={api} model={answered ?? current} tps={last?.tps ?? 0} edits={edits} busy={busy} onUndo={undo} />
           </div>
         </>
       ) : (

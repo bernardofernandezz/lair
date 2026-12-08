@@ -1027,9 +1027,10 @@ code {
   pointer-events: none;
 }
 
-/* HUD strip under the composer: where the model runs */
+/* HUD strip under the composer: where the model runs, edits to undo */
 
 .hud {
+  position: relative;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -1045,6 +1046,88 @@ code {
 
 .hud-seg {
   white-space: nowrap;
+}
+
+.hud-btn {
+  padding: 1px 7px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: var(--bg);
+  color: var(--ink-muted);
+  font: inherit;
+  line-height: 19px;
+  white-space: nowrap;
+  cursor: pointer;
+  list-style: none;
+}
+
+.hud-btn::-webkit-details-marker {
+  display: none;
+}
+
+.hud-btn:not(:disabled):hover {
+  border-color: var(--line-strong);
+  color: var(--ink);
+}
+
+.hud-panel {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 6px);
+  z-index: 5;
+  width: min(420px, 100%);
+  max-height: 50dvh;
+  overflow: auto;
+  padding: 8px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-md);
+  background: var(--surface);
+  box-shadow: 0 16px 40px -20px var(--shadow);
+}
+
+.hud-panel ol {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.hud-panel li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0 8px;
+  padding: 6px;
+  border-radius: var(--r-sm);
+}
+
+.hud-panel li:hover {
+  background: var(--raised);
+}
+
+.hud-panel code {
+  justify-self: start;
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--ink);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hud-panel li .hint {
+  grid-column: 1;
+}
+
+.hud-panel li button {
+  grid-row: 1 / span 2;
+  grid-column: 2;
+  padding: 4px 10px;
+  font-size: 12px;
+}
+
+.hud-panel > .hint {
+  margin: 6px 6px 2px;
 }
 
 @media (max-width: 560px) {

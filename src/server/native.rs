@@ -53,6 +53,8 @@ pub fn routes(state: &Arc<AppState>) -> Router<Arc<AppState>> {
         .route("/conversations/search", get(search))
         .route("/conversations/{id}", get(read).patch(update).delete(remove))
         .route("/conversations/{id}/messages", post(send))
+        .route("/conversations/{id}/checkpoints", get(checkpoints))
+        .route("/conversations/{id}/undo", post(undo))
         .route("/status", get(status))
         .route("/approvals/{id}", post(approve))
         .route("/node", get(node))
@@ -119,6 +121,65 @@ async fn send(State(s): S, Path(id): Path<String>, Json(input): Json<turn::Input
     tokio::spawn(turn::run(s.lair.clone(), id, input, tx));
     let events = UnboundedReceiverStream::new(rx).map(|out| Ok::<_, Infallible>(sse(&out)));
     Sse::new(events).keep_alive(KeepAlive::default()).into_response()
+}
+
+/// One undoable file edit, as `/timeline` shows it.
+#[derive(Serialize)]
+struct Edit {
+    /// The tool call it undoes, as the turn's `tool_call` named it.
+    call: String,
+    tool: String,
+    /// Relative to the workspace when inside it.
+    path: String,
+    /// The agent created the file: undoing removes it.
+    created: bool,
+    /// Seconds since the edit.
+    ago: u64,
+    /// Lines now minus lines before.
+    lines: i64,
+}
+
+fn edit(workspace: &std::path::Path, c: &crate::checkpoint::Checkpoint) -> Edit {
+    Edit {
+        call: c.call.clone(),
+        tool: c.tool.clone(),
+        path: c.path.strip_prefix(workspace).unwrap_or(&c.path).display().to_string(),
+        created: c.before.is_none(),
+        ago: c.time.elapsed().as_secs(),
+        lines: c.lines_delta(),
+    }
+}
+
+/// The conversation's undoable file edits since lair started, oldest first.
+async fn checkpoints(State(s): S, Path(id): Path<String>) -> Json<Vec<Edit>> {
+    Json(s.lair.checkpoints.list(&id).iter().map(|c| edit(&s.lair.workspace, c)).collect())
+}
+
+#[derive(Deserialize)]
+struct UndoRequest {
+    #[serde(default = "one")]
+    n: usize,
+}
+
+fn one() -> usize {
+    1
+}
+
+/// Reverts the conversation's last `n` file edits, newest first, as `/undo [N]` does. A revert that
+/// fails stops there: what was undone before it is answered with the error.
+async fn undo(State(s): S, Path(id): Path<String>, Json(r): Json<UndoRequest>) -> Json<Value> {
+    let (mut undone, mut error) = (Vec::new(), None);
+    while undone.len() < r.n {
+        match s.lair.checkpoints.undo(&id) {
+            Ok(Some(c)) => undone.push(edit(&s.lair.workspace, &c)),
+            Ok(None) => break,
+            Err(e) => {
+                error = Some(format!("{e:#}"));
+                break;
+            }
+        }
+    }
+    Json(json!({ "undone": undone, "error": error }))
 }
 
 /// The HUD and the egress meter: this node, its memory, the models in it, peers online, the verify

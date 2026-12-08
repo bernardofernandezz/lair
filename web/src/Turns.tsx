@@ -43,6 +43,9 @@ type Props = {
   live: boolean;
   loading: string | false;
   onDecide: (callId: string, allow: boolean, always: boolean) => void;
+  /** Per tool call that can be undone, how many file edits undoing it reverts. */
+  undoable?: Map<string, number>;
+  onUndo?: (n: number) => void;
   fileUrl: (id: string) => Promise<string>;
   onOpen: (id: string) => void;
 };
@@ -101,7 +104,7 @@ function CodeBlock({ children }: ComponentProps<"pre">) {
   );
 }
 
-export function Turns({ turns, live, loading, onDecide, fileUrl, onOpen }: Props) {
+export function Turns({ turns, live, loading, onDecide, undoable, onUndo, fileUrl, onOpen }: Props) {
   const segments = useMemo(
     () => turns.map((t) => (t.role === "assistant" ? t.parts.map((p) => (p.kind === "text" ? splitMessage(p.text) : [])) : [])),
     [turns],
@@ -162,6 +165,8 @@ export function Turns({ turns, live, loading, onDecide, fileUrl, onOpen }: Props
             live={isLive}
             loading={loading}
             onDecide={onDecide}
+            undoable={undoable}
+            onUndo={onUndo}
           />
         );
       })}
@@ -176,6 +181,8 @@ function Reply({
   live,
   loading,
   onDecide,
+  undoable,
+  onUndo,
 }: {
   turn: AssistantTurn;
   segments: Segment[][];
@@ -183,6 +190,8 @@ function Reply({
   live: boolean;
   loading: string | false;
   onDecide: Props["onDecide"];
+  undoable: Props["undoable"];
+  onUndo: Props["onUndo"];
 }) {
   const thinking = live && !hasText(turn) && !turn.parts.some((p) => p.kind === "tool");
   const sources = useMemo(() => sourcesOf(turn.parts), [turn.parts]);
@@ -216,7 +225,13 @@ function Reply({
       )}
       {turn.parts.map((part, j) =>
         part.kind === "tool" ? (
-          <ToolCard key={part.step.id} step={part.step} onDecide={(allow, always) => onDecide(part.step.id, allow, always)} />
+          <ToolCard
+            key={part.step.id}
+            step={part.step}
+            onDecide={(allow, always) => onDecide(part.step.id, allow, always)}
+            undo={undoable?.get(part.step.id)}
+            onUndo={onUndo && (() => onUndo(undoable?.get(part.step.id) ?? 0))}
+          />
         ) : (
           part.text.trim() && (
             <div key={j} className="answer" aria-live={live ? "polite" : undefined}>

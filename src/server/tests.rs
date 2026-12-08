@@ -251,6 +251,36 @@ async fn the_verify_command_is_a_setting_the_ui_saves_and_clears() {
 }
 
 #[tokio::test]
+async fn the_agents_file_edits_are_listed_and_undone_newest_first() {
+    let s = state(Some("secret"));
+    let t = Some("secret");
+    let conv = s.lair.store.create(Default::default()).unwrap().id;
+    let ws = s.lair.workspace.clone();
+    let file = ws.join("a.txt");
+    s.lair.checkpoints.record(&conv, "c1", "write_file", &ws, &json!({ "path": "a.txt" }));
+    std::fs::write(&file, "one\n").unwrap();
+    s.lair.checkpoints.record(&conv, "c2", "edit_file", &ws, &json!({ "path": "a.txt" }));
+    std::fs::write(&file, "one\ntwo\nthree\n").unwrap();
+
+    let path = format!("/lair/v1/conversations/{conv}/checkpoints");
+    assert_eq!(call(&s, "GET", &path, None, None).await.0, StatusCode::UNAUTHORIZED);
+    let (status, edits) = call(&s, "GET", &path, t, None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(edits[0]["call"], "c1");
+    assert_eq!((edits[0]["path"].as_str(), edits[0]["created"].as_bool()), (Some("a.txt"), Some(true)));
+    assert_eq!((edits[1]["call"].as_str(), edits[1]["lines"].as_i64()), (Some("c2"), Some(2)), "{edits}");
+
+    let undo = format!("/lair/v1/conversations/{conv}/undo");
+    let (_, r) = call(&s, "POST", &undo, t, Some(json!({}))).await;
+    assert_eq!((r["undone"][0]["call"].as_str(), r["error"].is_null()), (Some("c2"), true), "{r}");
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), "one\n");
+    let (_, r) = call(&s, "POST", &undo, t, Some(json!({ "n": 5 }))).await;
+    assert_eq!(r["undone"].as_array().map(Vec::len), Some(1), "only what there was: {r}");
+    assert!(!file.exists(), "created by the agent, so undo removes it");
+    assert_eq!(call(&s, "GET", &path, t, None).await.1, json!([]));
+}
+
+#[tokio::test]
 async fn the_hud_route_answers_behind_the_token() {
     let s = state(Some("secret"));
     let t = Some("secret");

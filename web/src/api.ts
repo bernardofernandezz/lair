@@ -117,6 +117,9 @@ export type MemoryHit = { source: "chat" | "file"; ref: string; title: string; t
 /** What memory holds; `model` is the embedding model in use, `suggested` the one to download when there is none. */
 export type MemoryStatus = { enabled: boolean; pieces: number; embedded: number; model: string | null; suggested: { repo: string; file: string } };
 
+/** One undoable file edit by the agent: `call` is the tool call's id, `created` means undo removes the file,
+ *  `ago` is seconds since it and `lines` the lines it added (negative: removed). */
+export type Edit = { call: string; tool: string; path: string; created: boolean; ago: number; lines: number };
 /** What left this machine since lair started, per destination; `badge` reads like `⛨ local` or `↑ hub 1.2 GB`,
  *  `left` is set once something went beyond the user's own machines. */
 export type Egress = { badge: string; left: boolean; tally: { name: string; requests: number; bytes: number }[] };
@@ -274,6 +277,10 @@ export function client(token: string) {
     update: (id: string, c: Partial<Pick<Conversation, "title" | "model" | "effort" | "agent">>) =>
       send<Conversation>("PATCH", conv(id), c),
     remove: (id: string) => send<void>("DELETE", conv(id)),
+    /** The agent's undoable file edits in this conversation, oldest first. */
+    checkpoints: (id: string) => get<Edit[]>(`${conv(id)}/checkpoints`),
+    /** Reverts the last `n` file edits, newest first; `error` says why it stopped early. */
+    undo: (id: string, n: number) => send<{ undone: Edit[]; error: string | null }>("POST", `${conv(id)}/undo`, { n }),
     status: () => get<Status>("/lair/v1/status"),
     /** Answers a tool call that is waiting for the user. */
     approve: (callId: string, d: { allow: boolean; always?: boolean }) =>
