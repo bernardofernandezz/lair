@@ -117,6 +117,13 @@ impl Peers {
         self.lan.get()?.seen(name)
     }
 
+    /// The nodes mDNS sees, sorted by name; `None` when this node isn't on the LAN (`--lan`).
+    pub fn lan_nodes(&self) -> Option<Vec<(String, String)>> {
+        let mut all: Vec<_> = self.lan.get()?.all().into_iter().collect();
+        all.sort();
+        Some(all)
+    }
+
     /// The port this node's server listens on.
     pub fn port(&self) -> u16 {
         self.port

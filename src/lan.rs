@@ -18,7 +18,7 @@ use crate::util::constant_time_eq;
 
 const SERVICE: &str = "_lair._tcp.local.";
 /// How long a pairing code can be entered, and how many guesses burn it.
-const CODE_TTL: Duration = Duration::from_secs(300);
+pub const CODE_TTL: Duration = Duration::from_secs(300);
 const CODE_TRIES: u32 = 5;
 
 /// A pairing code waiting to be entered on the other node.
@@ -193,6 +193,11 @@ impl Lan {
     /// Where `name` was last seen on the LAN.
     pub fn seen(&self, name: &str) -> Option<String> {
         self.seen.read().unwrap().get(name).cloned()
+    }
+
+    /// Every node seen on the LAN: name → `ip:port`.
+    pub fn all(&self) -> HashMap<String, String> {
+        self.seen.read().unwrap().clone()
     }
 }
 

@@ -3251,3 +3251,30 @@ a.ref-chip {
     transition: none !important;
   }
 }
+
+/* LAN pairing (Settings → Machines) */
+
+.pair-show {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  margin-top: 10px;
+}
+
+.pair-show .hint {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+.pair-code {
+  font-size: 32px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  color: var(--ink);
+  direction: ltr;
+}
+
+.pair-form {
+  margin-top: 6px;
+}

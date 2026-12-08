@@ -6,11 +6,12 @@ import { BrandMark } from "../Brand";
 import { isEffort, MODES, num } from "../models";
 import { SkillsTab } from "../skills/SkillsPanel";
 import { ModelsTab } from "./ModelsTab";
+import { LanPairing } from "./LanPairing";
 import { pick } from "../i18n";
 
 const T = pick({
   en: {
-    tabs: { general: "General", models: "Models", tailnet: "Tailnet", skills: "Skills", privacy: "Privacy", system: "System" },
+    tabs: { general: "General", models: "Models", tailnet: "Machines", skills: "Skills", privacy: "Privacy", system: "System" },
     verify: "Verify command",
     verifyHint: "In agent mode, runs in the workspace after the agent changes files (e.g. cargo check or npm test). A failure goes back to the model to fix, up to 3 rounds. Empty turns it off.",
     egress: "What left this machine",
@@ -68,7 +69,7 @@ const T = pick({
     flags1: "Port, context and GPU are chosen by the command that starts lair; see ", flags2: " for the rest.",
   },
   pt: {
-    tabs: { general: "Geral", models: "Modelos", tailnet: "Tailnet", skills: "Skills", privacy: "Privacidade", system: "Sistema" },
+    tabs: { general: "Geral", models: "Modelos", tailnet: "Máquinas", skills: "Skills", privacy: "Privacidade", system: "Sistema" },
     verify: "Comando de verificação",
     verifyHint: "No modo agente, roda no workspace depois que o agente muda arquivos (ex.: cargo check ou npm test). Uma falha volta para o modelo corrigir, até 3 rodadas. Vazio desliga.",
     egress: "O que saiu desta máquina",
@@ -216,6 +217,16 @@ export function SettingsPanel({ api, open, onClose, tab: openOn, onModelsChanged
         />
       )}
       {st && tab === "tailnet" && <Tailnet st={st} save={save} />}
+      {tab === "tailnet" && (
+        <LanPairing
+          api={api}
+          say={(text, ok = true) => setNotice({ ok, text })}
+          onPaired={() => {
+            refresh();
+            onModelsChanged();
+          }}
+        />
+      )}
       {tab === "skills" && (
         <>
           {st && <SkillsIndex st={st} save={save} />}
