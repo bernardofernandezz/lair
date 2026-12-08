@@ -8,11 +8,11 @@ import { BRAND } from "./palette";
 type CoreState = "idle" | "thinking" | "tool" | "waiting" | "error";
 
 const CORE: Record<CoreState, string> = {
-  idle: BRAND.ember,
-  thinking: "#f27e4c",
-  tool: BRAND.sage,
-  waiting: BRAND.amber,
-  error: BRAND.crimson,
+  idle: BRAND.indigo,
+  thinking: "#a9b0f0",
+  tool: BRAND.ok,
+  waiting: BRAND.warn,
+  error: BRAND.danger,
 };
 
 let last: CoreState | null = null;
@@ -33,14 +33,14 @@ function draw(state: CoreState): string {
   const g = c.getContext("2d")!;
   const core = CORE[state];
 
-  // Rounded dark basalt tile.
-  g.fillStyle = "#11100e";
+  // Rounded graphite tile.
+  g.fillStyle = "#08090a";
   g.beginPath();
   g.roundRect(1, 1, 30, 30, 7);
   g.fill();
 
-  // Chamfered octagon frame in warm bone.
-  g.strokeStyle = "#f3efe7";
+  // Chamfered octagon frame in near-white.
+  g.strokeStyle = "#f7f8f8";
   g.lineWidth = 2.6;
   g.lineJoin = "round";
   g.beginPath();

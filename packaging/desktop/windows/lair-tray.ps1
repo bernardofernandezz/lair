@@ -72,13 +72,13 @@ function New-PearlIcon {
         $g.Clear([System.Drawing.Color]::Transparent)
 
         $rimColor = if ($Running) {
-            [System.Drawing.Color]::FromArgb(255, 64, 184, 176)   # PEARL teal
+            [System.Drawing.Color]::FromArgb(255, 124, 133, 224)  # indigo accent (docs/brand.md)
         } else {
-            [System.Drawing.Color]::FromArgb(255, 111, 106, 123)  # muted slate
+            [System.Drawing.Color]::FromArgb(255, 120, 124, 132)  # graphite muted
         }
-        $bodyBrush = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(255, 36, 33, 44))
+        $bodyBrush = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(255, 20, 21, 23))
         $rimPen = New-Object System.Drawing.Pen($rimColor, 2.5)
-        $specBrush = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(95, 236, 233, 242))
+        $specBrush = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(95, 247, 248, 248))
         try {
             $g.FillEllipse($bodyBrush, 3, 3, 26, 26)
             $g.FillEllipse($specBrush, 8, 7, 10, 8)

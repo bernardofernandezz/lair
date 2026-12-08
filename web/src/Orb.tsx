@@ -86,9 +86,9 @@ void main() {
 }
 `;
 
-// Sculpted matte anodized basalt with a warm vermilion crescent rim along the lower-left arc.
+// Sculpted matte graphite with an indigo crescent rim along the lower-left arc.
 // Adapts surface contrast and rim balance between dark obsidian and warm parchment via uDark.
-// Status shifts stay disciplined: ember idle/generating, sage on tool work, amber awaiting approval, crimson on error.
+// Status shifts stay disciplined: indigo idle/generating, ok on tool work, warn awaiting approval, danger on error.
 const fragmentShader = /* glsl */ `
 uniform float uActivity;
 uniform float uThinking;
@@ -107,29 +107,29 @@ void main() {
   float rim = pow(1.0 - facing, 3.0);
   float edge = pow(1.0 - facing, 5.2);
 
-  // Crisp satin-matte dark basalt lit softly from upper-center-left; zero muddy albedo noise.
+  // Crisp satin-matte dark graphite lit softly from upper-center-left; zero muddy albedo noise.
   vec3 keyDir = normalize(vec3(-0.24, 0.68, 0.69));
   float diff = max(dot(n, keyDir), 0.0);
-  vec3 baseCol = mix(vec3(0.088, 0.083, 0.077), vec3(0.076, 0.071, 0.066), uDark);
-  vec3 liftCol = mix(vec3(0.165, 0.156, 0.145), vec3(0.142, 0.134, 0.125), uDark);
+  vec3 baseCol = mix(vec3(0.078, 0.082, 0.090), vec3(0.066, 0.070, 0.078), uDark);
+  vec3 liftCol = mix(vec3(0.145, 0.152, 0.168), vec3(0.125, 0.131, 0.145), uDark);
   vec3 basalt = baseCol + liftCol * pow(diff, 1.35);
 
   float spec = pow(max(dot(reflect(-keyDir, n), v), 0.0), 14.0);
-  vec3 sheen = vec3(0.98, 0.95, 0.90) * spec * mix(0.082, 0.062, uDark);
+  vec3 sheen = vec3(0.94, 0.95, 0.98) * spec * mix(0.082, 0.062, uDark);
 
-  // Clean warm vermilion crescent tightly hugging the lower-left silhouette.
+  // Clean indigo crescent tightly hugging the lower-left silhouette.
   vec3 emberDir = normalize(vec3(-0.72, -0.69, 0.04));
   float arc = smoothstep(0.16, 0.92, dot(n, emberDir));
   float breath = 0.92 + 0.08 * sin(uClock * 1.15);
 
-  // Subtle stone rim separation on the non-ember edge so the sphere never merges into dark surfaces.
-  vec3 contour = mix(vec3(0.14, 0.13, 0.115), vec3(0.18, 0.17, 0.155), uDark)
+  // Subtle graphite rim separation on the non-ember edge so the sphere never merges into dark surfaces.
+  vec3 contour = mix(vec3(0.125, 0.130, 0.145), vec3(0.165, 0.172, 0.190), uDark)
     * pow(1.0 - facing, 3.8) * (1.0 - arc) * mix(0.24, 0.34, uDark);
 
-  vec3 accent = ${vec3(BRAND.ember)};
-  accent = mix(accent, ${vec3(BRAND.sage)}, uAction * 0.65);
-  accent = mix(accent, ${vec3(BRAND.amber)}, uWaiting * 0.9);
-  accent = mix(accent, ${vec3(BRAND.crimson)}, uError * 0.95);
+  vec3 accent = ${vec3(BRAND.indigo)};
+  accent = mix(accent, ${vec3(BRAND.ok)}, uAction * 0.65);
+  accent = mix(accent, ${vec3(BRAND.warn)}, uWaiting * 0.9);
+  accent = mix(accent, ${vec3(BRAND.danger)}, uError * 0.95);
 
   float rimGain = mix(1.52, 1.28, uDark);
   float rimStrength = (mix(0.02, 0.04, uDark) + arc * rimGain + uActivity * 0.42 + uThinking * 0.24) * breath;
@@ -167,10 +167,10 @@ void main() {
   float glow = pow(facing, 2.0);
   vec3 emberDir = normalize(vec3(-0.70, -0.71, 0.0));
   float arc = smoothstep(0.05, 0.92, dot(n, emberDir));
-  vec3 c = ${vec3(BRAND.ember)};
-  c = mix(c, ${vec3(BRAND.sage)}, uAction * 0.65);
-  c = mix(c, ${vec3(BRAND.amber)}, uWaiting * 0.9);
-  c = mix(c, ${vec3(BRAND.crimson)}, uError * 0.95);
+  vec3 c = ${vec3(BRAND.indigo)};
+  c = mix(c, ${vec3(BRAND.ok)}, uAction * 0.65);
+  c = mix(c, ${vec3(BRAND.warn)}, uWaiting * 0.9);
+  c = mix(c, ${vec3(BRAND.danger)}, uError * 0.95);
   float breath = 0.90 + 0.10 * sin(uClock * 1.15);
   float baseAlpha = mix(0.16, 0.28, uDark);
   float alpha = glow * arc * (baseAlpha + uActivity * 0.24 + uWaiting * 0.20) * breath;
@@ -361,7 +361,7 @@ function BasaltCore({ signal }: Props) {
   );
 }
 
-/** Interactive sculpted basalt sphere for the empty workspace; falls back seamlessly to pure CSS without WebGL. */
+/** Interactive sculpted graphite sphere for the empty workspace; falls back seamlessly to pure CSS without WebGL. */
 export function Orb(props: Props) {
   return (
     <div className="orb-stage" aria-hidden>

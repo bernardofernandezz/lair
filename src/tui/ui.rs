@@ -1,7 +1,7 @@
 //! Ratatui renderer for the lair TUI.
 //!
-//! Draws a Claude Code-inspired layout elevated with lair's Obsidian + Iridescent Pearl aesthetic:
-//! - Minimalist top hero (pixel Pearl mascot + hardware/model/workspace metadata) on a calm canvas
+//! Draws a Claude Code-inspired layout elevated with lair's graphite + indigo palette:
+//! - Minimalist top hero (pixel brand emblem + hardware/model/workspace metadata) on a calm canvas
 //! - Full-width hairline rules framing an auto-expanding multi-line composer
 //! - Right-aligned effort + context pill directly above the composer
 //! - Mode cycle indicator (`shift+tab to cycle`) + model speed telemetry below the composer
@@ -23,8 +23,8 @@ use crate::models::AUTO;
 use super::markdown::{render_mini_diff, truncate_display, wrap_plain};
 use super::state::{App, MAX_POPUP_ITEMS, Overlay, PendingApproval, WarmStatus, filter_commands, filter_files};
 use super::theme::{
-    self, CORAL, GOLD, GOLD_BRIGHT, INK, LAVENDER, MINT, MUTED, PULSE, RULE, SPINNER, SUBTEXT, SURFACE, SURFACE_HI,
-    TEAL, TEAL_BRIGHT,
+    self, ACCENT, ACCENT_BRIGHT, ACCENT_SOFT, DANGER, INK, MUTED, OK, PULSE, RULE, SPINNER, SUBTEXT, SURFACE,
+    SURFACE_HI, WARN, WARN_BRIGHT,
 };
 
 /// Maximum visible rows of the multi-line composer before internal scrolling kicks in.
@@ -128,7 +128,7 @@ fn dim_backdrop(frame: &mut Frame, area: Rect) {
     }
 }
 
-/// Renders the calm Claude Code-inspired welcome header with the iridescent pixel Pearl mascot.
+/// Renders the calm Claude Code-inspired welcome header with the pixel brand emblem.
 fn render_welcome(frame: &mut Frame, area: Rect, app: &App) {
     if area.height < 4 {
         return;
@@ -157,31 +157,31 @@ fn render_welcome(frame: &mut Frame, area: Rect, app: &App) {
     let hw_badge = hardware_badge(app);
     if !hw_badge.is_empty() {
         line1.push(Span::styled("  ·  ", theme::muted()));
-        line1.push(Span::styled("◆ ", Style::default().fg(TEAL)));
+        line1.push(Span::styled("◆ ", Style::default().fg(ACCENT)));
         line1.push(Span::styled(truncate_display(&hw_badge, info_w.saturating_sub(18)), theme::subtext()));
     }
 
     // Line 2: Model with <effort> effort · status
     let (_, effort_name, effort_color) = theme::effort_badge(app.effort);
     let mut line2 = vec![
-        Span::styled(truncate_display(&app.model, info_w.min(36)), theme::bold_teal()),
+        Span::styled(truncate_display(&app.model, info_w.min(36)), theme::bold_accent()),
         Span::styled(" with ", theme::subtext()),
         Span::styled(format!("{effort_name} effort"), Style::default().fg(effort_color)),
     ];
     match &app.warm {
         WarmStatus::Loading(_) => {
             let spin = SPINNER[(app.tick as usize) % SPINNER.len()];
-            line2.push(Span::styled(format!("  ·  {spin} loading…"), Style::default().fg(GOLD)));
+            line2.push(Span::styled(format!("  ·  {spin} loading…"), Style::default().fg(WARN)));
         }
         WarmStatus::Error(e) => {
-            line2.push(Span::styled(format!("  ·  {}", truncate_display(e, 28)), theme::coral()));
+            line2.push(Span::styled(format!("  ·  {}", truncate_display(e, 28)), theme::danger()));
         }
         WarmStatus::Ready | WarmStatus::Idle => {
             if app.model == AUTO {
                 let n = app.models_cache.iter().filter(|m| !m.embedding).count();
                 line2.push(Span::styled(format!("  ·  {n} models available"), theme::muted()));
             } else if let Some(entry) = app.current_model_entry() {
-                let dot = if entry.loaded { ("● loaded", MINT) } else { ("○ ready", MUTED) };
+                let dot = if entry.loaded { ("● loaded", OK) } else { ("○ ready", MUTED) };
                 line2.push(Span::styled("  ·  ", theme::muted()));
                 line2.push(Span::styled(dot.0, Style::default().fg(dot.1)));
                 if entry.ctx > 0 {
@@ -195,8 +195,8 @@ fn render_welcome(frame: &mut Frame, area: Rect, app: &App) {
     let mut line3 =
         vec![Span::styled(truncate_display(&app.workspace_short, info_w.saturating_sub(20)), theme::muted())];
     if let Some(branch) = &app.git_branch {
-        line3.push(Span::styled("  ⎇ ", Style::default().fg(LAVENDER)));
-        line3.push(Span::styled(truncate_display(branch, 24), Style::default().fg(LAVENDER)));
+        line3.push(Span::styled("  ⎇ ", Style::default().fg(ACCENT_SOFT)));
+        line3.push(Span::styled(truncate_display(branch, 24), Style::default().fg(ACCENT_SOFT)));
     }
 
     let line4 = hud_spans(app, info_w);
@@ -222,7 +222,7 @@ fn render_transcript(frame: &mut Frame, area: Rect, app: &mut App) {
     let left_budget = (top.width as usize).saturating_sub(right_w + 12);
 
     let left_spans = vec![
-        Span::styled(" ◆ ", Style::default().fg(TEAL)),
+        Span::styled(" ◆ ", Style::default().fg(ACCENT)),
         Span::styled("lair", theme::bold_ink()),
         Span::styled("  ", Style::default()),
         Span::styled(truncate_display(left_label, left_budget), theme::subtext()),
@@ -280,7 +280,7 @@ fn approval_preview_lines(pending: &PendingApproval, width: usize) -> Vec<Line<'
         && let Some(cmd) = pending.arguments.get("command").and_then(Value::as_str)
     {
         return vec![Line::from(vec![
-            Span::styled(" $ ", Style::default().fg(GOLD_BRIGHT).add_modifier(Modifier::BOLD)),
+            Span::styled(" $ ", Style::default().fg(WARN_BRIGHT).add_modifier(Modifier::BOLD)),
             Span::styled(truncate_display(cmd, width.saturating_sub(10)), Style::default().fg(INK).bg(SURFACE_HI)),
         ])];
     }
@@ -304,33 +304,33 @@ fn render_approval(frame: &mut Frame, area: Rect, pending: &PendingApproval, san
     let block = WidgetBlock::default()
         .borders(Borders::ALL)
         .border_type(BorderType::Rounded)
-        .border_style(Style::default().fg(GOLD))
+        .border_style(Style::default().fg(WARN))
         .style(Style::default().bg(SURFACE))
-        .title(Span::styled(title, theme::bold_gold()));
+        .title(Span::styled(title, theme::bold_warn()));
     let inner = block.inner(card_area);
     frame.render_widget(Clear, card_area);
     frame.render_widget(block, card_area);
 
     let mut lines = Vec::new();
     let mut head = vec![
-        Span::styled(" ▸ ", Style::default().fg(GOLD_BRIGHT)),
+        Span::styled(" ▸ ", Style::default().fg(WARN_BRIGHT)),
         Span::styled(pending.label.clone(), theme::bold_ink()),
     ];
     if !pending.subject.is_empty() {
         head.push(Span::styled(
             format!("  {}", truncate_display(&pending.subject, inner.width.saturating_sub(20) as usize)),
-            theme::bold_teal(),
+            theme::bold_accent(),
         ));
     }
     lines.push(Line::from(head));
     lines.extend(approval_preview_lines(pending, inner.width as usize));
     lines.push(Line::from(vec![
         Span::raw(" "),
-        Span::styled(" y / enter ", Style::default().fg(Color::Rgb(16, 20, 20)).bg(MINT).add_modifier(Modifier::BOLD)),
+        Span::styled(" y / enter ", Style::default().fg(Color::Rgb(16, 20, 20)).bg(OK).add_modifier(Modifier::BOLD)),
         Span::styled(" Allow once   ", theme::subtext()),
-        Span::styled(" a ", Style::default().fg(Color::Rgb(16, 20, 20)).bg(TEAL).add_modifier(Modifier::BOLD)),
+        Span::styled(" a ", Style::default().fg(Color::Rgb(16, 20, 20)).bg(ACCENT).add_modifier(Modifier::BOLD)),
         Span::styled(" Allow for chat   ", theme::subtext()),
-        Span::styled(" n / esc ", Style::default().fg(Color::Rgb(24, 16, 18)).bg(CORAL).add_modifier(Modifier::BOLD)),
+        Span::styled(" n / esc ", Style::default().fg(Color::Rgb(24, 16, 18)).bg(DANGER).add_modifier(Modifier::BOLD)),
         Span::styled(" Deny", theme::subtext()),
     ]));
     frame.render_widget(Paragraph::new(lines), inner);
@@ -349,16 +349,16 @@ fn render_status_strip(frame: &mut Frame, area: Rect, app: &App) {
         left.push(Span::raw("  "));
         if let Some(tool) = &turn.running_tool {
             let spin = SPINNER[(app.tick as usize) % SPINNER.len()];
-            left.push(Span::styled(format!("{spin} "), Style::default().fg(GOLD)));
-            left.push(Span::styled(format!("Running {tool}…"), Style::default().fg(GOLD_BRIGHT)));
+            left.push(Span::styled(format!("{spin} "), Style::default().fg(WARN)));
+            left.push(Span::styled(format!("Running {tool}…"), Style::default().fg(WARN_BRIGHT)));
             left.push(Span::styled(format!(" · {elapsed}"), theme::muted()));
         } else if turn.thinking_now {
-            left.push(Span::styled(format!("{pulse} "), Style::default().fg(LAVENDER)));
-            left.push(Span::styled("Thinking…", Style::default().fg(LAVENDER)));
+            left.push(Span::styled(format!("{pulse} "), Style::default().fg(ACCENT_SOFT)));
+            left.push(Span::styled("Thinking…", Style::default().fg(ACCENT_SOFT)));
             left.push(Span::styled(format!(" {elapsed}"), theme::muted()));
         } else {
-            left.push(Span::styled(format!("{pulse} "), Style::default().fg(TEAL_BRIGHT)));
-            left.push(Span::styled("Generating…", Style::default().fg(TEAL_BRIGHT)));
+            left.push(Span::styled(format!("{pulse} "), Style::default().fg(ACCENT_BRIGHT)));
+            left.push(Span::styled("Generating…", Style::default().fg(ACCENT_BRIGHT)));
             let live = turn.live_tps();
             if live > 0.0 {
                 left.push(Span::styled(format!(" ~{live:.1} tok/s"), theme::subtext()));
@@ -369,7 +369,7 @@ fn render_status_strip(frame: &mut Frame, area: Rect, app: &App) {
     } else if let WarmStatus::Loading(m) = &app.warm {
         let spin = SPINNER[(app.tick as usize) % SPINNER.len()];
         left.push(Span::raw("  "));
-        left.push(Span::styled(format!("{spin} "), Style::default().fg(GOLD)));
+        left.push(Span::styled(format!("{spin} "), Style::default().fg(WARN)));
         let fitted = truncate_display(m, 36);
         let tail = if fitted.ends_with('…') { "" } else { "…" };
         left.push(Span::styled(format!("Loading {fitted}{tail}"), theme::subtext()));
@@ -377,7 +377,7 @@ fn render_status_strip(frame: &mut Frame, area: Rect, app: &App) {
         let below = app.last_total_lines.saturating_sub(app.scroll + app.last_viewport_h);
         if below > 0 {
             left.push(Span::raw("  "));
-            left.push(Span::styled(format!("↓ {below} lines below · End to jump"), Style::default().fg(TEAL)));
+            left.push(Span::styled(format!("↓ {below} lines below · End to jump"), Style::default().fg(ACCENT)));
         }
     }
 
@@ -386,9 +386,9 @@ fn render_status_strip(frame: &mut Frame, area: Rect, app: &App) {
     let pct = app.context_pct();
     if pct > 0 {
         let pct_color = if pct >= 85 {
-            CORAL
+            DANGER
         } else if pct >= 60 {
-            GOLD
+            WARN
         } else {
             SUBTEXT
         };
@@ -422,7 +422,7 @@ fn render_status_strip(frame: &mut Frame, area: Rect, app: &App) {
 fn render_composer(frame: &mut Frame, area: Rect, app: &App, wrapped: &[String], cur_row: usize, cur_col: usize) {
     let view_h = area.height as usize;
     let scroll_row = if cur_row >= view_h { cur_row + 1 - view_h } else { 0 };
-    let caret_color = if app.pending_approval.is_some() { GOLD } else { TEAL_BRIGHT };
+    let caret_color = if app.pending_approval.is_some() { WARN } else { ACCENT_BRIGHT };
 
     let mut lines = Vec::with_capacity(view_h);
     if app.input.is_empty() {
@@ -475,7 +475,7 @@ fn render_footer(frame: &mut Frame, area: Rect, app: &App) {
         right.push(Span::styled(model_short, theme::subtext()));
         let tps = if app.last_tps > 0.0 { app.last_tps } else { app.current_model_entry().map_or(0.0, |m| m.tps) };
         if tps > 0.0 {
-            right.push(Span::styled(format!(" · {tps:.0} t/s"), theme::teal()));
+            right.push(Span::styled(format!(" · {tps:.0} t/s"), theme::accent()));
         }
         right.push(Span::raw(" "));
     }
@@ -487,7 +487,7 @@ fn render_footer(frame: &mut Frame, area: Rect, app: &App) {
     if room > 0 {
         let fit = badge.width() <= room || room >= 12;
         let badge = if fit { truncate_display(&badge, room) } else { badge.chars().take(1).collect() };
-        let style = if left_machine { theme::gold() } else { theme::teal() };
+        let style = if left_machine { theme::warn() } else { theme::accent() };
         let sep = if right.is_empty() { " " } else { " · " };
         right.splice(0..0, [Span::styled(badge, style), Span::styled(sep, theme::muted())]);
     }
@@ -522,9 +522,9 @@ fn render_autocomplete(frame: &mut Frame, full: Rect, top_rule_y: u16, app: &App
         let block = WidgetBlock::default()
             .borders(Borders::ALL)
             .border_type(BorderType::Rounded)
-            .border_style(Style::default().fg(TEAL))
+            .border_style(Style::default().fg(ACCENT))
             .style(Style::default().bg(SURFACE))
-            .title(Span::styled(" Commands · tab complete · enter run ", theme::teal()));
+            .title(Span::styled(" Commands · tab complete · enter run ", theme::accent()));
         let inner = block.inner(popup);
         frame.render_widget(Clear, popup);
         frame.render_widget(block, popup);
@@ -545,10 +545,10 @@ fn render_autocomplete(frame: &mut Frame, full: Rect, top_rule_y: u16, app: &App
             let used = 3 + name_w + gutter + UnicodeWidthStr::width(desc.as_str());
             let pad = (inner.width as usize).saturating_sub(used);
             lines.push(Line::from(vec![
-                Span::styled(if active { " ▸ " } else { "   " }, Style::default().fg(TEAL_BRIGHT).bg(bg)),
+                Span::styled(if active { " ▸ " } else { "   " }, Style::default().fg(ACCENT_BRIGHT).bg(bg)),
                 Span::styled(
                     fitted_name,
-                    Style::default().fg(if active { TEAL_BRIGHT } else { INK }).bg(bg).add_modifier(if active {
+                    Style::default().fg(if active { ACCENT_BRIGHT } else { INK }).bg(bg).add_modifier(if active {
                         Modifier::BOLD
                     } else {
                         Modifier::empty()
@@ -575,9 +575,9 @@ fn render_autocomplete(frame: &mut Frame, full: Rect, top_rule_y: u16, app: &App
         let block = WidgetBlock::default()
             .borders(Borders::ALL)
             .border_type(BorderType::Rounded)
-            .border_style(Style::default().fg(LAVENDER))
+            .border_style(Style::default().fg(ACCENT_SOFT))
             .style(Style::default().bg(SURFACE))
-            .title(Span::styled(" Workspace files · tab / enter to insert ", theme::violet()));
+            .title(Span::styled(" Workspace files · tab / enter to insert ", theme::accent_soft()));
         let inner = block.inner(popup);
         frame.render_widget(Clear, popup);
         frame.render_widget(block, popup);
@@ -590,10 +590,10 @@ fn render_autocomplete(frame: &mut Frame, full: Rect, top_rule_y: u16, app: &App
             let shown_path = truncate_display(path, inner.width.saturating_sub(5) as usize);
             let pad = (inner.width as usize).saturating_sub(3 + UnicodeWidthStr::width(shown_path.as_str()));
             lines.push(Line::from(vec![
-                Span::styled(if active { " ▸ " } else { "   " }, Style::default().fg(LAVENDER).bg(bg)),
+                Span::styled(if active { " ▸ " } else { "   " }, Style::default().fg(ACCENT_SOFT).bg(bg)),
                 Span::styled(
                     shown_path,
-                    Style::default().fg(if active { TEAL_BRIGHT } else { INK }).bg(bg).add_modifier(if active {
+                    Style::default().fg(if active { ACCENT_BRIGHT } else { INK }).bg(bg).add_modifier(if active {
                         Modifier::BOLD
                     } else {
                         Modifier::empty()
@@ -623,9 +623,9 @@ fn render_models_modal(frame: &mut Frame, area: Rect, app: &App, filter: &str, s
     let block = WidgetBlock::default()
         .borders(Borders::ALL)
         .border_type(BorderType::Rounded)
-        .border_style(Style::default().fg(TEAL))
+        .border_style(Style::default().fg(ACCENT))
         .style(Style::default().bg(SURFACE))
-        .title(Span::styled(" Switch Model ", theme::bold_teal()));
+        .title(Span::styled(" Switch Model ", theme::bold_accent()));
     let inner = block.inner(modal);
     frame.render_widget(Clear, modal);
     frame.render_widget(block, modal);
@@ -638,11 +638,11 @@ fn render_models_modal(frame: &mut Frame, area: Rect, app: &App, filter: &str, s
     // Filter bar
     let filter_line = if filter.is_empty() {
         Line::from(vec![
-            Span::styled(" ⌕ ", theme::teal()),
+            Span::styled(" ⌕ ", theme::accent()),
             Span::styled("Type to filter local & peer models…", theme::muted()),
         ])
     } else {
-        Line::from(vec![Span::styled(" ⌕ ", theme::teal()), Span::styled(filter.to_owned(), theme::bold_ink())])
+        Line::from(vec![Span::styled(" ⌕ ", theme::accent()), Span::styled(filter.to_owned(), theme::bold_ink())])
     };
     frame.render_widget(Paragraph::new(filter_line), sections[0]);
     frame.render_widget(
@@ -664,9 +664,9 @@ fn render_models_modal(frame: &mut Frame, area: Rect, app: &App, filter: &str, s
             let bg = if active { SURFACE_HI } else { SURFACE };
 
             let status_dot = if m.is_auto {
-                Span::styled("◇ ", Style::default().fg(LAVENDER).bg(bg))
+                Span::styled("◇ ", Style::default().fg(ACCENT_SOFT).bg(bg))
             } else if m.loaded {
-                Span::styled("● ", Style::default().fg(MINT).bg(bg))
+                Span::styled("● ", Style::default().fg(OK).bg(bg))
             } else {
                 Span::styled("○ ", Style::default().fg(MUTED).bg(bg))
             };
@@ -704,16 +704,16 @@ fn render_models_modal(frame: &mut Frame, area: Rect, app: &App, filter: &str, s
             let gap = (inner.width as usize).saturating_sub(used + 1);
 
             lines.push(Line::from(vec![
-                Span::styled(if active { " ▸ " } else { "   " }, Style::default().fg(TEAL_BRIGHT).bg(bg)),
+                Span::styled(if active { " ▸ " } else { "   " }, Style::default().fg(ACCENT_BRIGHT).bg(bg)),
                 status_dot,
                 Span::styled(
                     name,
                     Style::default()
-                        .fg(if active { TEAL_BRIGHT } else { INK })
+                        .fg(if active { ACCENT_BRIGHT } else { INK })
                         .bg(bg)
                         .add_modifier(if active || is_current { Modifier::BOLD } else { Modifier::empty() }),
                 ),
-                Span::styled(cur_mark, Style::default().fg(MINT).bg(bg)),
+                Span::styled(cur_mark, Style::default().fg(OK).bg(bg)),
                 Span::styled(" ".repeat(gap), Style::default().bg(bg)),
                 Span::styled(meta_str, Style::default().fg(if active { INK } else { SUBTEXT }).bg(bg)),
                 Span::styled(" ", Style::default().bg(bg)),
@@ -724,13 +724,13 @@ fn render_models_modal(frame: &mut Frame, area: Rect, app: &App, filter: &str, s
 
     frame.render_widget(
         Paragraph::new(Line::from(vec![
-            Span::styled(" ↑↓ ", theme::teal()),
+            Span::styled(" ↑↓ ", theme::accent()),
             Span::styled("select  ", theme::muted()),
-            Span::styled("enter ", theme::teal()),
+            Span::styled("enter ", theme::accent()),
             Span::styled("switch  ", theme::muted()),
-            Span::styled("u ", theme::gold()),
+            Span::styled("u ", theme::warn()),
             Span::styled("unload  ", theme::muted()),
-            Span::styled("r ", theme::violet()),
+            Span::styled("r ", theme::accent_soft()),
             Span::styled("rescan  ", theme::muted()),
             Span::styled("esc ", theme::muted()),
             Span::styled("close", theme::muted()),
@@ -756,9 +756,9 @@ fn render_history_modal(
     let block = WidgetBlock::default()
         .borders(Borders::ALL)
         .border_type(BorderType::Rounded)
-        .border_style(Style::default().fg(LAVENDER))
+        .border_style(Style::default().fg(ACCENT_SOFT))
         .style(Style::default().bg(SURFACE))
-        .title(Span::styled(" Resume Conversation ", Style::default().fg(LAVENDER).add_modifier(Modifier::BOLD)));
+        .title(Span::styled(" Resume Conversation ", Style::default().fg(ACCENT_SOFT).add_modifier(Modifier::BOLD)));
     let inner = block.inner(modal);
     frame.render_widget(Clear, modal);
     frame.render_widget(block, modal);
@@ -770,11 +770,11 @@ fn render_history_modal(
 
     let filter_line = if filter.is_empty() {
         Line::from(vec![
-            Span::styled(" ⌕ ", theme::violet()),
+            Span::styled(" ⌕ ", theme::accent_soft()),
             Span::styled("Filter saved conversations…", theme::muted()),
         ])
     } else {
-        Line::from(vec![Span::styled(" ⌕ ", theme::violet()), Span::styled(filter.to_owned(), theme::bold_ink())])
+        Line::from(vec![Span::styled(" ⌕ ", theme::accent_soft()), Span::styled(filter.to_owned(), theme::bold_ink())])
     };
     frame.render_widget(Paragraph::new(filter_line), sections[0]);
     frame.render_widget(
@@ -800,10 +800,10 @@ fn render_history_modal(
             let title_fit = truncate_display(title, title_max);
             let gap = (inner.width as usize).saturating_sub(4 + UnicodeWidthStr::width(title_fit.as_str()) + meta_w);
             lines.push(Line::from(vec![
-                Span::styled(if active { " ▸ " } else { "   " }, Style::default().fg(LAVENDER).bg(bg)),
+                Span::styled(if active { " ▸ " } else { "   " }, Style::default().fg(ACCENT_SOFT).bg(bg)),
                 Span::styled(
                     title_fit,
-                    Style::default().fg(if active { TEAL_BRIGHT } else { INK }).bg(bg).add_modifier(if active {
+                    Style::default().fg(if active { ACCENT_BRIGHT } else { INK }).bg(bg).add_modifier(if active {
                         Modifier::BOLD
                     } else {
                         Modifier::empty()
@@ -819,11 +819,11 @@ fn render_history_modal(
 
     frame.render_widget(
         Paragraph::new(Line::from(vec![
-            Span::styled(" ↑↓ ", theme::violet()),
+            Span::styled(" ↑↓ ", theme::accent_soft()),
             Span::styled("select  ", theme::muted()),
-            Span::styled("enter ", theme::violet()),
+            Span::styled("enter ", theme::accent_soft()),
             Span::styled("open  ", theme::muted()),
-            Span::styled("d ", theme::coral()),
+            Span::styled("d ", theme::danger()),
             Span::styled("delete  ", theme::muted()),
             Span::styled("esc ", theme::muted()),
             Span::styled("close", theme::muted()),
@@ -837,9 +837,9 @@ fn render_status_modal(frame: &mut Frame, area: Rect, app: &App, lair: &Lair) {
     let block = WidgetBlock::default()
         .borders(Borders::ALL)
         .border_type(BorderType::Rounded)
-        .border_style(Style::default().fg(TEAL))
+        .border_style(Style::default().fg(ACCENT))
         .style(Style::default().bg(SURFACE))
-        .title(Span::styled(" lair Status & Hardware ", theme::bold_teal()));
+        .title(Span::styled(" lair Status & Hardware ", theme::bold_accent()));
     let inner = block.inner(modal);
     frame.render_widget(Clear, modal);
     frame.render_widget(block, modal);
@@ -852,7 +852,7 @@ fn render_status_modal(frame: &mut Frame, area: Rect, app: &App, lair: &Lair) {
         ])
     };
 
-    lines.push(Line::from(Span::styled(" Hardware", theme::bold_teal())));
+    lines.push(Line::from(Span::styled(" Hardware", theme::bold_accent())));
     let cpu = if app.hw.cpu.is_empty() {
         format!("{} threads", app.hw.cores)
     } else {
@@ -876,12 +876,12 @@ fn render_status_modal(frame: &mut Frame, area: Rect, app: &App, lair: &Lair) {
                 theme::format_bytes(gpu.total),
                 app.hw.backend
             );
-            lines.push(kv("GPU", desc, MINT));
+            lines.push(kv("GPU", desc, OK));
         }
     }
 
     lines.push(Line::default());
-    lines.push(Line::from(Span::styled(" Loaded Models", theme::bold_teal())));
+    lines.push(Line::from(Span::styled(" Loaded Models", theme::bold_accent())));
     let loaded = lair.models.ps();
     if loaded.is_empty() {
         lines.push(Line::from(Span::styled(
@@ -894,9 +894,9 @@ fn render_status_modal(frame: &mut Frame, area: Rect, app: &App, lair: &Lair) {
             let bar_fill = ((pct as usize) / 10).min(10);
             let bar = format!("{}{}", "▓".repeat(bar_fill), "░".repeat(10 - bar_fill));
             lines.push(Line::from(vec![
-                Span::styled(" ● ", Style::default().fg(MINT)),
+                Span::styled(" ● ", Style::default().fg(OK)),
                 Span::styled(truncate_display(&m.id, 30), theme::bold_ink()),
-                Span::styled(format!("  {bar} {pct}% GPU"), theme::teal()),
+                Span::styled(format!("  {bar} {pct}% GPU"), theme::accent()),
                 Span::styled(
                     format!(" · {} ctx · {}", theme::format_ctx(m.ctx), theme::format_bytes(m.size)),
                     theme::muted(),
@@ -906,19 +906,19 @@ fn render_status_modal(frame: &mut Frame, area: Rect, app: &App, lair: &Lair) {
     }
 
     lines.push(Line::default());
-    lines.push(Line::from(Span::styled(" Session & Environment", theme::bold_teal())));
-    lines.push(kv("Node", app.node_name.clone(), TEAL));
+    lines.push(Line::from(Span::styled(" Session & Environment", theme::bold_accent())));
+    lines.push(kv("Node", app.node_name.clone(), ACCENT));
     lines.push(kv("Workspace", app.workspace_short.clone(), INK));
-    lines.push(kv("Sandbox", app.sandbox_summary.clone(), GOLD));
+    lines.push(kv("Sandbox", app.sandbox_summary.clone(), WARN));
     let peers = lair.peers.found();
     let peer_str = if peers.is_empty() {
         "none discovered".to_owned()
     } else {
         peers.iter().map(|p| format!("{} ({} models)", p.name, p.models.len())).collect::<Vec<_>>().join(", ")
     };
-    lines.push(kv("Tailnet peers", peer_str, if peers.is_empty() { MUTED } else { TEAL }));
+    lines.push(kv("Tailnet peers", peer_str, if peers.is_empty() { MUTED } else { ACCENT }));
     let skills_n = lair.skills.read().unwrap().list().iter().filter(|s| s.enabled).count();
-    lines.push(kv("Skills", format!("{skills_n} enabled"), LAVENDER));
+    lines.push(kv("Skills", format!("{skills_n} enabled"), ACCENT_SOFT));
 
     lines.push(Line::default());
     lines.push(Line::from(Span::styled(" Press Esc or Enter to close", theme::muted())));
@@ -931,11 +931,11 @@ fn render_help_modal(frame: &mut Frame, area: Rect) {
     let block = WidgetBlock::default()
         .borders(Borders::ALL)
         .border_type(BorderType::Rounded)
-        .border_style(Style::default().fg(LAVENDER))
+        .border_style(Style::default().fg(ACCENT_SOFT))
         .style(Style::default().bg(SURFACE))
         .title(Span::styled(
             " lair TUI · Shortcuts & Commands ",
-            Style::default().fg(LAVENDER).add_modifier(Modifier::BOLD),
+            Style::default().fg(ACCENT_SOFT).add_modifier(Modifier::BOLD),
         ));
     let inner = block.inner(modal);
     frame.render_widget(Clear, modal);
@@ -948,7 +948,7 @@ fn render_help_modal(frame: &mut Frame, area: Rect) {
 
     let row = |k: &str, v: &str| {
         Line::from(vec![
-            Span::styled(format!(" {:<14}", k), theme::bold_teal()),
+            Span::styled(format!(" {:<14}", k), theme::bold_accent()),
             Span::styled(v.to_owned(), theme::subtext()),
         ])
     };
@@ -1008,10 +1008,10 @@ fn hud_spans(app: &App, max_w: usize) -> Vec<Span<'static>> {
     // (priority: lower survives narrower terminals, spans), in display order.
     let mut parts: Vec<(u8, Vec<Span<'static>>)> = Vec::new();
     match entry.and_then(|m| m.node.clone()) {
-        Some(peer) => parts.push((0, vec![Span::styled(format!("⇢ {peer}"), theme::violet())])),
+        Some(peer) => parts.push((0, vec![Span::styled(format!("⇢ {peer}"), theme::accent_soft())])),
         None => {
             let here = if app.node_name.is_empty() { "local".to_owned() } else { app.node_name.clone() };
-            parts.push((0, vec![Span::styled("◆ ", theme::teal()), Span::styled(here, theme::subtext())]));
+            parts.push((0, vec![Span::styled("◆ ", theme::accent()), Span::styled(here, theme::subtext())]));
             // Memory and layers are this machine's, so only shown when the model runs here.
             if let Some(mem) = theme::mem_label(&app.hw) {
                 parts.push((2, vec![Span::styled(mem, theme::muted())]));
@@ -1024,11 +1024,11 @@ fn hud_spans(app: &App, max_w: usize) -> Vec<Span<'static>> {
     let live = app.active_turn.as_ref().map_or(0.0, |t| t.live_tps());
     let tps = [live, app.last_tps, entry.map_or(0.0, |m| m.tps)].into_iter().find(|&t| t > 0.0);
     if let Some(tps) = tps {
-        parts.push((1, vec![Span::styled(format!("{tps:.0} tok/s"), theme::teal())]));
+        parts.push((1, vec![Span::styled(format!("{tps:.0} tok/s"), theme::accent())]));
     }
     if app.peer_count > 0 {
         let noun = if app.peer_count == 1 { "peer" } else { "peers" };
-        parts.push((3, vec![Span::styled(format!("⇄ {} {noun}", app.peer_count), theme::teal())]));
+        parts.push((3, vec![Span::styled(format!("⇄ {} {noun}", app.peer_count), theme::accent())]));
     }
     let width = |parts: &[(u8, Vec<Span>)]| -> usize {
         parts.iter().flat_map(|(_, s)| s).map(Span::width).sum::<usize>() + 3 * parts.len().saturating_sub(1)
@@ -1056,9 +1056,9 @@ fn render_prompt_modal(frame: &mut Frame, area: Rect, app: &mut App, lair: &Lair
     let block = WidgetBlock::default()
         .borders(Borders::ALL)
         .border_type(BorderType::Rounded)
-        .border_style(Style::default().fg(TEAL))
+        .border_style(Style::default().fg(ACCENT))
         .style(Style::default().bg(SURFACE))
-        .title(Span::styled(" Last prompt · ↑↓ PgUp PgDn scroll · Esc close ", theme::bold_teal()));
+        .title(Span::styled(" Last prompt · ↑↓ PgUp PgDn scroll · Esc close ", theme::bold_accent()));
     let inner = block.inner(modal);
     frame.render_widget(Clear, modal);
     frame.render_widget(block, modal);
@@ -1106,7 +1106,7 @@ fn render_prompt_modal(frame: &mut Frame, area: Rect, app: &mut App, lair: &Lair
                 let images = if m.images.is_empty() { String::new() } else { format!(" · {} images", m.images.len()) };
                 lines.push(Line::default());
                 lines.push(Line::from(vec![
-                    Span::styled(format!(" {} ", m.role), theme::bold_teal()),
+                    Span::styled(format!(" {} ", m.role), theme::bold_accent()),
                     Span::styled(format!("{n} chars{images}"), theme::muted()),
                 ]));
                 let body = if n > PROMPT_MSG_CHARS {

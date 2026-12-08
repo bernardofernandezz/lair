@@ -1,4 +1,4 @@
-/** The Hearth Monolith emblem: chamfered geometric housing around a lit vermilion core. */
+/** The Hearth Monolith emblem: chamfered geometric housing around a lit indigo core. */
 export function BrandMark({ size = 26, className }: { size?: number; className?: string }) {
   return (
     <svg
@@ -15,7 +15,7 @@ export function BrandMark({ size = 26, className }: { size?: number; className?:
         strokeWidth="2.8"
         strokeLinejoin="round"
       />
-      <rect x="11" y="11" width="10" height="10" rx="2" fill="var(--accent, #e05a2b)" />
+      <rect x="11" y="11" width="10" height="10" rx="2" fill="var(--accent, #7c85e0)" />
     </svg>
   );
 }

@@ -13,7 +13,7 @@ use tokio::task::JoinSet;
 
 use super::BgEvent;
 use super::state::{App, Block};
-use super::theme::{CORAL, GOLD, MINT, TEAL};
+use super::theme::{ACCENT, DANGER, OK, WARN};
 use crate::agent::tools;
 use crate::generation::Reasoning;
 use crate::lair::Lair;
@@ -87,31 +87,31 @@ fn parse(arg: &str) -> Result<Cmd<'_>, &'static str> {
 
 pub fn command(arg: &str, app: &mut App, lair: &Arc<Lair>, tx: &mpsc::UnboundedSender<BgEvent>) {
     match parse(arg) {
-        Err(usage) => app.set_toast(usage, GOLD),
+        Err(usage) => app.set_toast(usage, WARN),
         Ok(Cmd::Run(n, prompt)) => start(n, prompt, app, lair, tx),
         Ok(Cmd::Apply) => apply(app),
         Ok(Cmd::Discard) => match app.best.take() {
             Some(run) => {
                 tokio::task::spawn_blocking(move || run.close());
-                app.push_notice("✕", "dropped all /best attempts", GOLD);
+                app.push_notice("✕", "dropped all /best attempts", WARN);
             }
-            None => app.set_toast("No /best attempts to discard", GOLD),
+            None => app.set_toast("No /best attempts to discard", WARN),
         },
     }
 }
 
 fn start(n: usize, prompt: &str, app: &mut App, lair: &Arc<Lair>, tx: &mpsc::UnboundedSender<BgEvent>) {
     if app.best.is_some() {
-        app.set_toast("A /best run is still open: /best apply or /best discard first", GOLD);
+        app.set_toast("A /best run is still open: /best apply or /best discard first", WARN);
         return;
     }
     let Some(verify) = lair.config().verify.filter(|v| !v.trim().is_empty()) else {
-        app.set_toast("/best needs a verify command: /verify <cmd>, or start lair with --verify <cmd>", GOLD);
+        app.set_toast("/best needs a verify command: /verify <cmd>, or start lair with --verify <cmd>", WARN);
         return;
     };
     // The workspace may be a folder inside the repository; attempts work in the same folder of theirs.
     let Ok(found) = git(&lair.workspace, &["rev-parse", "--show-toplevel", "--show-prefix"], None) else {
-        app.set_toast("/best needs the workspace to be a git repository", GOLD);
+        app.set_toast("/best needs the workspace to be a git repository", WARN);
         return;
     };
     let found = String::from_utf8_lossy(&found).into_owned();
@@ -125,12 +125,12 @@ fn start(n: usize, prompt: &str, app: &mut App, lair: &Arc<Lair>, tx: &mpsc::Unb
             "best of {n}: each attempt starts from HEAD plus your uncommitted tracked changes (untracked files are \
              not copied), then `{verify}` judges it"
         ),
-        TEAL,
+        ACCENT,
     );
     let id = crate::util::random_id();
     let attempts: Vec<Attempt> = (0..n)
         .map(|k| {
-            app.push_notice("◌", label(k, "preparing…"), TEAL);
+            app.push_notice("◌", label(k, "preparing…"), ACCENT);
             let dir = std::env::temp_dir().join(format!("lair-best-{id}-{}", k + 1));
             Attempt { dir, block: app.blocks.len() - 1, done: None }
         })
@@ -312,13 +312,13 @@ pub fn handle(ev: Event, app: &mut App) {
         return; // discarded while it ran
     }
     let (k, done) = match ev {
-        Event::Running(k) => return show(app, k, "◐", "running…", TEAL),
+        Event::Running(k) => return show(app, k, "◐", "running…", ACCENT),
         Event::Done(k, done) => (k, done),
     };
     match &done {
-        Ok(o) if o.passed => show(app, k, "✓", &format!("passed · +{} −{}", o.added, o.removed), MINT),
-        Ok(o) => show(app, k, "✕", &format!("failed verify · +{} −{}", o.added, o.removed), CORAL),
-        Err(e) => show(app, k, "✕", &format!("error: {e}"), CORAL),
+        Ok(o) if o.passed => show(app, k, "✓", &format!("passed · +{} −{}", o.added, o.removed), OK),
+        Ok(o) => show(app, k, "✕", &format!("failed verify · +{} −{}", o.added, o.removed), DANGER),
+        Err(e) => show(app, k, "✕", &format!("error: {e}"), DANGER),
     }
     let Some(run) = app.best.as_mut() else { return };
     run.attempts[k].done = Some(done);
@@ -327,7 +327,7 @@ pub fn handle(ev: Event, app: &mut App) {
     }
     let all = outcomes(run);
     let Some(w) = winner(&all) else {
-        app.push_notice("✕", "no attempt passed verify with changes — /best discard to drop all", CORAL);
+        app.push_notice("✕", "no attempt passed verify with changes — /best discard to drop all", DANGER);
         return;
     };
     let o = all[w].expect("the winner has an outcome");
@@ -340,7 +340,7 @@ pub fn handle(ev: Event, app: &mut App) {
         ),
         o.answer.trim().to_owned(),
     );
-    app.push_notice("★", text, MINT);
+    app.push_notice("★", text, OK);
     if !answer.is_empty() {
         app.push_block(Block::Assistant {
             thinking: String::new(),
@@ -354,30 +354,30 @@ pub fn handle(ev: Event, app: &mut App) {
 
 fn apply(app: &mut App) {
     let Some(run) = &app.best else {
-        return app.set_toast("No /best attempts to apply", GOLD);
+        return app.set_toast("No /best attempts to apply", WARN);
     };
     if run.attempts.iter().any(|a| a.done.is_none()) {
-        return app.set_toast("Attempts are still running: wait, or /best discard", GOLD);
+        return app.set_toast("Attempts are still running: wait, or /best discard", WARN);
     }
     let all = outcomes(run);
     let Some(w) = winner(&all) else {
-        return app.set_toast("No attempt passed: /best discard to drop them", GOLD);
+        return app.set_toast("No attempt passed: /best discard to drop them", WARN);
     };
     let patch = &all[w].expect("the winner has an outcome").patch;
     // Plainly first; a 3-way merge when the workspace moved on since the attempts started.
     let (icon, text, accent) = match git(&run.top, &["apply", "-"], Some(patch)) {
-        Ok(_) => ("✓", format!("applied attempt {}", w + 1), MINT),
+        Ok(_) => ("✓", format!("applied attempt {}", w + 1), OK),
         Err(_) => match git(&run.top, &["apply", "--3way", "-"], Some(patch)) {
-            Ok(_) => ("✓", format!("applied attempt {} with a 3-way merge", w + 1), MINT),
+            Ok(_) => ("✓", format!("applied attempt {} with a 3-way merge", w + 1), OK),
             Err(e) if e.to_string().contains("with conflicts") => {
-                ("!", format!("applied attempt {} with conflicts; resolve the markers: {e:#}", w + 1), GOLD)
+                ("!", format!("applied attempt {} with conflicts; resolve the markers: {e:#}", w + 1), WARN)
             }
             Err(e) => {
                 let text = format!(
                     "could not apply attempt {}: {e:#} — fix it and /best apply again, or /best discard",
                     w + 1
                 );
-                return app.push_notice("✕", text, CORAL);
+                return app.push_notice("✕", text, DANGER);
             }
         },
     };

@@ -40,13 +40,13 @@ for _ns in ("AyatanaAppIndicator3", "AppIndicator3"):
         continue
 
 RUNNING_SVG = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <circle cx="32" cy="32" r="24" fill="#24212c" stroke="#40b8b0" stroke-width="5"/>
-  <ellipse cx="25" cy="23" rx="8" ry="6" fill="#ece9f2" fill-opacity="0.3"/>
+  <circle cx="32" cy="32" r="24" fill="#141517" stroke="#7c85e0" stroke-width="5"/>
+  <ellipse cx="25" cy="23" rx="8" ry="6" fill="#f7f8f8" fill-opacity="0.3"/>
 </svg>
 """
 
 STOPPED_SVG = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <circle cx="32" cy="32" r="24" fill="#24212c" stroke="#6f6a7b" stroke-width="5"/>
+  <circle cx="32" cy="32" r="24" fill="#141517" stroke="#787c84" stroke-width="5"/>
 </svg>
 """
 
