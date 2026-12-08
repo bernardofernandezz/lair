@@ -83,6 +83,13 @@ jobs:
           bun-version: 1.4.4
       - run: bun install --frozen-lockfile && bun run build
         working-directory: web
+      # The C runtime goes inside lair.exe, for Rust and llama.cpp alike (both must agree, or it doesn't
+      # link), so lair starts without the VC++ Redistributable. OpenMP's vcomp140.dll is off in Cargo.toml.
+      - if: runner.os == 'Windows'
+        run: |
+          echo "RUSTFLAGS=-C target-feature=+crt-static" >> "$GITHUB_ENV"
+          echo "LLAMA_STATIC_CRT=1" >> "$GITHUB_ENV"
+          echo "CMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded" >> "$GITHUB_ENV"
       - name: Vulkan SDK
         if: runner.os == 'Windows' && matrix.features == 'vulkan'
         shell: pwsh
