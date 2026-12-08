@@ -63,6 +63,10 @@ struct Cli {
     /// Hugging Face token, for gated or private models
     #[arg(long, env = "HF_TOKEN", hide_env_values = true, global = true)]
     hf_token: Option<String>,
+    /// Hugging Face mirror to use instead of https://huggingface.co (e.g. https://hf-mirror.com); the
+    /// token goes to it alone
+    #[arg(long, env = "HF_ENDPOINT", global = true, value_parser = hub::parse_endpoint)]
+    hf_endpoint: Option<String>,
 }
 
 #[derive(Subcommand)]
@@ -343,6 +347,9 @@ struct ModelArgs {
     /// best one for this machine from Hugging Face, a URL names one, "" never downloads
     #[arg(long, env = "LAIR_DEFAULT_MODEL", default_value = models::AUTO)]
     default_model: String,
+    /// Download the first-run model without asking, even at a terminal
+    #[arg(long)]
+    yes: bool,
 }
 
 impl ModelArgs {
@@ -353,7 +360,7 @@ impl ModelArgs {
             self.models.push(util::ensure_dir(data.join("models"))?);
             self.models.extend(ollama_store::dir());
         }
-        cli::first_run(&self.models, &self.default_model, token).await
+        cli::first_run(&self.models, &self.default_model, token, self.yes).await
     }
 
     /// The engine and the default generation params. `must_chat` refuses to start with no chat model:
@@ -570,8 +577,11 @@ async fn run_tui(mut args: TuiArgs, data: Option<PathBuf>, hf_token: Option<Stri
 
 #[tokio::main]
 async fn main() -> Result<()> {
-    let Cli { cmd, data, hf_token } = Cli::parse();
+    let Cli { cmd, data, hf_token, hf_endpoint } = Cli::parse();
     let token = hf_token.filter(|t| !t.is_empty());
+    if let Some(url) = hf_endpoint.filter(|u| !u.is_empty()) {
+        hub::set_endpoint(url);
+    }
     match cmd {
         Cmd::Chat { mut tui, plain } => {
             if !plain && std::io::stdin().is_terminal() && std::io::stdout().is_terminal() {
@@ -673,10 +683,13 @@ mod tests {
     async fn the_default_model_is_only_fetched_into_an_empty_folder() {
         let dir = temp("first-run");
         let models = [dir.clone()];
-        assert!(cli::first_run(&models, "", None).await.is_ok(), "\"\" never downloads");
-        assert!(cli::first_run(&models, "http://invalid.invalid/model.gguf", None).await.is_err(), "it tried");
+        assert!(cli::first_run(&models, "", None, true).await.is_ok(), "\"\" never downloads");
+        assert!(cli::first_run(&models, "http://invalid.invalid/model.gguf", None, true).await.is_err(), "it tried");
         std::fs::write(dir.join("m.gguf"), b"x").unwrap();
-        assert!(cli::first_run(&models, "http://invalid.invalid/model.gguf", None).await.is_ok(), "it didn't try");
+        assert!(
+            cli::first_run(&models, "http://invalid.invalid/model.gguf", None, true).await.is_ok(),
+            "it didn't try"
+        );
         std::fs::remove_dir_all(&dir).unwrap();
     }
 

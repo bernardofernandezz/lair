@@ -51,17 +51,18 @@ docker compose up                        # NVIDIA GPU via CUDA (RTX 20xx to 50xx
 docker compose --profile cpu up lair-cpu # CPU only
 ```
 
-Open http://localhost:8080 and start chatting. On first run, if no models are found locally (including in `~/.ollama/models`), lair reads your hardware, picks the best model on Hugging Face that fits (up to 6 GB), and downloads it — falling back to Qwen3 4B (~2.5 GB) offline.
+Open http://localhost:8080 and start chatting. On first run, if no models are found locally (including in `~/.ollama/models`), lair reads your hardware, picks the best model on Hugging Face that fits (up to 6 GB), and downloads it — falling back to Qwen3 4B (~2.5 GB) when Hugging Face can't be reached. Machines with 8 GB of RAM or less and no GPU get a small model instead (up to 2 GB, falling back to Qwen3 1.7B, ~1.1 GB). In a terminal it shows the model and its size and asks first (Enter or no answer in 30 seconds means yes; `--yes` skips the question); `--default-model ""` never downloads.
 
-The installers verify `SHA256SUMS` before extracting, install into `~/.local/bin` (`%LOCALAPPDATA%\Programs\lair` on Windows) without root/admin, and automatically pick the Vulkan build on Linux and Windows when a GPU driver is present (NVIDIA, AMD, and Intel — no CUDA required) or the CPU build otherwise. Macs use Metal.
+The installers verify `SHA256SUMS` before extracting, install into `~/.local/bin` (`%LOCALAPPDATA%\Programs\lair` on Windows) without root/admin, and on Linux and Windows automatically pick the CUDA build when an NVIDIA driver is present (`nvidia-smi`), the Vulkan build for other GPUs (AMD and Intel), or the CPU build otherwise; set `LAIR_VARIANT=cuda`, `vulkan`, or `cpu` to choose (`lair update` follows the same rule). The CUDA builds need only the NVIDIA driver, not the CUDA toolkit. Macs use Metal.
 
 - **Desktop mode & autostart:** run `lair app` to open lair in a standalone window, `lair service install` to start it quietly at login, or install the web UI as a PWA — see [Desktop](docs/desktop.md).
+- **Hugging Face blocked?** Set `HF_ENDPOINT=https://hf-mirror.com` (or pass `--hf-endpoint`) and every model listing and download goes through that mirror.
 - **Package managers:** build or run with Nix via [`flake.nix`](flake.nix) (`nix run` / `nix develop`), install with Scoop (`scoop bucket add lair https://github.com/bernardofernandezz/lair`, then `scoop install lair/lair`), or find the Winget and AUR (`lair-bin`) manifests attached to every release (`lair-packaging-manifests.tar.gz`).
 
 ### Windows
 
 - **Native** is the way to use your GPU. Data lives in `%LOCALAPPDATA%\lair`, and agent commands run in PowerShell. Tailnet peers aren't auto-discovered on Windows yet; add them with `--peer`.
-- **WSL** works with the Linux installer and reaches http://localhost:8080 from your Windows browser, using the CPU build (Vulkan inside WSL is emulated and slower than CPU). For an NVIDIA GPU from WSL, use the CUDA image in [Docker](#docker).
+- **WSL** works with the Linux installer and reaches http://localhost:8080 from your Windows browser. With an NVIDIA GPU it installs the CUDA build; otherwise the CPU build (Vulkan inside WSL is emulated and slower than CPU).
 - lair needs the [Visual C++ Redistributable](https://aka.ms/vs/17/release/vc_redist.x64.exe) if Windows reports missing `VCRUNTIME140.dll`, `MSVCP140.dll`, or `VCOMP140.dll`.
 
 ## Switch from Ollama in 30 seconds
@@ -174,7 +175,8 @@ Run `lair serve --help` for the full flag list. Common environment variables:
 | `LAIR_TOKEN` | unset | Require this token on the UI and all APIs (`Authorization: Bearer` or `x-api-key`) |
 | `LAIR_DATA` | `~/.local/share/lair`, `%LOCALAPPDATA%\lair` on Windows | Models, conversations, memory DB, skills, `mcp.json`, and agent workspace |
 | `LAIR_DEFAULT_MODEL` | `auto` | First-run model when empty: `auto` picks the best fit, a `.gguf` URL pins one, `""` disables downloads |
-| `HF_TOKEN` | unset | Hugging Face token for gated or private models (sent only to `huggingface.co`) |
+| `HF_TOKEN` | unset | Hugging Face token for gated or private models (sent only to `huggingface.co`, or to `HF_ENDPOINT`) |
+| `HF_ENDPOINT` | `https://huggingface.co` | Hugging Face mirror for listings and downloads, e.g. `https://hf-mirror.com` (`--hf-endpoint`) |
 | `LAIR_SEARXNG` | unset | SearXNG base URL for the agent's `web_search` tool (JSON output enabled) |
 | `LAIR_PEERS` | unset | Extra lair nodes as comma-separated `host:port` entries |
 | `LAIR_MAX_STEPS` | `20` | Maximum agent tool steps per reply (`--max-steps`) |

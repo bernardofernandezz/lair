@@ -32,7 +32,8 @@ pub struct Config {
     /// Machines of this tailnet skip the token; unset means yes.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub trust_tailnet: Option<bool>,
-    /// Hugging Face token, for gated or private models. Sent to huggingface.co only; never shown again.
+    /// Hugging Face token, for gated or private models. Sent to the Hub only (huggingface.co, or the
+    /// `HF_ENDPOINT` mirror); never shown again.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub hf_token: Option<String>,
     /// Chats recall related past conversations and workspace files; unset means yes.

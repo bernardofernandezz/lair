@@ -10,21 +10,44 @@ use crate::net;
 
 const REPO: &str = "https://github.com/bernardofernandezz/lair";
 
-/// The release asset this binary was built as; the names match release.yml.
-fn asset() -> Result<&'static str> {
+/// The release asset to install here; the names match release.yml. On x86_64 Linux and Windows the
+/// build follows the machine, as the installers do: see [`variant`].
+fn asset() -> Result<String> {
     if cfg!(all(target_os = "macos", target_arch = "aarch64")) {
-        return Ok("lair-macos-arm64");
-    }
-    if cfg!(all(target_os = "linux", target_arch = "x86_64", not(feature = "cuda"))) {
-        return Ok(if cfg!(feature = "vulkan") { "lair-linux-x86_64-vulkan" } else { "lair-linux-x86_64-cpu" });
+        return Ok("lair-macos-arm64".into());
     }
     if cfg!(all(target_os = "linux", target_arch = "aarch64", not(feature = "cuda"), not(feature = "vulkan"))) {
-        return Ok("lair-linux-arm64-cpu");
+        return Ok("lair-linux-arm64-cpu".into());
     }
-    if cfg!(all(target_os = "windows", target_arch = "x86_64", not(feature = "cuda"))) {
-        return Ok(if cfg!(feature = "vulkan") { "lair-windows-x86_64-vulkan" } else { "lair-windows-x86_64-cpu" });
+    let built = if cfg!(feature = "cuda") {
+        "cuda"
+    } else if cfg!(feature = "vulkan") {
+        "vulkan"
+    } else {
+        "cpu"
+    };
+    let asked = std::env::var("LAIR_VARIANT").ok();
+    let nvidia = || Command::new("nvidia-smi").arg("-L").output().is_ok_and(|o| o.status.success());
+    let os = if cfg!(all(target_os = "linux", target_arch = "x86_64")) {
+        "linux"
+    } else if cfg!(all(target_os = "windows", target_arch = "x86_64")) {
+        "windows"
+    } else {
+        bail!("there's no prebuilt release for this build; update it from source ({REPO}#build-from-source)")
+    };
+    Ok(format!("lair-{os}-x86_64-{}", variant(asked.as_deref(), nvidia, built)?))
+}
+
+/// `LAIR_VARIANT` when set; else CUDA where an NVIDIA driver answers, else the build this one is, with
+/// a CUDA build that lost its driver moving to Vulkan.
+fn variant<'a>(asked: Option<&'a str>, nvidia: impl FnOnce() -> bool, built: &'a str) -> Result<&'a str> {
+    match asked.filter(|v| !v.is_empty()) {
+        Some(v @ ("cuda" | "vulkan" | "cpu")) => Ok(v),
+        Some(v) => bail!("LAIR_VARIANT={v} isn't a build; use cuda, vulkan or cpu"),
+        None if nvidia() => Ok("cuda"),
+        None if built == "cuda" => Ok("vulkan"),
+        None => Ok(built),
     }
-    bail!("there's no prebuilt release for this build; update it from source ({REPO}#build-from-source)")
 }
 
 pub async fn run() -> Result<()> {
@@ -55,7 +78,7 @@ pub async fn run() -> Result<()> {
     // Next to the binary, so the final rename stays on one filesystem and replaces it atomically.
     let tmp = dir.join(".lair-update");
     println!("Updating lair {current} → {tag} ({asset})...");
-    let result = install(&http, &format!("{REPO}/releases/download/{tag}"), asset, &tmp, &exe).await;
+    let result = install(&http, &format!("{REPO}/releases/download/{tag}"), &asset, &tmp, &exe).await;
     let _ = std::fs::remove_dir_all(&tmp);
     result.with_context(|| format!("couldn't update {}", exe.display()))?;
     println!("Updated {} to {tag}. Restart any running `lair serve` to use it.", exe.display());
@@ -88,13 +111,28 @@ async fn install(http: &reqwest::Client, base: &str, asset: &str, tmp: &Path, ex
     if !ok {
         bail!("the downloaded binary doesn't run on this machine");
     }
-    if cfg!(windows) {
-        // Windows won't replace a program that is running, but lets it be renamed out of the way.
-        let old = exe.with_extension("exe.old");
-        let _ = std::fs::remove_file(&old);
-        std::fs::rename(exe, &old)?;
+    // What comes with the binary (the CUDA DLLs on Windows) goes next to it first.
+    let dir = exe.parent().context("the lair binary has no parent folder")?;
+    for entry in std::fs::read_dir(tmp)? {
+        let path = entry?.path();
+        if path != archive && path != new && path.is_file() {
+            replace(&path, &dir.join(path.file_name().unwrap_or_default()))?;
+        }
     }
-    std::fs::rename(&new, exe)?;
+    replace(&new, exe)
+}
+
+/// Moves `new` onto `dest`. Windows won't replace a file in use (the running lair.exe, the DLLs it
+/// loaded), but lets it be renamed out of the way.
+fn replace(new: &Path, dest: &Path) -> Result<()> {
+    if cfg!(windows) && dest.exists() {
+        let mut old = dest.file_name().unwrap_or_default().to_owned();
+        old.push(".old");
+        let old = dest.with_file_name(old);
+        let _ = std::fs::remove_file(&old);
+        std::fs::rename(dest, &old)?;
+    }
+    std::fs::rename(new, dest)?;
     Ok(())
 }
 
@@ -133,6 +171,20 @@ mod tests {
         assert!(is_newer("v2.0.0-rc1", "v1.0.0"));
         assert!(is_newer("v1.2.0", "v1.2.0-rc1"), "a release follows its own prerelease");
         assert!(!is_newer("v1.2.0-rc1", "v1.2.0"));
+    }
+
+    #[test]
+    fn the_build_follows_the_nvidia_driver_unless_lair_variant_says_otherwise() {
+        let unasked = |nvidia: bool, built| variant(None, || nvidia, built).unwrap();
+        assert_eq!(unasked(true, "vulkan"), "cuda");
+        assert_eq!(unasked(true, "cpu"), "cuda");
+        assert_eq!(unasked(false, "cpu"), "cpu", "a CPU build stays one: the machine may have no GPU driver");
+        assert_eq!(unasked(false, "vulkan"), "vulkan");
+        assert_eq!(unasked(false, "cuda"), "vulkan", "the NVIDIA driver is gone");
+        let asked = |v| variant(Some(v), || panic!("not asked when LAIR_VARIANT is set"), "vulkan");
+        assert_eq!(asked("cpu").unwrap(), "cpu");
+        assert!(asked("metal").is_err());
+        assert_eq!(variant(Some(""), || true, "cpu").unwrap(), "cuda", "empty is unset");
     }
 
     #[test]
