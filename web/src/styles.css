@@ -3004,7 +3004,12 @@ a.ref-chip {
 
 @media (max-width: 560px) {
   .set-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .set-grid :is(input, select, textarea) {
+    width: 100%;
+    min-width: 0;
   }
 
   .set-grid .hint,
@@ -3040,6 +3045,27 @@ a.ref-chip {
   .starter {
     font-size: 12.5px;
     padding: 7px 11px;
+  }
+}
+
+/* Phones: 44px touch targets, and 16px fields so iOS doesn't zoom on focus. */
+@media (max-width: 640px) {
+  button,
+  select,
+  [role="tab"],
+  label.set-toggle,
+  .sidebar-search-wrap {
+    min-height: 44px;
+  }
+
+  .icon-btn,
+  .attach,
+  .send {
+    min-width: 44px;
+  }
+
+  :root :is(input:not([type="checkbox"], [type="radio"]), select, textarea) {
+    font-size: 16px;
   }
 }
 

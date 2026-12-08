@@ -186,7 +186,7 @@ function Workspace({
   // Remounts the chat on navigation only; creating a conversation mid-turn must not cut the stream.
   const [visit, setVisit] = useState(0);
   const [conversations, setConversations] = useState<Conversation[]>([]);
-  const [open, setOpen] = useState(() => (load("sidebar") || (innerWidth > 900 ? "open" : "closed")) === "open");
+  const [open, setOpen] = useState(() => innerWidth > 900 && load("sidebar") !== "closed");
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsTab, setSettingsTab] = useState<Tab | undefined>();
   // Bumped when a model download finishes, so the chat lists it.
