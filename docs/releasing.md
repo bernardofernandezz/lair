@@ -52,7 +52,8 @@ Pushing any `v*` tag triggers `.github/workflows/release.yml`, which automatical
 5. **Attests SLSA build provenance:** runs `actions/attest-build-provenance@v2` over every `.tar.gz` artifact and `SHA256SUMS`.
 6. **Publishes the release** (`--draft=false`).
 7. **Updates Homebrew:** commits the regenerated `Formula/lair.rb` to `main` using `scripts/brew-formula.sh`.
-8. **Pushes Docker images:** publishes `ghcr.io/bernardofernandezz/lair:{cpu,cuda,vX.Y.Z-cpu,vX.Y.Z-cuda,latest}` (where `latest` points to `cuda`).
+8. **Submits the package-manager manifests:** `packages.yml` commits the Scoop bucket and, when their secrets are set, opens the Winget pull request and pushes `lair-bin` to the AUR (see section 5).
+9. **Pushes Docker images:** publishes `ghcr.io/bernardofernandezz/lair:{cpu,cuda,vX.Y.Z-cpu,vX.Y.Z-cuda,latest}` (where `latest` points to `cuda`).
 
 ---
 
@@ -128,39 +129,17 @@ aur/PKGBUILD                                     # Arch User Repository (lair-bi
 
 Updated automatically on `main` (`Formula/lair.rb`) by the `homebrew` job in `release.yml`. Verify the bot commit and test with `brew upgrade bernardofernandezz/lair/lair`.
 
-### Scoop
+### Scoop, Winget and AUR (`.github/workflows/packages.yml`)
 
-Copy `lair.json` and `lair-cpu.json` into `bucket/` in your Scoop bucket repository (or submit to `ScoopInstaller/Main` once eligible) and push:
+`release.yml` calls `packages.yml` after the Homebrew job. To retry one release by hand: **Actions → packages → Run workflow**, with the tag (`v1.0.0`). Each submission runs only when its secret is set, and otherwise logs a notice and skips:
 
-```bash
-cp manifests-out/lair.json manifests-out/lair-cpu.json /path/to/scoop-bucket/bucket/
-```
+| Target | Secret | What it does |
+| --- | --- | --- |
+| **Scoop** | none (uses `GITHUB_TOKEN`) | Commits `lair.json` and `lair-cpu.json` to `bucket/` on `main`, so `scoop bucket add lair https://github.com/bernardofernandezz/lair` then `scoop install lair/lair` (or `lair/lair-cpu`) work. |
+| **Winget** | `WINGET_TOKEN` | Runs `wingetcreate submit` on `winget/*.yaml`, which forks [`microsoft/winget-pkgs`](https://github.com/microsoft/winget-pkgs) into the token's account and opens the pull request. A classic personal access token with the `public_repo` scope. |
+| **AUR** | `AUR_SSH_PRIVATE_KEY` | In an `archlinux:base-devel` container: clones `ssh://aur@aur.archlinux.org/lair-bin.git`, copies `aur/PKGBUILD`, regenerates `.SRCINFO` with `makepkg --printsrcinfo` and pushes. The private half of an SSH key whose public half is registered on the AUR account that owns `lair-bin`. The first push creates the package. |
 
-### Winget (`microsoft/winget-pkgs`)
-
-Copy `winget/*.yaml` into a fork of [`microsoft/winget-pkgs`](https://github.com/microsoft/winget-pkgs), validate on Windows, and open a pull request:
-
-```powershell
-$dest = "manifests\b\bernardofernandezz\lair\1.0.0"
-New-Item -ItemType Directory -Force -Path $dest | Out-Null
-Copy-Item manifests-out\winget\*.yaml $dest
-winget validate --manifest $dest
-```
-
-### AUR (`lair-bin`)
-
-Clone the AUR package repo, copy `aur/PKGBUILD`, regenerate `.SRCINFO`, test locally on Arch Linux, and push:
-
-```bash
-git clone ssh://aur@aur.archlinux.org/lair-bin.git
-cp manifests-out/aur/PKGBUILD lair-bin/PKGBUILD
-cd lair-bin
-makepkg --printsrcinfo > .SRCINFO
-makepkg -si
-git add PKGBUILD .SRCINFO
-git commit -m "Update lair-bin to 1.0.0"
-git push
-```
+Winget reviewers validate each pull request; watch it after the run. To submit by hand instead, unpack the bundle as above and run `wingetcreate submit --prtitle "New version: bernardofernandezz.lair version 1.0.0" --token <token> manifests-out/winget` on Windows, or for the AUR copy `aur/PKGBUILD` into a clone of `lair-bin`, run `makepkg --printsrcinfo > .SRCINFO` and push.
 
 ### Nix
 

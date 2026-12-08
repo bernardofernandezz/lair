@@ -56,7 +56,7 @@ Open http://localhost:8080 and start chatting. On first run, if no models are fo
 The installers verify `SHA256SUMS` before extracting, install into `~/.local/bin` (`%LOCALAPPDATA%\Programs\lair` on Windows) without root/admin, and automatically pick the Vulkan build on Linux and Windows when a GPU driver is present (NVIDIA, AMD, and Intel — no CUDA required) or the CPU build otherwise. Macs use Metal.
 
 - **Desktop mode & autostart:** run `lair app` to open lair in a standalone window, `lair service install` to start it quietly at login, or install the web UI as a PWA — see [Desktop](docs/desktop.md).
-- **Package managers:** build or run with Nix via [`flake.nix`](flake.nix) (`nix run` / `nix develop`), and find Scoop, Winget, and AUR (`lair-bin`) manifests attached to every release (`lair-packaging-manifests.tar.gz`).
+- **Package managers:** build or run with Nix via [`flake.nix`](flake.nix) (`nix run` / `nix develop`), install with Scoop (`scoop bucket add lair https://github.com/bernardofernandezz/lair`, then `scoop install lair/lair`), or find the Winget and AUR (`lair-bin`) manifests attached to every release (`lair-packaging-manifests.tar.gz`).
 
 ### Windows
 

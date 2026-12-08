@@ -1,6 +1,7 @@
 # On every version tag (git tag -a v1.0.0 -m "Release v1.0.0" && git push origin v1.0.0):
 # builds the binaries install.sh / install.ps1 download, generates SHA256SUMS and packaging
-# manifests, attests SLSA build provenance, updates Formula/lair.rb, and pushes Docker images.
+# manifests, attests SLSA build provenance, updates Formula/lair.rb, submits the manifests
+# (packages.yml), and pushes Docker images.
 # The release stays a draft until SHA256SUMS and attestations are ready: /releases/latest skips
 # drafts, so installers and `lair update` never see a release they can't verify.
 name: release
@@ -266,6 +267,14 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add Formula/lair.rb
           git diff --cached --quiet || { git commit -m "chore: Homebrew formula for $GITHUB_REF_NAME" && git push; }
+
+  # Scoop, Winget and the AUR; each is skipped until its secret is set (docs/releasing.md).
+  packages:
+    needs: [publish, homebrew]
+    uses: ./.github/workflows/packages.yml
+    with:
+      tag: ${{ github.ref_name }}
+    secrets: inherit
 
   image:
     needs: [ci, check]
