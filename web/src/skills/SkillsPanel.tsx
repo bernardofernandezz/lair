@@ -1,44 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Api, IndexEntry, Skill } from "../api";
 import { SkillEditor } from "./SkillEditor";
-import { pick } from "../i18n";
+import { fmt, messages } from "../i18n";
 
-const T = pick({
-  en: {
-    triggers: (w: string) => `Triggers: ${w}`,
-    origin: { builtin: "Built in", extra: "Extra folder", created: "Made here", installed: "Installed" },
-    turnOff: "Turn off", turnOn: "Turn on", edit: "Edit", delete: "Delete",
-    none: "No skills yet. Import a .zip, install one from a link or make one here.",
-    newSkill: "New skill",
-    zip: "Import a .zip from this computer", sending: "Uploading…", choose: "Choose file…", import: "Import",
-    zipHint: "A .zip file with a SKILL.md (or skill.json and prompt.md).",
-    imported: (n: string) => `“${n}” imported from the zip.`,
-    indexFailed: "Couldn't read the index: ",
-    installed: (n: string) => `“${n}” installed.`,
-    fromUrl: "Install from a link", urlPlaceholder: "https://github.com/you/skills/tree/main/my-skill",
-    installing: "Installing…", install: "Install", update: "Update",
-    urlHint: "Takes a .zip, a GitHub folder or the link to a folder with a SKILL.md. Only the SKILL.md is read; scripts are never run.",
-    noIndex1: "To browse a list of skills, set the index above (or start lair with ", noIndex2: ").",
-    emptyIndex: "The index lists no skills.",
-  },
-  pt: {
-    triggers: (w: string) => `Gatilhos: ${w}`,
-    origin: { builtin: "Embutida", extra: "Pasta extra", created: "Criada aqui", installed: "Instalada" },
-    turnOff: "Desligar", turnOn: "Ligar", edit: "Editar", delete: "Excluir",
-    none: "Nenhuma skill ainda. Importe um .zip, instale de um endereço ou crie aqui.",
-    newSkill: "Nova skill",
-    zip: "Importar um .zip do computador", sending: "Enviando…", choose: "Escolher arquivo…", import: "Importar",
-    zipHint: "Um arquivo .zip contendo um SKILL.md (ou skill.json e prompt.md).",
-    imported: (n: string) => `“${n}” importada do zip.`,
-    indexFailed: "Não foi possível ler o índice: ",
-    installed: (n: string) => `“${n}” instalada.`,
-    fromUrl: "Instalar de um endereço", urlPlaceholder: "https://github.com/você/skills/tree/main/minha-skill",
-    installing: "Instalando…", install: "Instalar", update: "Atualizar",
-    urlHint: "Aceita um .zip, uma pasta do GitHub ou o endereço de uma pasta com um SKILL.md. Só o SKILL.md é lido; scripts nunca rodam.",
-    noIndex1: "Para navegar por uma lista de skills, configure o índice aqui acima (ou inicie o lair com ", noIndex2: ").",
-    emptyIndex: "O índice não lista nenhuma skill.",
-  },
-});
+const T = messages("skills");
 
 const ORIGIN: Record<Skill["origin"], string> = T.origin;
 
@@ -96,7 +61,7 @@ export function SkillsTab({ api }: Props) {
               <span className="skill-name">{s.name}</span>
               <span className="badge">{ORIGIN[s.origin]}</span>
               {s.description && <span className="skill-desc">{s.description}</span>}
-              <span className="skill-when">{T.triggers(s.when.join(", "))}</span>
+              <span className="skill-when">{fmt(T.triggers, { words: s.when.join(", ") })}</span>
             </div>
             <div className="skill-actions">
               <button
@@ -141,7 +106,7 @@ function UploadZip({ api, onInstalled }: { api: Api; onInstalled: () => void }) 
     try {
       const s = await api.uploadSkill(f);
       onInstalled();
-      setMessage({ ok: true, text: T.imported(s.name) });
+      setMessage({ ok: true, text: fmt(T.imported, { name: s.name }) });
     } catch (e) {
       setMessage({ ok: false, text: (e as Error).message });
     } finally {
@@ -195,7 +160,7 @@ function IndexSkills({ api, onInstalled }: { api: Api; onInstalled: () => void }
     setMessage(null);
     try {
       const s = await api.installSkill(from);
-      setMessage({ ok: true, text: T.installed(s.name) });
+      setMessage({ ok: true, text: fmt(T.installed, { name: s.name }) });
       setUrl("");
       onInstalled();
       load();

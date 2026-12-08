@@ -24,62 +24,9 @@ import { load, save } from "./storage";
 import { buildTelemetry } from "./telemetry";
 import { Turns } from "./Turns";
 import { addCall, addText, emptyReply, fromStored, setResult, snapshot, type Turn } from "./parts";
-import { pick } from "./i18n";
+import { fmt, messages } from "./i18n";
 
-const T = pick({
-  en: {
-    failed: "Couldn't answer: ",
-    lost: "Lost the connection to lair. What was generated is saved; waiting for the server to come back…",
-    gone: "lair stopped answering. Check that the server is running and reload the page.",
-    workspace: "Local Workspace",
-    openSidebar: "Open sidebar",
-    models: "Models",
-    newChat: "New chat",
-    headline: "Your own AI, on your own metal.",
-    agentHint: "Lets the model use tools: workspace files, the shell, the web and your chats. Risky actions ask you first.",
-    agent: "Agent",
-    chose: (m: string, why: string) => `Auto chose ${m}: ${why}.`,
-    recalled: (n: string) => `Recalled from ${n}`,
-    undone: (paths: string[]) => `Undid the agent's edits to ${paths.join(", ")}.`,
-    undoFailed: "Undo stopped: ",
-    noBigger: (m: string) => `No chat model is bigger than ${m}.`,
-    localModels: (n: number) => `${n} local ${n === 1 ? "model" : "models"}`,
-    nodes: (n: number) => `${n} tailnet ${n === 1 ? "node" : "nodes"}`,
-    threads: (n: number) => `${n} ${n === 1 ? "thread" : "threads"}`,
-    backend: { cuda: "CUDA", vulkan: "Vulkan", metal: "Metal", cpu: "CPU" },
-    starters: [
-      { label: "Review a file in workspace", prompt: "List the workspace files and review the most recent one for bugs or improvements." },
-      { label: "Compare models on this GPU", prompt: "Which model installed on this machine is best for coding vs quick answers, and why?" },
-      { label: "Search past chats with @", prompt: "Summarize what we decided in @ " },
-    ],
-  },
-  pt: {
-    failed: "Não foi possível responder: ",
-    lost: "A conexão com o lair caiu. O que já foi gerado está salvo; esperando o servidor voltar…",
-    gone: "O lair não voltou a responder. Confira se o servidor está rodando e recarregue a página.",
-    workspace: "Espaço Local",
-    openSidebar: "Abrir barra lateral",
-    models: "Modelos",
-    newChat: "Nova conversa",
-    headline: "Sua própria IA, no seu próprio hardware.",
-    agentHint: "Deixa o modelo usar ferramentas: arquivos do workspace, shell, web e suas conversas. Ações arriscadas pedem aprovação.",
-    agent: "Agente",
-    chose: (m: string, why: string) => `O Auto escolheu ${m}: ${why}.`,
-    recalled: (n: string) => `Lembrado de ${n}`,
-    undone: (paths: string[]) => `Desfeitas as edições do agente em ${paths.join(", ")}.`,
-    undoFailed: "O desfazer parou: ",
-    noBigger: (m: string) => `Nenhum modelo de chat é maior que ${m}.`,
-    localModels: (n: number) => `${n} ${n === 1 ? "modelo local" : "modelos locais"}`,
-    nodes: (n: number) => `${n} ${n === 1 ? "nó tailnet" : "nós tailnet"}`,
-    threads: (n: number) => `${n} ${n === 1 ? "thread" : "threads"}`,
-    backend: { cuda: "CUDA", vulkan: "Vulkan", metal: "Metal", cpu: "CPU" },
-    starters: [
-      { label: "Revisar um arquivo no workspace", prompt: "Liste os arquivos do workspace e revise o mais recente em busca de bugs ou melhorias." },
-      { label: "Comparar modelos nesta GPU", prompt: "Qual modelo instalado nesta máquina é melhor para código vs respostas rápidas, e por quê?" },
-      { label: "Buscar conversas com @", prompt: "Resuma o que decidimos em @ " },
-    ],
-  },
-});
+const T = messages("chat");
 
 type Props = {
   api: Api;
@@ -296,7 +243,7 @@ export function Chat({
     if (!conv.current || busy || n < 1) return;
     try {
       const r = await api.undo(conv.current, n);
-      setNote(r.undone.length ? T.undone([...new Set(r.undone.map((e) => e.path))]) : null);
+      setNote(r.undone.length ? fmt(T.undone, { paths: [...new Set(r.undone.map((e) => e.path))].join(", ") }) : null);
       setError(r.error && T.undoFailed + r.error);
     } catch (e) {
       setError(T.undoFailed + (e as Error).message);
@@ -313,7 +260,7 @@ export function Chat({
       await send(lastPrompt.content, lastPrompt.refs ?? [], [], bigger);
     } catch (e) {
       if (e instanceof AuthError) return onAuthLost();
-      setError(T.noBigger(nameOf(model)));
+      setError(fmt(T.noBigger, { model: nameOf(model) }));
     }
   }
 
@@ -335,7 +282,12 @@ export function Chat({
     if (alive.current) setError(T.gone);
   }
 
-  const telemetry = buildTelemetry(hardware, models, peerCount, T);
+  const telemetry = buildTelemetry(hardware, models, peerCount, {
+    backend: T.backend,
+    threads: (n) => fmt(T.threads, { n }),
+    localModels: (n) => fmt(T.localModels, { n }),
+    nodes: (n) => fmt(T.nodes, { n }),
+  });
 
   const composer = (
     <Composer
@@ -447,10 +399,10 @@ export function Chat({
               onOpen={onOpen}
             />
             {note && <p className="hint turn-note">{note}</p>}
-            {route && <p className="hint turn-note">{T.chose(nameOf(route.id), route.why)}</p>}
+            {route && <p className="hint turn-note">{fmt(T.chose, { model: nameOf(route.id), why: route.why })}</p>}
             {recalled.length > 0 && (
               <p className="hint turn-note" title={recalled.map((n) => n.text).join("\n\n")}>
-                {T.recalled([...new Set(recalled.map((n) => n.title || n.ref))].join(", "))}
+                {fmt(T.recalled, { source: [...new Set(recalled.map((n) => n.title || n.ref))].join(", ") })}
               </p>
             )}
             {error && (
@@ -490,7 +442,7 @@ export function Chat({
             )}
             {composer}
             <div className="starters" role="group">
-              {T.starters.map((s) => (
+              {[T.starters.review, T.starters.compare, T.starters.mention].map((s) => (
                 <button
                   key={s.label}
                   type="button"

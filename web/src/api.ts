@@ -1,9 +1,6 @@
-import { pick } from "./i18n";
+import { fmt, messages } from "./i18n";
 
-const T = pick({
-  en: { badToken: "That token doesn't open this server.", lost: "the connection dropped", answered: (s: number) => `The server answered ${s}.` },
-  pt: { badToken: "Esse token não abre este servidor.", lost: "a conexão caiu", answered: (s: number) => `O servidor respondeu ${s}.` },
-});
+const T = messages("api");
 /**
  * `node` is the peer machine the model runs on; absent for this one.
  * `size` is the file's bytes and `ctx` the context it runs with. `quant`, `family` and `params` come from
@@ -200,7 +197,7 @@ async function check(r: Response): Promise<Response> {
   if (r.status === 401) throw new AuthError(T.badToken);
   if (!r.ok) {
     const body = await r.json().catch(() => null);
-    throw new Error(body?.error?.message ?? T.answered(r.status));
+    throw new Error(body?.error?.message ?? fmt(T.answered, { status: String(r.status) }));
   }
   return r;
 }

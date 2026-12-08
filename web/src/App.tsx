@@ -18,24 +18,9 @@ import { Gate } from "./Gate";
 import { newSignal, type OrbSignal } from "./Orb";
 import { watchFavicon } from "./favicon";
 import { applyTheme, load, loadTheme, save, type ThemePref } from "./storage";
-import { pick } from "./i18n";
+import { messages, useLocale } from "./i18n";
 
-const T = pick({
-  en: {
-    offline: "lair server isn't responding",
-    offlineHint1: "Check that ",
-    offlineHint2: " is running on this machine and try again.",
-    retry: "Reconnect",
-    expired: "The token stopped working. Sign in again.",
-  },
-  pt: {
-    offline: "O servidor lair não respondeu",
-    offlineHint1: "Confira se o ",
-    offlineHint2: " está rodando nesta máquina e tente de novo.",
-    retry: "Reconectar",
-    expired: "O token deixou de valer. Entre de novo.",
-  },
-});
+const T = messages("app");
 
 type Phase =
   | { kind: "connecting" }
@@ -60,6 +45,8 @@ export function App() {
   const signal = useRef<OrbSignal>(newSignal());
   const [phase, setPhase] = useState<Phase>({ kind: "connecting" });
   const [theme, setTheme] = useState<ThemePref>(loadTheme);
+  // Every string reads the current language at render, so a switch only needs this re-render.
+  useLocale();
 
   useEffect(() => watchFavicon(() => signal.current), []);
 

@@ -1,55 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
 import type { Api, Pairing } from "../api";
-import { pick } from "../i18n";
+import { fmt, messages } from "../i18n";
 
-const T = pick({
-  en: {
-    title: "Local network",
-    lanOn: "Discovery is on: lair nodes on this network show up below. None is trusted until it is paired.",
-    lanOff1: "Discovery is off. Restart with ",
-    lanOff2: " to find lair nodes on this network; you can still pair with one by its address.",
-    seen: "Seen on this network",
-    noneSeen: "No other lair node answered on this network yet.",
-    paired: "Paired",
-    pairWith: "Pair with",
-    noPaired: "No machine is paired with this one.",
-    showCode: "Pair this machine",
-    newCode: "New code",
-    codeHint: (name: string, left: string) => `Enter it on the other machine within ${left}, with this one's name: ${name}. One use only.`,
-    expired: "The code expired; ask for a new one.",
-    node: "Machine",
-    nodeHint: "Its name as seen on this network, or host:port.",
-    code: "Code",
-    pair: "Pair",
-    pairedWith: (n: string) => `Paired with ${n}; its models show up as model@${n}.`,
-    forget: "Forget",
-    confirmForget: (n: string) => `Forget ${n}? It can't use this machine any more until you pair again.`,
-    forgot: (n: string) => `Forgot ${n}.`,
-  },
-  pt: {
-    title: "Rede local",
-    lanOn: "A descoberta está ligada: os nós lair desta rede aparecem abaixo. Nenhum é confiável antes de parear.",
-    lanOff1: "A descoberta está desligada. Reinicie com ",
-    lanOff2: " para achar nós lair nesta rede; ainda dá para parear com um pelo endereço.",
-    seen: "Vistos nesta rede",
-    noneSeen: "Nenhum outro nó lair respondeu nesta rede ainda.",
-    paired: "Pareadas",
-    pairWith: "Parear com",
-    noPaired: "Nenhuma máquina está pareada com esta.",
-    showCode: "Parear esta máquina",
-    newCode: "Novo código",
-    codeHint: (name: string, left: string) => `Digite-o na outra máquina em até ${left}, com o nome desta: ${name}. Vale uma vez só.`,
-    expired: "O código expirou; peça um novo.",
-    node: "Máquina",
-    nodeHint: "O nome dela visto nesta rede, ou host:porta.",
-    code: "Código",
-    pair: "Parear",
-    pairedWith: (n: string) => `Pareada com ${n}; os modelos dela aparecem como modelo@${n}.`,
-    forget: "Esquecer",
-    confirmForget: (n: string) => `Esquecer ${n}? Ela não poderá mais usar esta máquina até parear de novo.`,
-    forgot: (n: string) => `${n} esquecida.`,
-  },
-});
+const T = messages("pairing");
 
 // shortcut: polls for nodes appearing on mDNS every 5 s while the tab is open; push them if that gets heavy.
 const POLL_MS = 5000;
@@ -86,7 +39,7 @@ export function LanPairing({ api, say, onPaired }: { api: Api; say: (text: strin
     setBusy(true);
     try {
       const { name } = await api.pair(code.replace(/\s/g, ""), node.trim());
-      say(T.pairedWith(name));
+      say(fmt(T.pairedWith, { name }));
       setCode("");
       setNode("");
       refresh();
@@ -98,8 +51,8 @@ export function LanPairing({ api, say, onPaired }: { api: Api; say: (text: strin
     }
   };
   const forget = (name: string) => {
-    if (!confirm(T.confirmForget(name))) return;
-    api.forgetPair(name).then(() => (say(T.forgot(name)), refresh(), onPaired()), fail);
+    if (!confirm(fmt(T.confirmForget, { name }))) return;
+    api.forgetPair(name).then(() => (say(fmt(T.forgot, { name })), refresh(), onPaired()), fail);
   };
 
   if (!info) return null;
@@ -130,7 +83,7 @@ export function LanPairing({ api, say, onPaired }: { api: Api; say: (text: strin
               {shown.code.slice(0, 3)} {shown.code.slice(3)}
             </output>
             <p className="hint" aria-live="polite">
-              {T.codeHint(shown.name, clock(left))}
+              {fmt(T.codeHint, { name: shown.name, left: clock(left) })}
             </p>
           </>
         )}

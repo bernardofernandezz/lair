@@ -1,6 +1,8 @@
 // Per-browser preferences. Storage can be unavailable (private mode, blocked site data); the UI works without it.
 
-type Key = "token" | "model" | "effort" | "sidebar" | "theme";
+import { LOCALES, systemLocale, type Locale } from "./i18n";
+
+type Key = "token" | "model" | "effort" | "sidebar" | "theme" | "lang";
 
 export type ThemePref = "system" | "dark" | "light";
 
@@ -29,3 +31,13 @@ export function applyTheme(pref: ThemePref) {
   if (pref === "system") root.removeAttribute("data-theme");
   else root.setAttribute("data-theme", pref);
 }
+
+export type LangPref = Locale | "system";
+
+export function loadLang(): LangPref {
+  const v = load("lang");
+  return Object.hasOwn(LOCALES, v) ? (v as Locale) : "system";
+}
+
+/** The language a preference means: the saved one, or the browser's when it is "system". */
+export const langOf = (pref: LangPref): Locale => (pref === "system" ? systemLocale() : pref);
