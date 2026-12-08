@@ -29,7 +29,7 @@ pub(crate) fn state(token: Option<&str>) -> Arc<AppState> {
     std::fs::create_dir_all(&workspace).unwrap();
     let lair = Lair::new(Parts {
         engine: crate::engine::tests::test_engine(),
-        peers: Peers::new(PathBuf::new(), 8080, http.clone()),
+        peers: Peers::new(PathBuf::new(), 8080, http.clone(), workspace.join("paired.json")),
         auto_name: "test".into(),
         store: Store::memory(),
         skills: crate::skills::Catalog::off(),
@@ -48,7 +48,7 @@ pub(crate) fn state(token: Option<&str>) -> Arc<AppState> {
         mcp: Default::default(),
     })
     .unwrap();
-    Arc::new(AppState { lair: Arc::new(lair), token: token.map(str::to_owned), addr: "127.0.0.1:0".into() })
+    Arc::new(AppState { lair: Arc::new(lair), token: token.map(str::to_owned), addr: "127.0.0.1:0".into(), lan: false })
 }
 
 /// One request through the whole router; returns status, headers, and JSON (or raw text).
@@ -334,4 +334,59 @@ async fn embeddings_and_memory_with_a_real_model() {
     assert_eq!(call(&s, "DELETE", "/lair/v1/memory", None, None).await.0, StatusCode::NO_CONTENT);
     let (_, m) = call(&s, "GET", "/lair/v1/memory", None, None).await;
     assert_eq!(m["pieces"].as_u64(), Some(0));
+}
+
+/// A request to `/lair/v1/node` from `ip`, as another node asks it.
+async fn ask_node(s: &Arc<AppState>, ip: [u8; 4], bearer: Option<&str>) -> StatusCode {
+    let mut req = Request::builder().uri("/lair/v1/node");
+    if let Some(t) = bearer {
+        req = req.header(header::AUTHORIZATION, format!("Bearer {t}"));
+    }
+    let app = router(s.clone()).layer(MockConnectInfo(SocketAddr::from((ip, 9))));
+    app.oneshot(req.body(Body::empty()).unwrap()).await.unwrap().status()
+}
+
+#[tokio::test]
+async fn on_the_lan_only_a_paired_node_gets_in_and_a_code_pairs_once() {
+    let lan = |token: Option<&str>| {
+        let mut s = Arc::into_inner(state(token)).unwrap();
+        s.lan = true;
+        Arc::new(s)
+    };
+    let (here, other) = ([127, 0, 0, 1], [192, 168, 1, 30]);
+    let open = lan(None);
+    assert_eq!(ask_node(&open, here, None).await, StatusCode::OK, "this machine needs nothing");
+    assert_eq!(ask_node(&open, other, None).await, StatusCode::UNAUTHORIZED, "another one does");
+
+    // A listens for real, so B's server can send it the code; B has no secret, nor A's token.
+    let a = lan(Some("tok"));
+    let b = state(None);
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let at = format!("127.0.0.1:{}", listener.local_addr().unwrap().port());
+    let app = router(a.clone()).into_make_service_with_connect_info::<SocketAddr>();
+    tokio::spawn(async move { axum::serve(listener, app).await });
+
+    assert_eq!(call(&a, "POST", "/lair/v1/pair/code", None, None).await.0, StatusCode::UNAUTHORIZED);
+    let (status, shown) = call(&a, "POST", "/lair/v1/pair/code", Some("tok"), None).await;
+    assert_eq!(status, StatusCode::OK, "{shown}");
+    let code = shown["code"].as_str().unwrap().to_owned();
+    let pair = |code: &str| json!({ "code": code, "node": at });
+    let wrong = if code == "000000" { "000001" } else { "000000" };
+    assert_eq!(call(&b, "POST", "/lair/v1/pair", None, Some(pair(wrong))).await.0, StatusCode::BAD_GATEWAY);
+    let (status, paired) = call(&b, "POST", "/lair/v1/pair", None, Some(pair(&code))).await;
+    assert_eq!((status, paired["name"].as_str()), (StatusCode::OK, Some("test")), "{paired}");
+    assert_eq!(call(&b, "POST", "/lair/v1/pair", None, Some(pair(&code))).await.0, StatusCode::BAD_GATEWAY, "used up");
+
+    let (theirs, ours) = (b.lair.peers.pairs.list(), a.lair.peers.pairs.list());
+    assert_eq!((theirs.len(), ours.len()), (1, 1));
+    assert_eq!((theirs[0].addr.as_str(), ours[0].addr.as_str()), (at.as_str(), "127.0.0.1:8080"));
+    let secret = theirs[0].secret.clone();
+    assert_eq!(ours[0].secret, secret, "both keep the same secret");
+    assert_eq!(ask_node(&a, other, Some(&secret)).await, StatusCode::OK);
+    assert_eq!(ask_node(&a, other, Some("tok")).await, StatusCode::OK);
+    assert_eq!(ask_node(&a, other, Some(&secret[1..])).await, StatusCode::UNAUTHORIZED);
+    assert_eq!(ask_node(&a, here, None).await, StatusCode::UNAUTHORIZED, "the token still guards this machine");
+
+    assert_eq!(call(&a, "DELETE", "/lair/v1/pair/test", Some("tok"), None).await.0, StatusCode::NO_CONTENT);
+    assert_eq!(ask_node(&a, other, Some(&secret)).await, StatusCode::UNAUTHORIZED, "forgotten at once");
 }

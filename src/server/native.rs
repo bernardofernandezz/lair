@@ -68,6 +68,7 @@ pub fn routes(state: &Arc<AppState>) -> Router<Arc<AppState>> {
         .route("/memory/search", get(memory_search))
         .layer(DefaultBodyLimit::max(attach::MAX_UPLOAD + 64 * 1024))
         .merge(settings::routes())
+        .merge(super::pair::routes())
 }
 
 async fn list(State(s): S) -> ApiResult<Json<Vec<Conversation>>> {
@@ -282,7 +283,8 @@ async fn on_node(State(s): S, Query(q): Query<Vec<(String, String)>>, req: Reque
     let Ok(body) = axum::body::to_bytes(req.into_body(), 64 * 1024).await else {
         return bad(anyhow::anyhow!("the request is too large to pass on")).into_response();
     };
-    let mut out = s.lair.http.request(method, format!("{base}{path}")).query(&rest).body(body).timeout(FORWARD_TIMEOUT);
+    let out = s.lair.peers.authed(s.lair.http.request(method, format!("{base}{path}")), &base);
+    let mut out = out.query(&rest).body(body).timeout(FORWARD_TIMEOUT);
     if let Some(kind) = kind {
         out = out.header(header::CONTENT_TYPE, kind);
     }

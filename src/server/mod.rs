@@ -12,6 +12,7 @@ use rust_embed::RustEmbed;
 use serde_json::json;
 
 use crate::lair::Lair;
+use crate::util::constant_time_eq;
 
 #[derive(RustEmbed)]
 #[folder = "web/dist"]
@@ -23,6 +24,7 @@ mod core;
 mod native;
 mod ollama;
 mod openai;
+mod pair;
 mod settings;
 #[cfg(test)]
 pub(crate) mod tests;
@@ -40,6 +42,8 @@ pub struct AppState {
     token: Option<String>,
     /// Where the server listens; the settings UI warns when other machines can't reach it.
     pub addr: String,
+    /// `--lan`: announced on the local network, where only paired nodes get in without the token.
+    pub lan: bool,
 }
 
 /// Every route: the APIs behind the token check, and the web UI for the rest.
@@ -65,7 +69,7 @@ fn router(state: Arc<AppState>) -> Router {
         .fallback(no_route)
         .layer(DefaultBodyLimit::max(API_BODY))
         .layer(cors_layer);
-    let native = native::routes(&state).route_layer(auth).fallback(no_route);
+    let native = native::routes(&state).route_layer(auth).merge(pair::open()).fallback(no_route);
     Router::new().nest("/v1", v1).nest("/api", ollama).nest("/lair/v1", native).fallback(web_ui).with_state(state)
 }
 
@@ -77,9 +81,15 @@ fn save_bench(lair: &Lair) {
     }
 }
 
-pub async fn run(lair: Lair, token: Option<String>, addr: String) -> anyhow::Result<()> {
-    let state = Arc::new(AppState { lair: Arc::new(lair), token, addr: addr.clone() });
+pub async fn run(lair: Lair, token: Option<String>, addr: String, lan: bool) -> anyhow::Result<()> {
+    let state = Arc::new(AppState { lair: Arc::new(lair), token, addr: addr.clone(), lan });
     let lair = state.lair.clone();
+    if lan {
+        match lair.peers.start_lan(&lair.node_name()) {
+            Ok(()) => eprintln!("announced on the local network; pair another node with `lair pair`"),
+            Err(e) => eprintln!("warning: can't use the local network (mDNS): {e:#}"),
+        }
+    }
     tokio::spawn(async move {
         loop {
             lair.peers.refresh(&lair.node_name(), &lair.config().peers).await;
@@ -152,14 +162,16 @@ async fn cors(req: Request, next: Next) -> Response {
     resp
 }
 
-/// With a token set, a request needs it, unless it comes from a machine in this node's tailnet.
+/// With a token set, a request needs it, unless it comes from a machine in this node's tailnet or a
+/// node paired with this one. With `--lan`, every request from another machine needs one of those.
 async fn require_token(
     State(s): State<Arc<AppState>>,
     ConnectInfo(from): ConnectInfo<SocketAddr>,
     req: Request,
     next: Next,
 ) -> Response {
-    if let Some(want) = &s.token {
+    if s.token.is_some() || (s.lan && !from.ip().to_canonical().is_loopback()) {
+        let want = s.token.as_deref().unwrap_or_default().as_bytes();
         let bearer = req
             .headers()
             .get(header::AUTHORIZATION)
@@ -171,8 +183,9 @@ async fn require_token(
         // GLTF textures are fetched by <img>, which cannot send Authorization, so the UI also holds
         // the token in an HttpOnly cookie; its Path=/v1/assets keeps browsers from sending it elsewhere.
         let cookie = cookie_value(&req, "lair_asset").unwrap_or_default();
-        let ok = constant_time_eq(bearer.as_bytes(), want.as_bytes())
-            || constant_time_eq(cookie.as_bytes(), want.as_bytes())
+        let ok = (!want.is_empty()
+            && (constant_time_eq(bearer.as_bytes(), want) || constant_time_eq(cookie.as_bytes(), want)))
+            || s.lair.peers.pairs.trusts(bearer)
             || (s.lair.config().trust_tailnet() && s.lair.peers.trusts(from.ip()).await);
         if !ok {
             // Nested routers see their own part of the path; the dialect is in the whole of it.
@@ -181,10 +194,6 @@ async fn require_token(
         }
     }
     next.run(req).await
-}
-
-fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
-    a.len() == b.len() && a.iter().zip(b).fold(0, |acc, (x, y)| acc | (x ^ y)) == 0
 }
 
 fn cookie_value(req: &Request, name: &str) -> Option<String> {
