@@ -1,21 +1,22 @@
 ---
 import "../styles/global.css";
 import Icons from "../components/Icons.astro";
+import { getAbsoluteLocaleUrl } from "astro:i18n";
+import { LOCALES, locale } from "../i18n";
 
-interface Props {
-  title: string;
-  description: string;
-}
-const { title, description } = Astro.props;
+const { lang, dir, path, t } = locale(Astro.currentLocale);
 const base = import.meta.env.BASE_URL.replace(/\/?$/, "/");
 ---
 <!doctype html>
-<html lang="en">
+<html lang={lang} dir={dir}>
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>{title}</title>
-    <meta name="description" content={description} />
+    <title>{t.meta.title}</title>
+    <meta name="description" content={t.meta.description} />
+    <link rel="canonical" href={getAbsoluteLocaleUrl(path)} />
+    {LOCALES.map((l) => <link rel="alternate" hreflang={l.lang} href={getAbsoluteLocaleUrl(l.path)} />)}
+    <link rel="alternate" hreflang="x-default" href={getAbsoluteLocaleUrl("en")} />
     <meta name="color-scheme" content="dark light" />
     <meta name="theme-color" content="#08090a" />
     <link rel="icon" href={`${base}icon.svg`} type="image/svg+xml" />

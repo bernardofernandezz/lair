@@ -1,23 +1,26 @@
 ---
 import Icon from "./Icon.astro";
 import { FOOTER, VERSION } from "../data/site";
+import { locale } from "../i18n";
+const { t } = locale(Astro.currentLocale);
+const cols = (Object.keys(FOOTER) as (keyof typeof FOOTER)[]).map((k) => ({ ...t.footer.cols[k], hrefs: FOOTER[k] }));
 ---
 <footer>
   <div class="wrap">
     <div class="cols">
       <div class="about">
         <a class="logo" href="#"><Icon name="mark" size={22} />lair</a>
-        <p>Reads your hardware, picks the best model, and turns all your machines into one AI.</p>
+        <p>{t.footer.about}</p>
         <span class="chip"><span class="led" aria-hidden="true"></span>v{VERSION} · MIT</span>
       </div>
-      {FOOTER.map((col) => (
+      {cols.map((col) => (
         <div>
           <h2 class="kicker">{col.title}</h2>
-          <ul>{col.links.map(([label, href]) => <li><a href={href}>{label}</a></li>)}</ul>
+          <ul>{col.links.map((label, i) => <li><a href={col.hrefs[i]}>{label}</a></li>)}</ul>
         </div>
       ))}
     </div>
-    <div class="base"><span>MIT licensed · built on llama.cpp</span><span>This site loads no trackers either.</span></div>
+    <div class="base"><span>{t.footer.license}</span><span>{t.footer.trackers}</span></div>
   </div>
   <div class="word" aria-hidden="true">lair</div>
 </footer>

@@ -1,16 +1,18 @@
 ---
 import Section from "../components/Section.astro";
 import Icon from "../components/Icon.astro";
-import { FEATURES } from "../data/site";
+import { locale } from "../i18n";
+const { t } = locale(Astro.currentLocale);
+const f = t.features;
 ---
-<Section id="features" eyebrow="Everything else" title="One binary.<br />No accounts, no seats, no cloud.">
-  <Fragment slot="lede">Everything here ships in the MIT-licensed release. Run <code>lair serve</code> and open <code>localhost:8080</code>.</Fragment>
+<Section id="features" eyebrow={f.eyebrow} title={f.title}>
+  <Fragment slot="lede" set:html={f.lede} />
   <div class="cols">
-    {FEATURES.map((f, i) => (
+    {f.cols.map((f, i) => (
       <div class="col reveal">
         <div class="top">
           <span class="n">0{i + 1}</span>
-          <span class="count">{f.items.length} features</span>
+          <span class="count">{t.features.count.replace("{n}", String(f.items.length))}</span>
         </div>
         <h3 class="display">{f.title}</h3>
         <p>{f.blurb}</p>
@@ -23,9 +25,9 @@ import { FEATURES } from "../data/site";
 <style>
   .cols { display: grid; grid-template-columns: repeat(3, 1fr); margin-top: 72px; border-top: 1px solid var(--border-strong); }
   .col { padding: 32px 32px 8px; min-width: 0; }
-  .col:first-child { padding-left: 0; }
-  .col:last-child { padding-right: 0; }
-  .col + .col { border-left: 1px solid var(--border); }
+  .col:first-child { padding-inline-start: 0; }
+  .col:last-child { padding-inline-end: 0; }
+  .col + .col { border-inline-start: 1px solid var(--border); }
   .top { display: flex; justify-content: space-between; font: 400 var(--t-meta)/1 var(--mono); color: var(--muted-fg); }
   .n { color: var(--accent); }
   h3 { margin-top: 28px; font-size: var(--d-md); }
@@ -36,6 +38,6 @@ import { FEATURES } from "../data/site";
   @media (max-width: 1000px) {
     .cols { grid-template-columns: 1fr; }
     .col { padding: 32px 0 8px; }
-    .col + .col { border-left: 0; border-top: 1px solid var(--border); }
+    .col + .col { border-inline-start: 0; border-top: 1px solid var(--border); }
   }
 </style>

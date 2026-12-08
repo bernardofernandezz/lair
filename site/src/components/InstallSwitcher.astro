@@ -1,16 +1,18 @@
 ---
 import CopyButton from "./CopyButton.astro";
 import { INSTALLS } from "../data/site";
+import { locale } from "../i18n";
 
 interface Props {
   /** Unique per page: the switcher appears in the hero and again in the closing CTA. */
   id: string;
 }
 const { id } = Astro.props;
+const { t } = locale(Astro.currentLocale);
 const items = INSTALLS.filter((i) => i.featured);
 ---
 <div class="install" data-install>
-  <div class="os-tabs" role="tablist" aria-label="Install method">
+  <div class="os-tabs" role="tablist" aria-label={t.install.method}>
     {items.map((it, n) => (
       <button role="tab" id={`${id}-t-${it.id}`} aria-controls={`${id}-p-${it.id}`} aria-selected={n === 0 ? "true" : "false"} tabindex={n === 0 ? 0 : -1}>
         {it.label}
@@ -23,7 +25,7 @@ const items = INSTALLS.filter((i) => i.featured);
       return (
         <div class="cmd" role="tabpanel" id={`${id}-p-${it.id}`} aria-labelledby={`${id}-t-${it.id}`} hidden={n !== 0}>
           <pre><code>{lines.map((l, i) => <>{i > 0 && "\n"}<span class="p">{it.prompt}</span> {l}</>)}</code></pre>
-          <CopyButton text={lines.join("\n")} label={`Copy ${it.label} install command`} />
+          <CopyButton text={lines.join("\n")} label={t.install.copy.replace("{method}", it.label)} />
         </div>
       );
     })}
@@ -31,7 +33,7 @@ const items = INSTALLS.filter((i) => i.featured);
 </div>
 
 <style>
-  .install { width: 100%; margin: 44px auto 0; max-width: 760px; text-align: left; }
+  .install { width: 100%; margin: 44px auto 0; max-width: 760px; text-align: start; }
   .os-tabs { display: flex; gap: 2px; margin-bottom: 10px; overflow-x: auto; scrollbar-width: none; }
   .os-tabs button {
     white-space: nowrap; border: 0; background: transparent; color: var(--muted-fg); cursor: pointer;

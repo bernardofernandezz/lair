@@ -1,8 +1,10 @@
 ---
 import { CLIENTS } from "../data/site";
+import { locale } from "../i18n";
+const { t } = locale(Astro.currentLocale);
 ---
-<section class="strip" aria-label="Works with">
-  <p class="kicker">Works with the tools you already use</p>
+<section class="strip" aria-label={t.clients.label}>
+  <p class="kicker">{t.clients.kicker}</p>
   <div class="marquee">
     <ul>{CLIENTS.map((c) => <li>{c}<span class="dot" aria-hidden="true"></span></li>)}</ul>
     <ul aria-hidden="true">{CLIENTS.map((c) => <li>{c}<span class="dot"></span></li>)}</ul>
@@ -11,7 +13,7 @@ import { CLIENTS } from "../data/site";
 
 <style>
   .strip { padding: 56px 0 64px; border-bottom: 1px solid var(--border); overflow: hidden; text-align: center; }
-  .marquee { display: flex; margin-top: 28px; overflow: hidden; mask-image: linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent); }
+  .marquee { direction: ltr; display: flex; margin-top: 28px; overflow: hidden; mask-image: linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent); }
   ul { display: flex; flex: none; margin: 0; padding: 0; list-style: none; animation: slide 48s linear infinite; }
   li {
     display: flex; align-items: center; gap: 40px; padding-right: 40px; white-space: nowrap;

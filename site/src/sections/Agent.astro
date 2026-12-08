@@ -1,20 +1,22 @@
 ---
 import Section from "../components/Section.astro";
 import Rows from "../components/Rows.astro";
-import { AGENT_ROWS, MEMORY_ROWS } from "../data/site";
+import { locale } from "../i18n";
+const { t } = locale(Astro.currentLocale);
+const a = t.agent;
 ---
-<Section id="agent" eyebrow="Work" title="An agent that asks before it acts" band>
-  <Fragment slot="lede">Agent mode gets workspace tools, a plan, up to 20 steps and your MCP servers. Memory searches every chat and workspace document, all on device.</Fragment>
+<Section id="agent" eyebrow={a.eyebrow} title={a.title} band>
+  <Fragment slot="lede" set:html={a.lede} />
   <div class="split reveal">
     <div>
-      <h3>Agent</h3>
-      <p class="sub">Reads freely. Writes, runs and fetches only with your approval.</p>
-      <Rows rows={AGENT_ROWS} />
+      <h3>{a.agent.title}</h3>
+      <p class="sub">{a.agent.sub}</p>
+      <Rows rows={a.agent.rows} />
     </div>
     <div>
-      <h3>Memory</h3>
-      <p class="sub">Hybrid search over what you've said and what you've saved.</p>
-      <Rows rows={MEMORY_ROWS} />
+      <h3>{a.memory.title}</h3>
+      <p class="sub">{a.memory.sub}</p>
+      <Rows rows={a.memory.rows} />
     </div>
   </div>
 </Section>
