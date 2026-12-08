@@ -51,7 +51,7 @@ docker compose up                        # NVIDIA GPU via CUDA (RTX 20xx to 50xx
 docker compose --profile cpu up lair-cpu # CPU only
 ```
 
-Open http://localhost:8080 and start chatting. On first run, if no models are found locally (including in `~/.ollama/models`), lair reads your hardware, picks the best model on Hugging Face that fits (up to 6 GB), and downloads it — falling back to Qwen3 4B (~2.5 GB) offline.
+Open http://localhost:8080 and start chatting. On first run, if no models are found locally (including in `~/.ollama/models`), lair reads your hardware, picks the best model on Hugging Face that fits (up to 6 GB), and downloads it — falling back to Qwen3 4B (~2.5 GB) when Hugging Face can't be reached. Machines with 8 GB of RAM or less and no GPU get a small model instead (up to 2 GB, falling back to Qwen3 1.7B, ~1.1 GB). In a terminal it shows the model and its size and asks first (Enter or no answer in 30 seconds means yes; `--yes` skips the question); `--default-model ""` never downloads.
 
 The installers verify `SHA256SUMS` before extracting, install into `~/.local/bin` (`%LOCALAPPDATA%\Programs\lair` on Windows) without root/admin, and on Linux and Windows automatically pick the CUDA build when an NVIDIA driver is present (`nvidia-smi`), the Vulkan build for other GPUs (AMD and Intel), or the CPU build otherwise; set `LAIR_VARIANT=cuda`, `vulkan`, or `cpu` to choose (`lair update` follows the same rule). The CUDA builds need only the NVIDIA driver, not the CUDA toolkit. Macs use Metal.
 

@@ -49,16 +49,28 @@ pub fn parse_endpoint(s: &str) -> Result<String, String> {
     }
 }
 
-/// What a first run downloads when Hugging Face can't be asked for something better.
 const DEFAULT_REPO: &str = "Qwen/Qwen3-4B-GGUF";
+/// Qwen's own 1.7B repo has only Q8_0; unsloth (a trusted publisher) has Q4_K_M.
+const SMALL_REPO: &str = "unsloth/Qwen3-1.7B-GGUF";
 
-pub fn default_model_url() -> String {
-    file_url(DEFAULT_REPO, "Qwen3-4B-Q4_K_M.gguf")
+/// A model a first run can download without asking Hugging Face: repo, file, and its size in bytes.
+pub type Starter = (&'static str, &'static str, u64);
+const DEFAULT_STARTER: Starter = (DEFAULT_REPO, "Qwen3-4B-Q4_K_M.gguf", 2_497_280_256);
+const SMALL_STARTER: Starter = (SMALL_REPO, "Qwen3-1.7B-Q4_K_M.gguf", 1_107_409_472);
+/// RAM at or below which a machine without a GPU counts as small: 8 GB as sold reads as a bit less.
+const SMALL_RAM: u64 = 8 << 30;
+
+/// What a first run may download here: the size the best pick can't pass, and the starter when Hugging
+/// Face can't be asked. A small machine without a GPU gets a ~2B model: a 4B one leaves it little room
+/// for anything else, and replies slowly there.
+pub fn first_run_limits(hw: &Hardware) -> (u64, Starter) {
+    if hw.vram == 0 && hw.ram <= SMALL_RAM { (2_000_000_000, SMALL_STARTER) } else { (6_000_000_000, DEFAULT_STARTER) }
 }
 
 /// Open GGUF repos lair vouches for, smallest first: shown when Hugging Face's listing can't be
 /// reached, and always among the candidates for the recommendation.
 pub const SUGGESTED: &[(&str, &str)] = &[
+    (SMALL_REPO, "Reasons; tiny, for machines without a GPU."),
     ("bartowski/Llama-3.2-3B-Instruct-GGUF", "Small and fast; good for modest machines."),
     (DEFAULT_REPO, "Reasons; lair's default."),
     ("ggml-org/gemma-3-4b-it-GGUF", "Sees images; light."),
@@ -922,6 +934,20 @@ mod tests {
         }
         assert!(is_hf("https://huggingface.co/a/b/resolve/main/m.gguf"));
         assert!(!is_hf("https://huggingface.co.evil.example/m.gguf") && !is_hf("http://huggingface.co/m.gguf"));
+    }
+
+    #[test]
+    fn a_first_run_on_a_small_machine_without_a_gpu_gets_a_small_model() {
+        let (max, (repo, file, size)) = first_run_limits(&machine(0, 8 * GB));
+        assert_eq!((repo, file), (SMALL_REPO, "Qwen3-1.7B-Q4_K_M.gguf"));
+        assert!(size <= max && max <= 2 * GB);
+        assert_eq!(first_run_limits(&machine(0, 7_700_000_000)).1, SMALL_STARTER, "8 GB as the OS reports it");
+        assert_eq!(first_run_limits(&machine(0, 16 * GB)).1, DEFAULT_STARTER);
+        assert_eq!(first_run_limits(&machine(4 * GB, 8 * GB)).1, DEFAULT_STARTER, "a GPU carries the model");
+        assert_eq!(first_run_limits(&machine(0, 16 * GB)).0, 6 * GB);
+        for (repo, ..) in [SMALL_STARTER, DEFAULT_STARTER] {
+            assert!(check_repo(repo).is_ok() && SUGGESTED.iter().any(|(r, _)| *r == repo), "{repo} is curated");
+        }
     }
 
     #[test]
