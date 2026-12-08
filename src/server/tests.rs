@@ -281,10 +281,10 @@ async fn the_agents_file_edits_are_listed_and_undone_newest_first() {
 }
 
 #[tokio::test]
-async fn the_hud_and_escalate_routes_answer_behind_the_token() {
+async fn the_hud_audit_and_escalate_routes_answer_behind_the_token() {
     let s = state(Some("secret"));
     let t = Some("secret");
-    for path in ["/lair/v1/status", "/lair/v1/escalate?model=x"] {
+    for path in ["/lair/v1/status", "/lair/v1/audit", "/lair/v1/escalate?model=x"] {
         assert_eq!(call(&s, "GET", path, None, None).await.0, StatusCode::UNAUTHORIZED, "{path}");
     }
     let (status, hud) = call(&s, "GET", "/lair/v1/status", t, None).await;
@@ -292,6 +292,8 @@ async fn the_hud_and_escalate_routes_answer_behind_the_token() {
     assert_eq!((hud["node"].as_str(), hud["peers"].as_u64()), (Some("test"), Some(0)), "{hud}");
     assert!(hud["loaded"].is_array() && hud["egress"]["badge"].is_string() && hud["egress"]["left"].is_boolean());
     assert_eq!(hud["egress"]["tally"].as_array().map(Vec::len), Some(5), "{hud}");
+    let (status, audit) = call(&s, "GET", "/lair/v1/audit?n=5", t, None).await;
+    assert!(status == StatusCode::OK && audit["entries"].is_array(), "{audit}");
     // Nothing bigger than the largest chat model, nor anything at all without models.
     let largest = crate::models::bigger(&s.lair.models.list(), "").map(|m| m.id.clone()).unwrap_or_default();
     let (status, _) = call(&s, "GET", &format!("/lair/v1/escalate?model={largest}"), t, None).await;

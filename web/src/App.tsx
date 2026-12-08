@@ -271,6 +271,7 @@ function Workspace({
         onTurnEnd={refresh}
         onNew={() => go(null)}
         onAuthLost={onAuthLost}
+        onPrivacy={() => openSettings("privacy")}
         modelsKey={modelsKey}
         onMoreModels={() => openSettings("models")}
       />

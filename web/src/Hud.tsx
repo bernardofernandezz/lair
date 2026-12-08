@@ -17,6 +17,7 @@ const T = pick({
     cantUndo: "What run_command did can't be undone.",
     escalate: "Bigger model",
     escalateHint: "Retry the last prompt on the largest model available, here or on a peer",
+    privacy: "What left this machine; open Privacy",
   },
   pt: {
     hud: "Onde esta conversa roda",
@@ -31,6 +32,7 @@ const T = pick({
     cantUndo: "O que o run_command fez não dá para desfazer.",
     escalate: "Modelo maior",
     escalateHint: "Tenta a última pergunta de novo no maior modelo disponível, aqui ou num peer",
+    privacy: "O que saiu desta máquina; abre Privacidade",
   },
 });
 
@@ -48,11 +50,12 @@ type Props = {
   onUndo: (n: number) => void;
   /** Absent when there is nothing to retry. */
   onEscalate?: () => void;
+  onPrivacy: () => void;
 };
 
 /** The live strip under the composer: where the model runs, memory, GPU layers, speed, peers, the file edits
- *  that can be undone. Parts that say least drop first on narrow screens. */
-export function Hud({ api, model, tps, edits, busy, onUndo, onEscalate }: Props) {
+ *  that can be undone, and the egress meter. Parts that say least drop first on narrow screens. */
+export function Hud({ api, model, tps, edits, busy, onUndo, onEscalate, onPrivacy }: Props) {
   const [st, setSt] = useState<Status | null>(null);
   useEffect(() => {
     let live = true;
@@ -90,6 +93,9 @@ export function Hud({ api, model, tps, edits, busy, onUndo, onEscalate }: Props)
           ⇡ {T.escalate}
         </button>
       )}
+      <button type="button" className={`hud-btn hud-egress${st.egress.left ? " is-left" : ""}`} title={T.privacy} onClick={onPrivacy}>
+        {st.egress.badge}
+      </button>
     </div>
   );
 }

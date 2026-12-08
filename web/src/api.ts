@@ -125,6 +125,8 @@ export type Edit = { call: string; tool: string; path: string; created: boolean;
 export type Egress = { badge: string; left: boolean; tally: { name: string; requests: number; bytes: number }[] };
 /** The HUD: this node, its memory use (`VRAM 5.0/8.0 GB`), the models in its memory and the peers online. */
 export type Status = { node: string; memory: string | null; loaded: LoadedModel[]; peers: number; verify: string | null; egress: Egress };
+/** One tool the agent ran, from `<data>/audit.jsonl`; `at` is Unix seconds. */
+export type AuditEntry = { at: number; conv: string; tool: string; subject: string; arguments: unknown; status: ToolStatus; sandbox?: string };
 
 /** Who a node on the tailnet says it is. */
 export type NodeInfo = { name: string; version: string; models: ModelInfo[]; active?: number };
@@ -284,6 +286,8 @@ export function client(token: string) {
     /** The biggest chat model past `model`, here or on a peer; throws when there is none. */
     escalate: (model: string) => get<{ model: string }>(`/lair/v1/escalate?model=${encodeURIComponent(model)}`),
     status: () => get<Status>("/lair/v1/status"),
+    /** The newest `n` tool calls the agent made, newest first; `path` is null when the log is off. */
+    audit: (n = 50) => get<{ path: string | null; entries: AuditEntry[] }>(`/lair/v1/audit?n=${n}`),
     /** Answers a tool call that is waiting for the user. */
     approve: (callId: string, d: { allow: boolean; always?: boolean }) =>
       send<void>("POST", `/lair/v1/approvals/${encodeURIComponent(callId)}`, d),

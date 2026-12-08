@@ -1027,7 +1027,7 @@ code {
   pointer-events: none;
 }
 
-/* HUD strip under the composer: where the model runs, edits to undo */
+/* HUD strip under the composer: where the model runs, edits to undo, egress */
 
 .hud {
   position: relative;
@@ -1068,6 +1068,16 @@ code {
 .hud-btn:not(:disabled):hover {
   border-color: var(--line-strong);
   color: var(--ink);
+}
+
+.hud-egress {
+  border-color: color-mix(in oklab, var(--ok) 45%, transparent);
+  color: var(--ok);
+}
+
+.hud-egress.is-left {
+  border-color: color-mix(in oklab, var(--warn) 45%, transparent);
+  color: var(--warn);
 }
 
 .hud-panel {
@@ -1128,6 +1138,32 @@ code {
 
 .hud-panel > .hint {
   margin: 6px 6px 2px;
+}
+
+.audit-list {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+}
+
+.audit-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--line);
+}
+
+.audit-list code {
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 @media (max-width: 560px) {
@@ -2458,10 +2494,13 @@ a.ref-chip {
   display: flex;
   gap: 4px;
   margin-bottom: 18px;
+  overflow-x: auto;
   border-bottom: 1px solid var(--line);
+  scrollbar-width: none;
 }
 
 .tabs button {
+  flex: none;
   margin-bottom: -1px;
   padding: 9px 14px;
   border: 0;

@@ -102,6 +102,8 @@ type Props = {
   onTurnEnd: () => void;
   onNew: () => void;
   onAuthLost: () => void;
+  /** Opens the privacy settings: what left this machine and what the agent did. */
+  onPrivacy: () => void;
   /** Opens the place to download more models. */
   onMoreModels?: () => void;
   /** Changes when the set of models on disk changed. */
@@ -126,6 +128,7 @@ export function Chat({
   onTurnEnd,
   onNew,
   onAuthLost,
+  onPrivacy,
   onMoreModels,
   modelsKey,
 }: Props) {
@@ -466,6 +469,7 @@ export function Chat({
               busy={busy}
               onUndo={undo}
               onEscalate={lastPrompt && escalate}
+              onPrivacy={onPrivacy}
             />
           </div>
         </>

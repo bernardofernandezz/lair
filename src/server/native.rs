@@ -57,6 +57,7 @@ pub fn routes(state: &Arc<AppState>) -> Router<Arc<AppState>> {
         .route("/conversations/{id}/undo", post(undo))
         .route("/escalate", get(escalate))
         .route("/status", get(status))
+        .route("/audit", get(audit_log))
         .route("/approvals/{id}", post(approve))
         .route("/node", get(node))
         .route("/generate", post(generate))
@@ -212,6 +213,21 @@ async fn status(State(s): S) -> Json<Value> {
         "verify": s.lair.config().verify,
         "egress": { "badge": badge, "left": left, "tally": tally },
     }))
+}
+
+#[derive(Deserialize)]
+struct AuditQuery {
+    n: Option<usize>,
+}
+
+/// The newest entries of the agent's audit log, newest first, as `lair audit` lists them.
+async fn audit_log(Query(q): Query<AuditQuery>) -> ApiResult<Json<Value>> {
+    let Some(path) = crate::audit::path() else {
+        return Ok(Json(json!({ "path": null, "entries": [] })));
+    };
+    let mut entries = crate::audit::recent(path, q.n.unwrap_or(50).clamp(1, 500))?;
+    entries.reverse();
+    Ok(Json(json!({ "path": path.display().to_string(), "entries": entries })))
 }
 
 async fn skills(State(s): S) -> Json<Vec<Skill>> {
