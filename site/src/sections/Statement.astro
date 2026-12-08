@@ -1,0 +1,43 @@
+---
+import Icon from "../components/Icon.astro";
+
+const text =
+  "Your prompts, your files and your models belong on hardware you own. So lair sends nothing you didn't ask for, runs the best model each machine can hold, and lets every computer you own share the work.";
+const words = text.split(" ");
+// Words light up one after another as the quote scrolls through the middle of the screen.
+const range = (i: number) => {
+  const from = 18 + (i / words.length) * 34;
+  return `cover ${from.toFixed(2)}% cover ${(from + 4).toFixed(2)}%`;
+};
+---
+<section class="statement">
+  <figure class="wrap">
+    <p class="kicker">Why lair exists</p>
+    <blockquote>
+      <p>
+        {words.map((w, i) => <><span class="w" style={`animation-range:${range(i)}`}>{w}</span> </>)}
+      </p>
+    </blockquote>
+    <figcaption>
+      <Icon name="mark" size={22} />
+      <span class="who">lair</span>
+      <span class="what">MIT licensed · zero telemetry</span>
+    </figcaption>
+  </figure>
+</section>
+
+<style>
+  .statement { padding: 160px 0; border-bottom: 1px solid var(--border); text-align: center; }
+  blockquote { margin: 32px auto 0; view-timeline: --statement block; }
+  blockquote p { margin: 0 auto; max-width: 28ch; font-size: var(--d-md); font-weight: 550; line-height: 1.18; letter-spacing: -0.028em; text-wrap: balance; }
+  @supports (animation-timeline: view()) {
+    @media (prefers-reduced-motion: no-preference) {
+      .w { animation: lit linear both; animation-timeline: --statement; }
+    }
+  }
+  @keyframes lit { from { color: color-mix(in oklab, var(--fg) 18%, transparent); } to { color: var(--fg); } }
+  figcaption { display: flex; align-items: center; justify-content: center; gap: 12px; margin-top: 36px; }
+  .who { font-size: var(--t-small); font-weight: 600; }
+  .what { font: 400 var(--t-meta)/1 var(--mono); color: var(--fg-2); }
+  @media (max-width: 640px) { .statement { padding: 112px 0; } }
+</style>

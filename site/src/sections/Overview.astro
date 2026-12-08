@@ -1,0 +1,58 @@
+---
+import Icon, { type IconName } from "../components/Icon.astro";
+
+const cards: { icon: IconName; title: string; body: string; links: [string, string, string][] }[] = [
+  {
+    icon: "chip", title: "Runtime",
+    body: "Fits the best model to the machine it's on, then serves it on every API your tools expect.",
+    links: [["From Ollama", "#ollama", "zero re-downloads"], ["Integrations", "#integrate", "OpenAI · Anthropic · Ollama"], ["Mesh", "#mesh", "all machines, one AI"]],
+  },
+  {
+    icon: "bot", title: "Workspace",
+    body: "Chat, an agent that asks before it acts, and memory across every conversation. On device.",
+    links: [["Agent & memory", "#agent", "tools, MCP, search"], ["Security", "#trust", "sandbox · approvals"], ["Install", "#install", "one line, no root"]],
+  },
+];
+---
+<section class="overview">
+  <div class="wrap grid">
+    {cards.map((c) => (
+      <article class="card surface reveal">
+        <div class="icon"><Icon name={c.icon} size={20} /></div>
+        <h2 class="display">{c.title}</h2>
+        <p>{c.body}</p>
+        <ul>
+          {c.links.map(([label, href, note]) => (
+            <li><a href={href}><span>{label}</span><small>{note}</small><Icon name="arrow" size={15} /></a></li>
+          ))}
+        </ul>
+      </article>
+    ))}
+  </div>
+</section>
+
+<style>
+  .overview { padding: 120px 0; border-bottom: 1px solid var(--border); }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+  .card { padding: 36px 36px 20px; display: flex; flex-direction: column; }
+  .icon {
+    display: grid; place-items: center; width: 40px; height: 40px; border-radius: 10px; color: var(--accent);
+    background: var(--accent-soft); box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--accent) 30%, transparent);
+  }
+  h2 { margin-top: 28px; font-size: var(--d-sm); }
+  p { margin: 10px 0 0; color: var(--fg-2); max-width: 44ch; }
+  ul { list-style: none; margin: 28px 0 0; padding: 0; }
+  li + li { border-top: 1px solid var(--border); }
+  li:first-child { border-top: 1px solid var(--border-strong); }
+  a { display: flex; align-items: center; gap: 12px; padding: 14px 0; font-weight: 500; }
+  small { margin-left: auto; font: 400 var(--t-meta)/1 var(--mono); color: var(--muted-fg); }
+  a :global(svg) { color: var(--faint); transition: transform 0.2s var(--ease), color 0.2s; }
+  a:hover :global(svg) { color: var(--fg); transform: translateX(3px); }
+  @media (max-width: 900px) { .grid { grid-template-columns: 1fr; } }
+  @media (max-width: 640px) {
+    .overview { padding: 80px 0; }
+    .card { padding: 28px 22px 12px; }
+    small { display: none; }
+    a :global(svg) { margin-left: auto; }
+  }
+</style>
