@@ -1,22 +1,41 @@
 ---
 import Icon from "../components/Icon.astro";
 import InstallSwitcher from "../components/InstallSwitcher.astro";
+import { REPO } from "../data/site";
 ---
 <section class="cta">
   <div class="wrap">
-    <Icon name="mark" size={56} />
-    <h2>Your hardware. Your models.<br /><span class="dim">One AI across every machine.</span></h2>
+    <div class="mark"><Icon name="mark" size={44} /></div>
+    <h2 class="display"><span class="volume">Your hardware. Your models.</span> <span class="volume dim">One AI across every machine.</span></h2>
+    <div class="ctas">
+      <a class="btn btn-pro" href="#install">Install lair</a>
+      <a class="btn btn-ghost" href={REPO}><Icon name="gh" size={17} />Star on GitHub</a>
+    </div>
     <InstallSwitcher id="cta" />
   </div>
 </section>
 
 <style>
-  .cta { position: relative; overflow: hidden; padding: 140px 0 120px; text-align: center; border-bottom: 1px solid var(--line); }
+  .cta { position: relative; overflow: hidden; padding: 160px 0 144px; text-align: center; border-bottom: 1px solid var(--border); }
   .cta::before {
     content: ""; position: absolute; inset: 0; pointer-events: none;
-    background: radial-gradient(ellipse 50% 60% at 50% 100%, color-mix(in oklab, var(--accent) 16%, transparent), transparent 70%);
+    background:
+      radial-gradient(ellipse 40% 50% at 50% 100%, var(--accent-soft), transparent 70%),
+      radial-gradient(50% 40% at 50% 30%, rgb(255 255 255 / 0.04), transparent 70%);
   }
-  .wrap { position: relative; }
-  h2 { margin: 28px auto 0; max-width: 820px; font-size: clamp(36px, 5vw, 60px); line-height: 1.04; letter-spacing: -0.03em; font-weight: 650; text-wrap: balance; }
-  .dim { color: var(--ink-muted); }
+  .cta::after {
+    content: ""; position: absolute; inset: 0; pointer-events: none; opacity: 0.5;
+    background-image: linear-gradient(var(--border) 1px, transparent 1px), linear-gradient(90deg, var(--border) 1px, transparent 1px);
+    background-size: 56px 56px;
+    mask-image: radial-gradient(ellipse 60% 70% at 50% 100%, #000, transparent 75%);
+  }
+  .wrap { position: relative; z-index: 1; }
+  .mark {
+    display: inline-grid; place-items: center; width: 84px; height: 84px; border-radius: 22px;
+    background: linear-gradient(to bottom, var(--card-2), var(--card)); box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.08), 0 0 0 1px var(--border-strong), var(--lift);
+  }
+  h2 { margin: 36px auto 0; max-width: 20ch; font-size: var(--d-xl); line-height: 1.02; }
+  h2 span { display: block; }
+  .ctas { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin-top: 44px; }
+  @media (max-width: 640px) { .cta { padding: 112px 0 96px; } }
 </style>

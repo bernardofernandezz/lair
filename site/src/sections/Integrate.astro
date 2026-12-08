@@ -3,13 +3,13 @@ import Section from "../components/Section.astro";
 import Rows from "../components/Rows.astro";
 import { doc } from "../data/site";
 ---
-<Section id="integrate" eyebrow="Integrate" title="Point the tools you already use at one port">
+<Section id="integrate" eyebrow="Integrate" title="Point the tools you already use at one port" band>
   <Fragment slot="lede">OpenAI, Ollama and Anthropic APIs on <code>:8080</code> with CORS, tool calling on any chat model, grammar-constrained JSON and local embeddings.</Fragment>
-  <div class="split">
+  <div class="split reveal">
     <div>
       <h3>Claude Code, locally</h3>
       <p class="sub">Native Messages API with streaming, tools, thinking and images.</p>
-      <pre class="code"><span class="p">$</span> lair serve --ctx 32768
+      <pre class="code term-box"><span class="p">$</span> lair serve --ctx 32768
 <span class="p">$</span> ANTHROPIC_BASE_URL=http://localhost:8080 \
   ANTHROPIC_API_KEY=local claude
 
@@ -20,7 +20,7 @@ import { doc } from "../data/site";
     <div>
       <h3>Any OpenAI SDK</h3>
       <p class="sub">Change the base URL. Keep your code.</p>
-      <pre class="code"><span class="k">from</span> openai <span class="k">import</span> OpenAI
+      <pre class="code term-box"><span class="k">from</span> openai <span class="k">import</span> OpenAI
 
 client = OpenAI(base_url=<span class="s">"http://localhost:8080/v1"</span>,
                 api_key=<span class="s">"local"</span>)

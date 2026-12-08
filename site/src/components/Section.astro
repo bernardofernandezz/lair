@@ -1,36 +1,30 @@
 ---
-/** A page section: eyebrow + big title on the left, lede on the right, content below. */
+/** A page section: mono label, display title on the left (7fr), lede on the right (5fr), content below. */
 interface Props {
   id: string;
   eyebrow: string;
   title: string;
+  /** Faint card-tinted band, used on alternating sections. */
+  band?: boolean;
 }
-const { id, eyebrow, title } = Astro.props;
+const { id, eyebrow, title, band } = Astro.props;
 ---
-<section class="sec" id={id}>
+<section class:list={["sec", { band }]} id={id}>
   <div class="wrap">
+    <p class="label">{eyebrow}</p>
     <div class="head">
-      <div>
-        <div class="eyebrow">{eyebrow}</div>
-        <h2 set:html={title} />
-      </div>
-      <p><slot name="lede" /></p>
+      <h2 class="display" set:html={title} />
+      <p class="lead"><slot name="lede" /></p>
     </div>
     <slot />
   </div>
 </section>
 
 <style>
-  .sec { border-bottom: 1px solid var(--line); padding: 120px 0; }
-  .head { display: grid; grid-template-columns: 1.1fr 1fr; gap: 48px 80px; align-items: end; }
-  .head > * { min-width: 0; }
-  .eyebrow { display: flex; align-items: center; gap: 12px; font: 500 13px/1 var(--mono); color: var(--ink-muted); margin-bottom: 28px; }
-  .eyebrow::after { content: ""; width: 48px; height: 1px; background: var(--line-strong); }
-  h2 { margin: 0; font-size: clamp(36px, 5vw, 60px); line-height: 1.04; letter-spacing: -0.03em; font-weight: 650; text-wrap: balance; }
-  p { margin: 0; font-size: 19px; line-height: 1.6; color: var(--ink-muted); text-wrap: pretty; }
+  .sec { border-bottom: 1px solid var(--border); padding: 144px 0; }
+  .band { background: color-mix(in oklab, var(--card-2) 40%, transparent); }
+  .head { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 32px; align-items: end; margin-top: 24px; }
+  h2 { font-size: var(--d-lg); max-width: 18ch; }
   @media (max-width: 1000px) { .head { grid-template-columns: 1fr; } }
-  @media (max-width: 640px) {
-    .sec { padding: 88px 0; }
-    p { font-size: 17px; }
-  }
+  @media (max-width: 640px) { .sec { padding: 96px 0; } }
 </style>

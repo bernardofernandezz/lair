@@ -1,61 +1,94 @@
 ---
-import Icon from "../components/Icon.astro";
+import Icon, { type IconName } from "../components/Icon.astro";
 import InstallSwitcher from "../components/InstallSwitcher.astro";
 import Demo from "../components/Demo.astro";
 import { REPO } from "../data/site";
+
+/** Each mode swaps the headline and flips the demo below to the matching session (`demo` = its tab id). */
+const modes: { id: string; label: string; icon: IconName; demo: string; top: string; dim: string; lede: string }[] = [
+  {
+    id: "local", label: "Local AI", icon: "chip", demo: "hw",
+    top: "Your hardware picks the model.", dim: "Your machines become one AI.",
+    lede: "lair reads your CPU, RAM and every GPU, downloads the best model that fits, and serves it with <strong>OpenAI, Ollama and Anthropic APIs</strong> on one port. Built on llama.cpp. Nothing leaves hardware you own.",
+  },
+  {
+    id: "ollama", label: "Ollama drop-in", icon: "swap", demo: "ol",
+    top: "Switch from Ollama", dim: "without re-downloading a thing.",
+    lede: "lair reads <code>~/.ollama/models</code> in place and answers the same <strong>/api</strong> calls on port 11434. Your clients don't notice the swap. Your models get fitted to your VRAM.",
+  },
+  {
+    id: "mesh", label: "Mesh", icon: "mesh", demo: "mesh",
+    top: "Every machine you own,", dim: "one AI across your tailnet.",
+    lede: "Nodes on Tailscale find each other, trust requests through <code>tailscale whois</code>, and route each message to the <strong>biggest fast model</strong> that's free right now.",
+  },
+];
 ---
 <section class="hero">
-  <div class="wrap frame">
-    <div class="copy">
-      <span class="pill"><span class="led" aria-hidden="true"></span><span>Zero telemetry · MIT licensed<span class="hide-sm"> · one Rust binary</span></span></span>
-      <h1>Your hardware picks the model.<br /><span class="dim">Your machines become one AI.</span></h1>
-      <p class="lede">lair reads your CPU, RAM and every GPU, downloads the best model that fits, and serves it with <strong>OpenAI, Ollama and Anthropic APIs</strong> on one port. Built on llama.cpp. Nothing leaves hardware you own.</p>
-      <InstallSwitcher id="hero" />
-      <div class="ctas">
-        <a class="btn btn-ink" href={REPO}><Icon name="gh" size={19} />View on GitHub</a>
-        <a class="btn btn-line" href="#ollama">Switch from Ollama<Icon name="arrow" /></a>
-      </div>
-      <ul class="facts">
-        <li><Icon name="chip" size={16} />Metal · Vulkan · CUDA · CPU</li>
-        <li><Icon name="box" size={16} />Linux · macOS · Windows</li>
-        <li><Icon name="seal" size={16} />SHA-256 verified, SLSA provenance</li>
-      </ul>
+  <div class="wrap copy">
+    <div class="seg modes" role="tablist" aria-label="What lair is for">
+      {modes.map((m, n) => (
+        <button role="tab" id={`hm-${m.id}`} aria-controls={`hp-${m.id}`} data-demo={m.demo} aria-selected={n === 0 ? "true" : "false"} tabindex={n === 0 ? 0 : -1}>
+          <Icon name={m.icon} size={15} />{m.label}
+        </button>
+      ))}
     </div>
-    <Demo />
+    <div class="panels">
+      {modes.map((m, n) => {
+        const Tag = n === 0 ? "h1" : "p";
+        return (
+          <div role="tabpanel" id={`hp-${m.id}`} aria-labelledby={`hm-${m.id}`} hidden={n !== 0}>
+            <Tag class="display title"><span class="volume">{m.top}</span> <span class="volume dim">{m.dim}</span></Tag>
+            <p class="lead" set:html={m.lede} />
+          </div>
+        );
+      })}
+    </div>
+    <div class="ctas">
+      <a class="btn btn-pro" href="#install"><Icon name="mark" size={20} />Install lair</a>
+      <a class="btn btn-ghost" href={REPO}><Icon name="gh" size={17} />View on GitHub<Icon name="arrow" size={15} /></a>
+    </div>
+    <InstallSwitcher id="hero" />
+    <ul class="facts">
+      <li><Icon name="chip" size={14} />Metal · Vulkan · CUDA · CPU</li>
+      <li><Icon name="box" size={14} />Linux · macOS · Windows</li>
+      <li><Icon name="seal" size={14} />SHA-256 verified · SLSA provenance</li>
+      <li><span class="led" aria-hidden="true"></span>Zero telemetry · MIT</li>
+    </ul>
   </div>
+  <div class="wrap"><Demo /></div>
 </section>
 
 <style>
-  .hero { position: relative; border-bottom: 1px solid var(--line); overflow: hidden; }
-  .hero::before {
-    content: ""; position: absolute; inset: 0; pointer-events: none; opacity: 0.55;
-    background-image: radial-gradient(var(--line-strong) 1px, transparent 1px);
-    background-size: 28px 28px;
-    mask-image: radial-gradient(ellipse 70% 55% at 50% 30%, black, transparent 80%);
+  .hero { position: relative; overflow: hidden; border-bottom: 1px solid var(--border); }
+  .copy { position: relative; display: flex; flex-direction: column; align-items: center; text-align: center; padding-top: 96px; }
+  /* All headlines share one grid cell so the tallest sets the height and switching never shifts the page. */
+  .panels { display: grid; margin-top: 40px; }
+  .panels > * { grid-area: 1 / 1; }
+  .panels > [hidden] { display: block; visibility: hidden; }
+  .title { font-size: var(--d-lg); line-height: 1.06; font-weight: 600; max-width: 22ch; margin: 0 auto; }
+  .title span { display: block; }
+  .lead { margin: 28px auto 0; max-width: 56ch; text-wrap: balance; }
+  .lead :global(strong) { color: var(--fg); font-weight: 600; }
+  .ctas { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin-top: 36px; }
+  .ctas .btn { height: 48px; padding: 0 20px; }
+  .facts {
+    display: flex; flex-wrap: wrap; justify-content: center; gap: 10px 28px; margin: 32px 0 0; padding: 0; list-style: none;
+    font: 400 var(--t-meta)/1.4 var(--mono); color: var(--muted-fg);
   }
-  .frame { position: relative; border-inline: 1px solid var(--line); padding-top: 88px; }
-  .copy { text-align: center; padding-inline: 24px; }
-  .pill {
-    display: inline-flex; align-items: center; gap: 10px;
-    padding: 6px 14px; border: 1px solid var(--line-strong); border-radius: var(--r-md);
-    background: var(--surface); font-size: 14px; color: var(--ink-muted);
-  }
-  h1 {
-    margin: 28px auto 0; max-width: 1000px;
-    font-size: clamp(38px, 5.6vw, 64px); line-height: 1.02; letter-spacing: -0.035em; font-weight: 650;
-    text-wrap: balance;
-  }
-  .dim { color: var(--ink-muted); }
-  .lede { margin: 26px auto 0; max-width: 640px; font-size: 19px; line-height: 1.6; color: var(--ink-muted); text-wrap: pretty; }
-  .lede strong { color: var(--ink); font-weight: 600; }
-  .ctas { display: flex; justify-content: center; gap: 12px; margin-top: 22px; flex-wrap: wrap; }
-  .facts { display: flex; justify-content: center; flex-wrap: wrap; gap: 8px 28px; margin: 30px 0 0; padding: 0; list-style: none; font-size: 15px; color: var(--ink-muted); }
   .facts li { display: flex; align-items: center; gap: 8px; }
-  .facts :global(svg) { color: var(--ink-faint); }
+  .facts :global(svg) { color: var(--faint); }
   @media (max-width: 640px) {
-    .frame { padding-top: 88px; border-inline: 0; }
-    .lede { font-size: 17px; }
-    .pill { font-size: 13px; }
-    .hide-sm { display: none; }
+    .copy { padding-top: 72px; }
+    .ctas { flex-direction: column; width: 100%; }
+    .ctas .btn { width: 100%; }
+    .modes [role="tab"] { padding: 0 12px; }
   }
 </style>
+
+<script>
+  import { tabs, showControlled } from "../scripts/tabs";
+  tabs(document.querySelector(".hero .modes")!, (tab) => {
+    showControlled(tab);
+    document.getElementById(`t-${tab.dataset.demo}`)?.click();
+  });
+</script>

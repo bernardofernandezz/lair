@@ -4,34 +4,37 @@ import Icon from "../components/Icon.astro";
 import CopyButton from "../components/CopyButton.astro";
 import { INSTALLS, REPO } from "../data/site";
 ---
-<Section id="install" eyebrow="Install" title="One line, or your package manager">
+<Section id="install" eyebrow="Install" title="One line, or your package manager" band>
   <Fragment slot="lede">Installs into your user folder without root. Picks Vulkan when a GPU driver is present, Metal on Apple Silicon, CPU otherwise.</Fragment>
-  <div class="list">
+  <div class="list surface reveal">
     {INSTALLS.map((it) => (
       <div class="row">
-        <h4>{it.label}<small>{it.note}</small></h4>
-        <pre>{it.lines.join("\n")}</pre>
+        <h3>{it.label}<small>{it.note}</small></h3>
+        <pre class="term-box"><code>{it.lines.map((l, i) => <>{i > 0 && "\n"}<span class="p">{it.prompt}</span> {l}</>)}</code></pre>
         <CopyButton text={it.lines.join("\n")} label={`Copy ${it.label} install command`} />
       </div>
     ))}
     <div class="row">
-      <h4>Scoop · Winget · AUR<small>manifests on every release</small></h4>
-      <pre><span class="f">lair-packaging-manifests.tar.gz · AUR package</span> lair-bin</pre>
-      <a class="icon-btn" href={`${REPO}/releases`} aria-label="Open releases"><Icon name="arrow" size={17} /></a>
+      <h3>Scoop · Winget · AUR<small>manifests on every release</small></h3>
+      <pre class="term-box"><span class="f">lair-packaging-manifests.tar.gz · AUR package</span> lair-bin</pre>
+      <a class="icon-btn" href={`${REPO}/releases`} aria-label="Open releases"><Icon name="arrow" size={16} /></a>
     </div>
   </div>
 </Section>
 
 <style>
-  .list { margin-top: 72px; border-top: 1px solid var(--line); }
-  .row { display: grid; grid-template-columns: 240px 1fr auto; gap: 24px; align-items: center; padding: 22px 0; border-bottom: 1px solid var(--line); }
+  .list { margin-top: 72px; padding: 8px 20px; }
+  .row { display: grid; grid-template-columns: 220px 1fr auto; gap: 20px; align-items: center; padding: 18px 0; }
+  .row + .row { border-top: 1px solid var(--border); }
   .row > * { min-width: 0; }
-  h4 { margin: 0; font-size: 21px; font-weight: 600; letter-spacing: -0.015em; }
-  small { display: block; margin-top: 4px; font-size: 13.5px; font-weight: 400; letter-spacing: 0; color: var(--ink-muted); }
-  pre { margin: 0; font: 13.5px/1.7 var(--mono); overflow-x: auto; white-space: pre; }
-  .f { color: var(--ink-faint); }
+  h3 { margin: 0; font-size: var(--t-body); font-weight: 600; letter-spacing: -0.01em; }
+  small { display: block; margin-top: 4px; font: 400 11px/1.4 var(--mono); color: var(--muted-fg); }
+  pre { margin: 0; padding: 12px 16px; font: var(--t-meta)/1.8 var(--mono); overflow-x: auto; white-space: pre; scrollbar-width: thin; }
+  .p { color: #a9b0f0; user-select: none; }
+  .f { color: #5a5e66; }
   @media (max-width: 1000px) {
     .row { grid-template-columns: 1fr auto; }
-    h4 { grid-column: 1 / -1; }
+    h3 { grid-column: 1 / -1; }
   }
+  @media (max-width: 640px) { .list { padding: 4px 14px; } }
 </style>

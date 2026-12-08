@@ -2,30 +2,27 @@
 import { CLIENTS } from "../data/site";
 ---
 <section class="strip" aria-label="Works with">
-  <div class="label">Works with</div>
+  <p class="kicker">Works with the tools you already use</p>
   <div class="marquee">
-    <ul>{CLIENTS.map((c) => <li>{c}</li>)}</ul>
-    <ul aria-hidden="true">{CLIENTS.map((c) => <li>{c}</li>)}</ul>
+    <ul>{CLIENTS.map((c) => <li>{c}<span class="dot" aria-hidden="true"></span></li>)}</ul>
+    <ul aria-hidden="true">{CLIENTS.map((c) => <li>{c}<span class="dot"></span></li>)}</ul>
   </div>
 </section>
 
 <style>
-  .strip { border-bottom: 1px solid var(--line); display: flex; align-items: center; overflow: hidden; }
-  .label {
-    flex: none; position: relative; z-index: 1; background: var(--bg); border-right: 1px solid var(--line);
-    padding: 30px 28px 30px max(16px, calc((100vw - var(--wrap)) / 2));
-    font: 500 12px/1.4 var(--mono); letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink-faint);
+  .strip { padding: 56px 0 64px; border-bottom: 1px solid var(--border); overflow: hidden; text-align: center; }
+  .marquee { display: flex; margin-top: 28px; overflow: hidden; mask-image: linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent); }
+  ul { display: flex; flex: none; margin: 0; padding: 0; list-style: none; animation: slide 48s linear infinite; }
+  li {
+    display: flex; align-items: center; gap: 40px; padding-right: 40px; white-space: nowrap;
+    font-size: var(--d-sm); font-weight: 500; letter-spacing: -0.02em; color: var(--fg-2);
   }
-  .marquee { display: flex; overflow: hidden; mask-image: linear-gradient(90deg, transparent, black 6%, black 94%, transparent); }
-  ul {
-    display: flex; flex: none; gap: 48px; padding: 0 24px; margin: 0; list-style: none;
-    animation: slide 38s linear infinite; font-size: 20px; font-weight: 600; color: var(--ink-muted); white-space: nowrap;
-  }
+  .dot { width: 4px; height: 4px; border-radius: 50%; background: var(--muted-fg); }
+  .marquee:hover ul { animation-play-state: paused; }
   @keyframes slide { to { transform: translateX(-100%); } }
-  @media (max-width: 640px) { .label { display: none; } }
   @media (prefers-reduced-motion: reduce) {
-    .marquee { padding-block: 24px; }
-    ul { flex-wrap: wrap; flex: 1; row-gap: 8px; }
+    ul { flex-wrap: wrap; justify-content: center; flex: 1; row-gap: 8px; }
     ul[aria-hidden] { display: none; }
+    .marquee { mask-image: none; }
   }
 </style>

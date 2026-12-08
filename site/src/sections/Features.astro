@@ -1,35 +1,41 @@
 ---
 import Section from "../components/Section.astro";
+import Icon from "../components/Icon.astro";
 import { FEATURES } from "../data/site";
 ---
 <Section id="features" eyebrow="Everything else" title="One binary.<br />No accounts, no seats, no cloud.">
   <Fragment slot="lede">Everything here ships in the MIT-licensed release. Run <code>lair serve</code> and open <code>localhost:8080</code>.</Fragment>
-  <div class="list">
-    {FEATURES.map((f) => (
-      <div class="feat">
-        <div>
-          <h4>{f.title}<span>{f.items.length}</span></h4>
-          <p>{f.blurb}</p>
+  <div class="cols">
+    {FEATURES.map((f, i) => (
+      <div class="col reveal">
+        <div class="top">
+          <span class="n">0{i + 1}</span>
+          <span class="count">{f.items.length} features</span>
         </div>
-        <ul>{f.items.map((i) => <li>{i}</li>)}</ul>
+        <h3 class="display">{f.title}</h3>
+        <p>{f.blurb}</p>
+        <ul>{f.items.map((item) => <li><Icon name="check" size={14} />{item}</li>)}</ul>
       </div>
     ))}
   </div>
 </Section>
 
 <style>
-  .list { margin-top: 72px; border-top: 1px solid var(--line); }
-  .feat { display: grid; grid-template-columns: 1fr 2.4fr; gap: 40px; padding: 36px 0; border-bottom: 1px solid var(--line); }
-  h4 { margin: 0; font-size: 21px; font-weight: 600; letter-spacing: -0.015em; }
-  h4 span { color: var(--ink-faint); font-weight: 400; margin-left: 8px; font-size: 16px; }
-  p { margin: 8px 0 0; color: var(--ink-muted); font-size: 15.5px; }
-  ul { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0 28px; margin: 0; padding: 0; list-style: none; }
-  li { padding: 12px 0; border-bottom: 1px solid var(--line); font-size: 15.5px; }
-  li:nth-last-child(-n + 3) { border-bottom: 0; }
-  @media (max-width: 1000px) { .feat { grid-template-columns: 1fr; gap: 20px; } }
-  @media (max-width: 640px) {
-    ul { grid-template-columns: 1fr; }
-    li:nth-last-child(-n + 3) { border-bottom: 1px solid var(--line); }
-    li:last-child { border-bottom: 0; }
+  .cols { display: grid; grid-template-columns: repeat(3, 1fr); margin-top: 72px; border-top: 1px solid var(--border-strong); }
+  .col { padding: 32px 32px 8px; min-width: 0; }
+  .col:first-child { padding-left: 0; }
+  .col:last-child { padding-right: 0; }
+  .col + .col { border-left: 1px solid var(--border); }
+  .top { display: flex; justify-content: space-between; font: 400 var(--t-meta)/1 var(--mono); color: var(--muted-fg); }
+  .n { color: var(--accent); }
+  h3 { margin-top: 28px; font-size: var(--d-md); }
+  p { margin: 10px 0 0; color: var(--fg-2); }
+  ul { list-style: none; margin: 24px 0 0; padding: 0; }
+  li { display: flex; align-items: center; gap: 10px; padding: 11px 0; border-top: 1px solid var(--border); font-size: var(--t-body); }
+  li :global(svg) { color: var(--ok); flex: none; }
+  @media (max-width: 1000px) {
+    .cols { grid-template-columns: 1fr; }
+    .col { padding: 32px 0 8px; }
+    .col + .col { border-left: 0; border-top: 1px solid var(--border); }
   }
 </style>

@@ -25,5 +25,6 @@ export function tabs(list: Element, onSelect: (tab: HTMLElement) => void) {
 export const showControlled = (tab: HTMLElement) => {
   const target = document.getElementById(tab.getAttribute("aria-controls") ?? "");
   if (!target?.parentElement) return;
+  target.parentElement.dataset.switched = ""; // panels only animate after a real switch, never on first paint
   for (const p of target.parentElement.querySelectorAll<HTMLElement>(':scope > [role="tabpanel"]')) p.hidden = p !== target;
 };
