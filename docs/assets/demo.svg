@@ -3,11 +3,11 @@
   <desc id="lair-demo-desc">Terminal and hardware overview showing one-line install, RTX 4090 Vulkan GPU detection, mac-studio tailnet peer, automatic Hugging Face model selection with 94 tok/s estimate, and OpenAI, Ollama, Anthropic and Web UI endpoints on port 8080.</desc>
   <defs>
     <filter id="win-shadow" x="-6%" y="-6%" width="112%" height="118%">
-      <feDropShadow dx="0" dy="14" stdDeviation="16" flood-color="#080706" flood-opacity="0.45"/>
+      <feDropShadow dx="0" dy="14" stdDeviation="16" flood-color="#000000" flood-opacity="0.45"/>
     </filter>
     <style>
-      .mono { font-family: ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace; }
-      .sans { font-family: "Bricolage Grotesque", system-ui, -apple-system, "Segoe UI", sans-serif; }
+      .mono { font-family: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace; }
+      .sans { font-family: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif; }
       .l1 { opacity: 1; animation: reveal 9s ease-out infinite; }
       .l2 { opacity: 1; animation: reveal 9s ease-out infinite 0.5s; }
       .l3 { opacity: 1; animation: reveal 9s ease-out infinite 1.0s; }
@@ -33,96 +33,96 @@
     </style>
   </defs>
 
-  <!-- Main machined basalt window -->
+  <!-- Main graphite window -->
   <g filter="url(#win-shadow)">
-    <rect x="14" y="10" width="832" height="416" rx="14" fill="#11100e" stroke="#2c2722" stroke-width="1.2"/>
+    <rect x="14" y="10" width="832" height="416" rx="14" fill="#08090a" stroke="#26272b" stroke-width="1.2"/>
   </g>
 
   <!-- Title bar -->
-  <path d="M 14 24 Q 14 10 28 10 L 832 10 Q 846 10 846 24 L 846 48 L 14 48 Z" fill="#161412"/>
-  <line x1="14" y1="48" x2="846" y2="48" stroke="#2a2621" stroke-width="1"/>
-  <circle cx="36" cy="29" r="5" fill="#d45247" opacity="0.85"/>
-  <circle cx="53" cy="29" r="5" fill="#d49b38" opacity="0.85"/>
-  <circle cx="70" cy="29" r="5" fill="#4a9e6f" opacity="0.85"/>
+  <path d="M 14 24 Q 14 10 28 10 L 832 10 Q 846 10 846 24 L 846 48 L 14 48 Z" fill="#0e0f11"/>
+  <line x1="14" y1="48" x2="846" y2="48" stroke="#232427" stroke-width="1"/>
+  <circle cx="36" cy="29" r="5" fill="#eb5757" opacity="0.85"/>
+  <circle cx="53" cy="29" r="5" fill="#f2b544" opacity="0.85"/>
+  <circle cx="70" cy="29" r="5" fill="#40b884" opacity="0.85"/>
 
   <!-- Hearth Monolith brand emblem + title -->
   <g transform="translate(382, 19)">
-    <path d="M5.5 1.5h9L18.5 5.5v9l-4 4h-9l-4-4v-9l4-4Z" fill="none" stroke="#f3efe7" stroke-width="2" stroke-linejoin="round"/>
-    <rect x="6.5" y="6.5" width="7" height="7" rx="1.4" fill="#e05a2b"/>
+    <path d="M5.5 1.5h9L18.5 5.5v9l-4 4h-9l-4-4v-9l4-4Z" fill="none" stroke="#f7f8f8" stroke-width="2" stroke-linejoin="round"/>
+    <rect x="6.5" y="6.5" width="7" height="7" rx="1.4" fill="#7c85e0"/>
   </g>
-  <text x="410" y="34" class="sans" font-size="14" font-weight="800" fill="#f3efe7" letter-spacing="-0.02em">lair</text>
-  <text x="440" y="34" class="mono" font-size="11.5" fill="#a1988b">local · zero telemetry</text>
+  <text x="410" y="34" class="sans" font-size="14" font-weight="800" fill="#f7f8f8" letter-spacing="-0.02em">lair</text>
+  <text x="440" y="34" class="mono" font-size="11.5" fill="#8a8f98">local · zero telemetry</text>
 
   <!-- Live status badge -->
-  <rect x="748" y="20" width="82" height="19" rx="6" fill="#1a1815" stroke="#2f4d3b" stroke-width="1"/>
-  <circle cx="760" cy="29.5" r="3.2" fill="#4a9e6f" class="pulse"/>
-  <text x="769" y="33" class="mono" font-size="10.5" font-weight="600" fill="#4a9e6f">:8080 UP</text>
+  <rect x="748" y="20" width="82" height="19" rx="6" fill="#141517" stroke="#1f4a37" stroke-width="1"/>
+  <circle cx="760" cy="29.5" r="3.2" fill="#40b884" class="pulse"/>
+  <text x="769" y="33" class="mono" font-size="10.5" font-weight="600" fill="#40b884">:8080 UP</text>
 
   <!-- Step 1: One-line install & serve -->
   <g class="l1">
-    <text x="34" y="76" class="mono" font-size="12.5" font-weight="700" fill="#e05a2b">$</text>
-    <text x="48" y="76" class="mono" font-size="12.5" fill="#f3efe7">curl -fsSL https://raw.githubusercontent.com/bernardofernandezz/lair/main/install.sh | sh &amp;&amp; lair serve</text>
-    <rect x="795" y="65" width="7" height="13" rx="1" fill="#e05a2b" class="caret"/>
-    <text x="34" y="96" class="mono" font-size="11.5" fill="#a1988b">Installed ~/.local/bin/lair (SHA-256 verified) · probing hardware &amp; tailnet...</text>
+    <text x="34" y="76" class="mono" font-size="12.5" font-weight="700" fill="#7c85e0">$</text>
+    <text x="48" y="76" class="mono" font-size="12.5" fill="#f7f8f8">curl -fsSL https://raw.githubusercontent.com/bernardofernandezz/lair/main/install.sh | sh &amp;&amp; lair serve</text>
+    <rect x="795" y="65" width="7" height="13" rx="1" fill="#7c85e0" class="caret"/>
+    <text x="34" y="96" class="mono" font-size="11.5" fill="#8a8f98">Installed ~/.local/bin/lair (SHA-256 verified) · probing hardware &amp; tailnet...</text>
   </g>
 
   <!-- Step 2: Hardware & Tailnet cards -->
   <g class="l2">
-    <rect x="34" y="112" width="388" height="86" rx="10" fill="#1a1815" stroke="#39342d" stroke-width="1"/>
-    <text x="48" y="131" class="sans" font-size="10.5" font-weight="700" fill="#a1988b" letter-spacing="0.08em">THIS MACHINE · HARDWARE DETECTED</text>
-    <rect x="344" y="119" width="64" height="18" rx="6" fill="#2a1d17" stroke="#6a3724" stroke-width="1"/>
-    <text x="376" y="131.5" text-anchor="middle" class="mono" font-size="10.5" font-weight="600" fill="#e05a2b">VULKAN</text>
-    <text x="48" y="155" class="sans" font-size="15" font-weight="700" fill="#f3efe7">NVIDIA RTX 4090 · 24 GB VRAM</text>
-    <text x="48" y="175" class="mono" font-size="11.5" fill="#a1988b">16 threads · 64 GB RAM · 36/36 GPU layers · 32k ctx</text>
-    <circle cx="404" cy="184" r="3" fill="#4a9e6f"/>
+    <rect x="34" y="112" width="388" height="86" rx="10" fill="#141517" stroke="#2e2f33" stroke-width="1"/>
+    <text x="48" y="131" class="sans" font-size="10.5" font-weight="700" fill="#8a8f98" letter-spacing="0.08em">THIS MACHINE · HARDWARE DETECTED</text>
+    <rect x="344" y="119" width="64" height="18" rx="6" fill="#191b33" stroke="#3d4387" stroke-width="1"/>
+    <text x="376" y="131.5" text-anchor="middle" class="mono" font-size="10.5" font-weight="600" fill="#7c85e0">VULKAN</text>
+    <text x="48" y="155" class="sans" font-size="15" font-weight="700" fill="#f7f8f8">NVIDIA RTX 4090 · 24 GB VRAM</text>
+    <text x="48" y="175" class="mono" font-size="11.5" fill="#8a8f98">16 threads · 64 GB RAM · 36/36 GPU layers · 32k ctx</text>
+    <circle cx="404" cy="184" r="3" fill="#40b884"/>
 
-    <rect x="438" y="112" width="388" height="86" rx="10" fill="#1a1815" stroke="#2a2621" stroke-width="1"/>
-    <text x="452" y="131" class="sans" font-size="10.5" font-weight="700" fill="#a1988b" letter-spacing="0.08em">TAILNET PEER · AUTO-DISCOVERED</text>
-    <rect x="752" y="119" width="60" height="18" rx="6" fill="#1d2b23" stroke="#2f4d3b" stroke-width="1"/>
-    <text x="782" y="131.5" text-anchor="middle" class="mono" font-size="10.5" font-weight="600" fill="#4a9e6f">METAL</text>
-    <text x="452" y="155" class="sans" font-size="15" font-weight="700" fill="#f3efe7">mac-studio · 64 GB Unified</text>
-    <text x="452" y="175" class="mono" font-size="11.5" fill="#a1988b">tailscale whois trusted · Qwen3-30B-A3B@mac-studio</text>
-    <circle cx="808" cy="184" r="3" fill="#4a9e6f"/>
+    <rect x="438" y="112" width="388" height="86" rx="10" fill="#141517" stroke="#232427" stroke-width="1"/>
+    <text x="452" y="131" class="sans" font-size="10.5" font-weight="700" fill="#8a8f98" letter-spacing="0.08em">TAILNET PEER · AUTO-DISCOVERED</text>
+    <rect x="752" y="119" width="60" height="18" rx="6" fill="#10261c" stroke="#1f4a37" stroke-width="1"/>
+    <text x="782" y="131.5" text-anchor="middle" class="mono" font-size="10.5" font-weight="600" fill="#40b884">METAL</text>
+    <text x="452" y="155" class="sans" font-size="15" font-weight="700" fill="#f7f8f8">mac-studio · 64 GB Unified</text>
+    <text x="452" y="175" class="mono" font-size="11.5" fill="#8a8f98">tailscale whois trusted · Qwen3-30B-A3B@mac-studio</text>
+    <circle cx="808" cy="184" r="3" fill="#40b884"/>
   </g>
 
   <!-- Step 3: Auto-picked best model & speed estimate -->
   <g class="l3">
-    <rect x="34" y="212" width="792" height="106" rx="10" fill="#161412" stroke="#2a2621" stroke-width="1"/>
-    <text x="48" y="232" class="sans" font-size="10.5" font-weight="700" fill="#a1988b" letter-spacing="0.08em">AUTO-PICKED BEST MODEL FROM HUGGING FACE</text>
-    <rect x="742" y="219" width="70" height="18" rx="6" fill="#2a1d17" stroke="#6a3724" stroke-width="1"/>
-    <text x="777" y="231.5" text-anchor="middle" class="mono" font-size="10.5" font-weight="600" fill="#e05a2b">BEST PICK</text>
+    <rect x="34" y="212" width="792" height="106" rx="10" fill="#0e0f11" stroke="#232427" stroke-width="1"/>
+    <text x="48" y="232" class="sans" font-size="10.5" font-weight="700" fill="#8a8f98" letter-spacing="0.08em">AUTO-PICKED BEST MODEL FROM HUGGING FACE</text>
+    <rect x="742" y="219" width="70" height="18" rx="6" fill="#191b33" stroke="#3d4387" stroke-width="1"/>
+    <text x="777" y="231.5" text-anchor="middle" class="mono" font-size="10.5" font-weight="600" fill="#7c85e0">BEST PICK</text>
 
-    <text x="48" y="258" class="mono" font-size="13.5" font-weight="700" fill="#f3efe7">Qwen/Qwen3-30B-A3B-GGUF</text>
-    <text x="276" y="258" class="mono" font-size="12" fill="#a1988b">Q4_K_M · MoE (3B active) · fits 100% on GPU</text>
+    <text x="48" y="258" class="mono" font-size="13.5" font-weight="700" fill="#f7f8f8">Qwen/Qwen3-30B-A3B-GGUF</text>
+    <text x="276" y="258" class="mono" font-size="12" fill="#8a8f98">Q4_K_M · MoE (3B active) · fits 100% on GPU</text>
 
-    <rect x="650" y="244" width="76" height="22" rx="6" fill="#1d2b23" stroke="#2f4d3b" stroke-width="1"/>
-    <text x="688" y="259" text-anchor="middle" class="mono" font-size="11.5" font-weight="700" fill="#4a9e6f">~94 tok/s</text>
-    <rect x="734" y="244" width="78" height="22" rx="6" fill="#23201c" stroke="#39342d" stroke-width="1"/>
-    <text x="773" y="259" text-anchor="middle" class="mono" font-size="11" fill="#f3efe7">32k ctx</text>
+    <rect x="650" y="244" width="76" height="22" rx="6" fill="#10261c" stroke="#1f4a37" stroke-width="1"/>
+    <text x="688" y="259" text-anchor="middle" class="mono" font-size="11.5" font-weight="700" fill="#40b884">~94 tok/s</text>
+    <rect x="734" y="244" width="78" height="22" rx="6" fill="#1a1b1e" stroke="#2e2f33" stroke-width="1"/>
+    <text x="773" y="259" text-anchor="middle" class="mono" font-size="11" fill="#f7f8f8">32k ctx</text>
 
-    <line x1="48" y1="276" x2="812" y2="276" stroke="#2a2621" stroke-width="1"/>
-    <text x="48" y="297" class="mono" font-size="12" fill="#a1988b">model: <tspan fill="#e05a2b" font-weight="700">"auto"</tspan>  →  routes each message to the fastest loaded model across your machines</text>
-    <text x="48" y="311" class="mono" font-size="11" fill="#7d7468">Zero-copy ~/.ollama/models + vision projectors · SQLite memory · OS-sandboxed agent + MCP</text>
+    <line x1="48" y1="276" x2="812" y2="276" stroke="#232427" stroke-width="1"/>
+    <text x="48" y="297" class="mono" font-size="12" fill="#8a8f98">model: <tspan fill="#7c85e0" font-weight="700">"auto"</tspan>  →  routes each message to the fastest loaded model across your machines</text>
+    <text x="48" y="311" class="mono" font-size="11" fill="#787c84">Zero-copy ~/.ollama/models + vision projectors · SQLite memory · OS-sandboxed agent + MCP</text>
   </g>
 
   <!-- Step 4: Four interfaces on :8080 -->
   <g class="l4">
-    <text x="34" y="340" class="sans" font-size="10.5" font-weight="700" fill="#a1988b" letter-spacing="0.08em">READY ON HTTP://LOCALHOST:8080</text>
+    <text x="34" y="340" class="sans" font-size="10.5" font-weight="700" fill="#8a8f98" letter-spacing="0.08em">READY ON HTTP://LOCALHOST:8080</text>
 
-    <rect x="34" y="350" width="186" height="58" rx="10" fill="#1a1815" stroke="#6a3724" stroke-width="1"/>
-    <text x="48" y="372" class="sans" font-size="13" font-weight="700" fill="#f3efe7">Web UI &amp; App</text>
-    <text x="48" y="392" class="mono" font-size="11" fill="#e05a2b">lair app · /</text>
+    <rect x="34" y="350" width="186" height="58" rx="10" fill="#141517" stroke="#3d4387" stroke-width="1"/>
+    <text x="48" y="372" class="sans" font-size="13" font-weight="700" fill="#f7f8f8">Web UI &amp; App</text>
+    <text x="48" y="392" class="mono" font-size="11" fill="#7c85e0">lair app · /</text>
 
-    <rect x="236" y="350" width="186" height="58" rx="10" fill="#1a1815" stroke="#2a2621" stroke-width="1"/>
-    <text x="250" y="372" class="sans" font-size="13" font-weight="700" fill="#f3efe7">OpenAI API</text>
-    <text x="250" y="392" class="mono" font-size="11" fill="#a1988b">/v1/chat/completions</text>
+    <rect x="236" y="350" width="186" height="58" rx="10" fill="#141517" stroke="#232427" stroke-width="1"/>
+    <text x="250" y="372" class="sans" font-size="13" font-weight="700" fill="#f7f8f8">OpenAI API</text>
+    <text x="250" y="392" class="mono" font-size="11" fill="#8a8f98">/v1/chat/completions</text>
 
-    <rect x="438" y="350" width="186" height="58" rx="10" fill="#1a1815" stroke="#2a2621" stroke-width="1"/>
-    <text x="452" y="372" class="sans" font-size="13" font-weight="700" fill="#f3efe7">Ollama Drop-In</text>
-    <text x="452" y="392" class="mono" font-size="11" fill="#4a9e6f">/api/chat · :11434</text>
+    <rect x="438" y="350" width="186" height="58" rx="10" fill="#141517" stroke="#232427" stroke-width="1"/>
+    <text x="452" y="372" class="sans" font-size="13" font-weight="700" fill="#f7f8f8">Ollama Drop-In</text>
+    <text x="452" y="392" class="mono" font-size="11" fill="#40b884">/api/chat · :11434</text>
 
-    <rect x="640" y="350" width="186" height="58" rx="10" fill="#1a1815" stroke="#2a2621" stroke-width="1"/>
-    <text x="654" y="372" class="sans" font-size="13" font-weight="700" fill="#f3efe7">Claude Code</text>
-    <text x="654" y="392" class="mono" font-size="11" fill="#d49b38">/v1/messages</text>
+    <rect x="640" y="350" width="186" height="58" rx="10" fill="#141517" stroke="#232427" stroke-width="1"/>
+    <text x="654" y="372" class="sans" font-size="13" font-weight="700" fill="#f7f8f8">Claude Code</text>
+    <text x="654" y="392" class="mono" font-size="11" fill="#f2b544">/v1/messages</text>
   </g>
 </svg>

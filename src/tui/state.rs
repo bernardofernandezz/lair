@@ -21,7 +21,7 @@ use crate::turn::Out;
 use super::input::InputBox;
 use super::markdown::{render_markdown, render_mini_diff, truncate_display, wrap_plain};
 use super::theme::{
-    self, CORAL, GOLD, INK, LAVENDER, MINT, MUTED, RULE, SPINNER, SUBTEXT, SURFACE_HI, TEAL, TEAL_BRIGHT,
+    self, ACCENT, ACCENT_BRIGHT, ACCENT_SOFT, DANGER, INK, MUTED, OK, RULE, SPINNER, SUBTEXT, SURFACE_HI, WARN,
 };
 
 /// Maximum autocomplete rows shown in the floating `/` or `@` popup.
@@ -52,9 +52,9 @@ impl Mode {
 
     pub fn label(self) -> (&'static str, &'static str, ratatui::style::Color) {
         match self {
-            Self::Auto => ("▸▸", "auto mode on", GOLD),
-            Self::Agent => ("▸", "agent · ask", TEAL),
-            Self::Chat => ("◇", "chat mode", LAVENDER),
+            Self::Auto => ("▸▸", "auto mode on", WARN),
+            Self::Agent => ("▸", "agent · ask", ACCENT),
+            Self::Chat => ("◇", "chat mode", ACCENT_SOFT),
         }
     }
 
@@ -466,7 +466,7 @@ impl App {
                 "user" => self.push_block(Block::User { content: m.content.clone() }),
                 "assistant" => {
                     if let Some(skill) = &m.skill {
-                        self.push_notice("✦", format!("skill · {}", skill.name), LAVENDER);
+                        self.push_notice("✦", format!("skill · {}", skill.name), ACCENT_SOFT);
                     }
                     self.push_block(Block::Assistant {
                         thinking: m.reasoning.clone().unwrap_or_default(),
@@ -514,11 +514,11 @@ impl App {
         self.dirty = true;
         match ev {
             Out::Model { id, why } => {
-                self.push_notice("◇", format!("auto → {id} ({why})"), TEAL);
+                self.push_notice("◇", format!("auto → {id} ({why})"), ACCENT);
                 TurnEffect::None
             }
             Out::Skill(s) => {
-                self.push_notice("✦", format!("skill · {}", s.name), LAVENDER);
+                self.push_notice("✦", format!("skill · {}", s.name), ACCENT_SOFT);
                 TurnEffect::None
             }
             Out::Recalled { notes } => {
@@ -649,7 +649,7 @@ impl App {
                 self.active_turn = None;
                 self.pending_approval = None;
                 self.finalize_streaming_assistant(None);
-                self.push_notice("⏹", "generation stopped", GOLD);
+                self.push_notice("⏹", "generation stopped", WARN);
                 TurnEffect::TurnFinished
             }
         }
@@ -660,7 +660,7 @@ impl App {
             self.active_turn = None;
             self.pending_approval = None;
             self.finalize_streaming_assistant(None);
-            self.push_notice("⏹", "stopped by user", GOLD);
+            self.push_notice("⏹", "stopped by user", WARN);
             self.dirty = true;
         }
     }
@@ -874,7 +874,7 @@ fn render_block(block: &Block, width: usize, expanded: bool, tick: u64) -> Vec<L
     match block {
         Block::User { content } => {
             lines.push(Line::default());
-            let first = vec![Span::styled(" ❯ ", Style::default().fg(TEAL_BRIGHT).add_modifier(Modifier::BOLD))];
+            let first = vec![Span::styled(" ❯ ", Style::default().fg(ACCENT_BRIGHT).add_modifier(Modifier::BOLD))];
             let cont = vec![Span::styled(" ┃ ", Style::default().fg(RULE))];
             let style = Style::default().fg(INK).add_modifier(Modifier::BOLD);
             lines.extend(wrap_plain(content, width, style, first, cont));
@@ -891,8 +891,8 @@ fn render_block(block: &Block, width: usize, expanded: bool, tick: u64) -> Vec<L
                     let chars = thinking.chars().count();
                     Line::from(vec![
                         Span::raw("  "),
-                        Span::styled(format!("{spin} "), Style::default().fg(LAVENDER)),
-                        Span::styled("Thinking", Style::default().fg(LAVENDER).add_modifier(Modifier::BOLD)),
+                        Span::styled(format!("{spin} "), Style::default().fg(ACCENT_SOFT)),
+                        Span::styled("Thinking", Style::default().fg(ACCENT_SOFT).add_modifier(Modifier::BOLD)),
                         Span::styled(format!(" · {chars} chars"), theme::muted()),
                     ])
                 } else {
@@ -901,14 +901,14 @@ fn render_block(block: &Block, width: usize, expanded: bool, tick: u64) -> Vec<L
                     let hint = if expanded { "ctrl+t to collapse" } else { "ctrl+t to expand" };
                     Line::from(vec![
                         Span::raw("  "),
-                        Span::styled(format!("{arrow} Thought{dur}"), Style::default().fg(LAVENDER)),
+                        Span::styled(format!("{arrow} Thought{dur}"), Style::default().fg(ACCENT_SOFT)),
                         Span::styled(format!(" ({hint})"), theme::muted()),
                     ])
                 };
                 lines.push(header);
 
                 if expanded || is_thinking_live {
-                    let pref = vec![Span::raw("  "), Span::styled("│ ", Style::default().fg(theme::VIOLET))];
+                    let pref = vec![Span::raw("  "), Span::styled("│ ", Style::default().fg(theme::ACCENT_DIM))];
                     let body = wrap_plain(thinking.trim(), width, think_style, pref.clone(), pref);
                     if expanded {
                         lines.extend(body);
@@ -918,7 +918,7 @@ fn render_block(block: &Block, width: usize, expanded: bool, tick: u64) -> Vec<L
                         if skip > 0 {
                             lines.push(Line::from(vec![
                                 Span::raw("  "),
-                                Span::styled("│ ", Style::default().fg(theme::VIOLET)),
+                                Span::styled("│ ", Style::default().fg(theme::ACCENT_DIM)),
                                 Span::styled(format!("… ({skip} earlier lines · ctrl+t to expand)"), theme::muted()),
                             ]));
                         }
@@ -930,7 +930,7 @@ fn render_block(block: &Block, width: usize, expanded: bool, tick: u64) -> Vec<L
             // Assistant Markdown reply
             if !content.is_empty() {
                 let mut md = render_markdown(content, width, 3);
-                // Add a crisp Pearl bullet on the first visible content line.
+                // Add a crisp accent bullet on the first visible content line.
                 if let Some(first) = md.first_mut()
                     && let Some(first_span) = first.spans.first_mut()
                     && first_span.content.starts_with("   ")
@@ -938,9 +938,9 @@ fn render_block(block: &Block, width: usize, expanded: bool, tick: u64) -> Vec<L
                     let rest = first_span.content[3..].to_owned();
                     first_span.content = rest.into();
                     let dot = if *streaming {
-                        Span::styled(" ✦ ", Style::default().fg(TEAL_BRIGHT))
+                        Span::styled(" ✦ ", Style::default().fg(ACCENT_BRIGHT))
                     } else {
-                        Span::styled(" ● ", Style::default().fg(TEAL))
+                        Span::styled(" ● ", Style::default().fg(ACCENT))
                     };
                     first.spans.insert(0, dot);
                 }
@@ -948,7 +948,7 @@ fn render_block(block: &Block, width: usize, expanded: bool, tick: u64) -> Vec<L
             } else if *streaming && thinking.is_empty() {
                 let spin = SPINNER[(tick as usize) % SPINNER.len()];
                 lines.push(Line::from(vec![
-                    Span::styled(format!(" {spin} "), Style::default().fg(TEAL_BRIGHT)),
+                    Span::styled(format!(" {spin} "), Style::default().fg(ACCENT_BRIGHT)),
                     Span::styled("Generating…", theme::subtext()),
                 ]));
             }
@@ -957,9 +957,9 @@ fn render_block(block: &Block, width: usize, expanded: bool, tick: u64) -> Vec<L
             if let Some(st) = stats {
                 let mut meta = vec![Span::raw("   ")];
                 let tps_color = if st.tps >= 25.0 {
-                    MINT
+                    OK
                 } else if st.tps >= 10.0 {
-                    TEAL
+                    ACCENT
                 } else {
                     SUBTEXT
                 };
@@ -974,7 +974,7 @@ fn render_block(block: &Block, width: usize, expanded: bool, tick: u64) -> Vec<L
                 }
                 meta.push(Span::styled(theme::format_duration(st.elapsed), theme::muted()));
                 if st.finish == Finish::Length {
-                    meta.push(Span::styled(" · length limit", Style::default().fg(GOLD)));
+                    meta.push(Span::styled(" · length limit", Style::default().fg(WARN)));
                 }
                 if !st.model.is_empty() {
                     meta.push(Span::styled(format!(" · {}", truncate_display(&st.model, 28)), theme::muted()));
@@ -984,10 +984,10 @@ fn render_block(block: &Block, width: usize, expanded: bool, tick: u64) -> Vec<L
         }
         Block::Tool { name, label, subject, arguments, state, output, .. } => {
             let (badge, badge_color) = match state {
-                ToolRunState::Running => (SPINNER[(tick as usize) % SPINNER.len()], GOLD),
-                ToolRunState::Done(ToolStatus::Ok) => ("●", MINT),
-                ToolRunState::Done(ToolStatus::Error) => ("✗", CORAL),
-                ToolRunState::Done(ToolStatus::Denied) => ("⊘", GOLD),
+                ToolRunState::Running => (SPINNER[(tick as usize) % SPINNER.len()], WARN),
+                ToolRunState::Done(ToolStatus::Ok) => ("●", OK),
+                ToolRunState::Done(ToolStatus::Error) => ("✗", DANGER),
+                ToolRunState::Done(ToolStatus::Denied) => ("⊘", WARN),
             };
             let mut header = vec![
                 Span::raw("  "),
@@ -998,7 +998,7 @@ fn render_block(block: &Block, width: usize, expanded: bool, tick: u64) -> Vec<L
                 let subj_max = width.saturating_sub(label.len() + 8).max(12);
                 header.push(Span::styled(
                     format!("  {}", truncate_display(subject, subj_max)),
-                    Style::default().fg(TEAL_BRIGHT),
+                    Style::default().fg(ACCENT_BRIGHT),
                 ));
             }
             lines.push(Line::from(header));
@@ -1016,7 +1016,7 @@ fn render_block(block: &Block, width: usize, expanded: bool, tick: u64) -> Vec<L
                 if name == "update_plan" {
                     for line in output.lines() {
                         let (mark, style) = if line.starts_with("- [x] ") {
-                            ("✓ ", Style::default().fg(MINT))
+                            ("✓ ", Style::default().fg(OK))
                         } else if line.starts_with("- [ ] ") {
                             ("○ ", theme::subtext())
                         } else {
@@ -1033,8 +1033,8 @@ fn render_block(block: &Block, width: usize, expanded: bool, tick: u64) -> Vec<L
                     let out_lines: Vec<&str> = output.lines().collect();
                     let max_show = if expanded { 24 } else { 3 };
                     let text_style = match state {
-                        ToolRunState::Done(ToolStatus::Error) => theme::coral(),
-                        ToolRunState::Done(ToolStatus::Denied) => theme::gold(),
+                        ToolRunState::Done(ToolStatus::Error) => theme::danger(),
+                        ToolRunState::Done(ToolStatus::Denied) => theme::warn(),
                         _ => theme::muted(),
                     };
                     for &l in out_lines.iter().take(max_show) {
@@ -1066,9 +1066,9 @@ fn render_block(block: &Block, width: usize, expanded: bool, tick: u64) -> Vec<L
         Block::Error { message } => {
             lines.push(Line::default());
             let first =
-                vec![Span::raw("  "), Span::styled("✗ ", Style::default().fg(CORAL).add_modifier(Modifier::BOLD))];
+                vec![Span::raw("  "), Span::styled("✗ ", Style::default().fg(DANGER).add_modifier(Modifier::BOLD))];
             let cont = vec![Span::raw("    ")];
-            lines.extend(wrap_plain(message, width, Style::default().fg(CORAL).bg(SURFACE_HI), first, cont));
+            lines.extend(wrap_plain(message, width, Style::default().fg(DANGER).bg(SURFACE_HI), first, cont));
         }
     }
     lines

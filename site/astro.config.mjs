@@ -1,4 +1,7 @@
 import { defineConfig } from "astro/config";
 
-// Deploying under a sub-path (e.g. GitHub Pages at /lair)? Set `base: "/lair"`.
-export default defineConfig({});
+// Published on GitHub Pages under /lair (.github/workflows/site.yml). With a custom domain, drop `base`.
+export default defineConfig({
+  site: "https://bernardofernandezz.github.io",
+  base: "/lair",
+});

@@ -1,25 +1,37 @@
-/* lair — Industrial Atelier design system
- * One warm basalt/stone grey family, one locked brand accent (signal vermilion),
- * strict semantic status LEDs, and a locked radius scale (6 / 10 / 14 px). */
+/* lair — graphite + indigo, the one brand across site, web UI and TUI (tokens: docs/brand.md).
+ * Cool graphite neutrals, one indigo accent, strict semantic status LEDs,
+ * and a locked radius scale (6 / 10 / 14 px). */
+
+@font-face {
+  font-family: "Inter";
+  src: url(/fonts/inter.woff2) format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+}
 
 :root {
-  --bg: #f5f2eb;
-  --rail: #ece7dd;
-  --surface: #faf8f4;
-  --raised: #e5dfd3;
-  --ink: #171512;
-  --ink-muted: #615a50;
-  --line: rgb(23 21 18 / 0.13);
-  --line-strong: rgb(23 21 18 / 0.22);
+  --bg: #f7f7f6;
+  --rail: #f0f0ef;
+  --surface: #ffffff;
+  --raised: #e6e6e5;
+  --ink: #131417;
+  --ink-muted: #5c6068;
+  --line: rgb(19 20 23 / 0.1);
+  --line-strong: rgb(19 20 23 / 0.18);
   --bevel: rgb(255 255 255 / 0.65);
-  --shadow: rgb(23 20 15 / 0.12);
-  --orb-drop: drop-shadow(0 12px 22px rgb(23 20 15 / 0.16));
-  --accent: #c9491e;
-  --accent-hover: #b43e16;
-  --accent-ink: #faf8f4;
-  --ok: #2f7d53;
-  --warn: #a67214;
-  --danger: #b83a30;
+  --shadow: rgb(19 20 23 / 0.12);
+  --orb-drop: drop-shadow(0 12px 22px rgb(19 20 23 / 0.16));
+  --accent: #4f5bc4;
+  --accent-hover: #434eb0;
+  --accent-ink: #ffffff;
+  --ok: #056847;
+  --warn: #875a08;
+  --danger: #c42b2b;
+  /* Old basalt names, kept so code written against them still themes. */
+  --ember: var(--accent);
+  --sage: var(--ok);
+  --amber: var(--warn);
+  --crimson: var(--danger);
 
   /* Locked corner-radius scale */
   --r-sm: 6px;
@@ -35,45 +47,45 @@
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --bg: #11100e;
-    --rail: #161412;
-    --surface: #1a1815;
-    --raised: #23201c;
-    --ink: #f3efe7;
-    --ink-muted: #a1988b;
-    --line: #2a2621;
-    --line-strong: #39342d;
-    --bevel: rgb(255 248 238 / 0.045);
-    --shadow: rgb(0 0 0 / 0.45);
+    --bg: #08090a;
+    --rail: #0e0f11;
+    --surface: #141517;
+    --raised: #1a1b1e;
+    --ink: #f7f8f8;
+    --ink-muted: #8a8f98;
+    --line: rgb(255 255 255 / 0.08);
+    --line-strong: rgb(255 255 255 / 0.13);
+    --bevel: rgb(255 255 255 / 0.045);
+    --shadow: rgb(0 0 0 / 0.5);
     --orb-drop: none;
-    --accent: #e05a2b;
-    --accent-hover: #eb693b;
-    --accent-ink: #fffaf5;
-    --ok: #4a9e6f;
-    --warn: #d49b38;
-    --danger: #d45247;
+    --accent: #7c85e0;
+    --accent-hover: #959ce8;
+    --accent-ink: #08090a;
+    --ok: #40b884;
+    --warn: #f2b544;
+    --danger: #eb5757;
     color-scheme: dark;
   }
 }
 
 :root[data-theme="dark"] {
-  --bg: #11100e;
-  --rail: #161412;
-  --surface: #1a1815;
-  --raised: #23201c;
-  --ink: #f3efe7;
-  --ink-muted: #a1988b;
-  --line: #2a2621;
-  --line-strong: #39342d;
-  --bevel: rgb(255 248 238 / 0.045);
-  --shadow: rgb(0 0 0 / 0.45);
+  --bg: #08090a;
+  --rail: #0e0f11;
+  --surface: #141517;
+  --raised: #1a1b1e;
+  --ink: #f7f8f8;
+  --ink-muted: #8a8f98;
+  --line: rgb(255 255 255 / 0.08);
+  --line-strong: rgb(255 255 255 / 0.13);
+  --bevel: rgb(255 255 255 / 0.045);
+  --shadow: rgb(0 0 0 / 0.5);
   --orb-drop: none;
-  --accent: #e05a2b;
-  --accent-hover: #eb693b;
-  --accent-ink: #fffaf5;
-  --ok: #4a9e6f;
-  --warn: #d49b38;
-  --danger: #d45247;
+  --accent: #7c85e0;
+  --accent-hover: #959ce8;
+  --accent-ink: #08090a;
+  --ok: #40b884;
+  --warn: #f2b544;
+  --danger: #eb5757;
   color-scheme: dark;
 }
 
@@ -94,7 +106,8 @@ body,
 body {
   background: var(--bg);
   color: var(--ink);
-  font: 400 15.5px/1.6 "Bricolage Grotesque Variable", system-ui, -apple-system, sans-serif;
+  font: 400 15.5px/1.6 "Inter", system-ui, -apple-system, sans-serif;
+  font-feature-settings: "cv11", "ss01";
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
 }
@@ -157,9 +170,8 @@ code {
 
 .wordmark {
   font-size: 24px;
-  font-weight: 800;
-  font-stretch: 82%;
-  letter-spacing: -0.04em;
+  font-weight: 650;
+  letter-spacing: -0.03em;
   line-height: 1;
 }
 
@@ -552,7 +564,7 @@ code {
   background: var(--raised);
 }
 
-/* Signature vermilion indicator bar on the active conversation */
+/* Signature indigo indicator bar on the active conversation */
 .conv-list li.is-current::before {
   content: "";
   position: absolute;
@@ -840,7 +852,7 @@ code {
   text-align: center;
 }
 
-/* Sculpted Basalt Ember Core stage */
+/* Sculpted graphite core stage */
 
 .orb-stage {
   position: relative;
@@ -859,15 +871,15 @@ code {
   filter: var(--orb-drop);
 }
 
-/* Pure CSS fallback matching the sculpted basalt sphere + bottom-left vermilion rim */
+/* Pure CSS fallback matching the sculpted graphite sphere + bottom-left indigo rim */
 .hearth-orb {
   display: block;
   width: 112px;
   height: 112px;
   border-radius: 50%;
   background:
-    radial-gradient(circle at 36% 26%, rgb(255 250 242 / 0.16) 0%, transparent 48%),
-    radial-gradient(circle at 52% 48%, #282420 0%, #171512 62%, #11100e 100%);
+    radial-gradient(circle at 36% 26%, rgb(255 255 255 / 0.14) 0%, transparent 48%),
+    radial-gradient(circle at 52% 48%, #232427 0%, #141517 62%, #08090a 100%);
   box-shadow:
     inset 3px -3px 10px color-mix(in oklab, var(--accent) 72%, transparent),
     -4px 5px 18px -6px color-mix(in oklab, var(--accent) 60%, transparent),
@@ -878,9 +890,8 @@ code {
 .hero-title {
   margin: 0 0 10px;
   font-size: clamp(26px, 3.3vw, 38px);
-  font-weight: 800;
-  font-stretch: 92%;
-  letter-spacing: -0.035em;
+  font-weight: 600;
+  letter-spacing: -0.03em;
   line-height: 1.12;
   color: var(--ink);
 }
@@ -2316,7 +2327,7 @@ a.ref-chip {
 }
 
 .panel::backdrop {
-  background: rgb(10 9 8 / 0.62);
+  background: rgb(8 9 10 / 0.62);
 }
 
 .panel[open] {
@@ -2931,7 +2942,7 @@ a.ref-chip {
     position: fixed;
     inset: 0;
     z-index: 25;
-    background: rgb(10 9 8 / 0.55);
+    background: rgb(8 9 10 / 0.55);
   }
 }
 
@@ -2993,7 +3004,12 @@ a.ref-chip {
 
 @media (max-width: 560px) {
   .set-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .set-grid :is(input, select, textarea) {
+    width: 100%;
+    min-width: 0;
   }
 
   .set-grid .hint,
@@ -3029,6 +3045,27 @@ a.ref-chip {
   .starter {
     font-size: 12.5px;
     padding: 7px 11px;
+  }
+}
+
+/* Phones: 44px touch targets, and 16px fields so iOS doesn't zoom on focus. */
+@media (max-width: 640px) {
+  button,
+  select,
+  [role="tab"],
+  label.set-toggle,
+  .sidebar-search-wrap {
+    min-height: 44px;
+  }
+
+  .icon-btn,
+  .attach,
+  .send {
+    min-width: 44px;
+  }
+
+  :root :is(input:not([type="checkbox"], [type="radio"]), select, textarea) {
+    font-size: 16px;
   }
 }
 

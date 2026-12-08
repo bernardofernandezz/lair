@@ -11,34 +11,34 @@ Set Width 920
 Set Height 520
 Set Padding 24
 Set Margin 14
-Set MarginFill "#131118"
+Set MarginFill "#08090a"
 Set BorderRadius 12
 Set WindowBar Colorful
 Set TypingSpeed 45ms
 
-# lair's obsidian + pearl palette (matches web/src/palette.ts and web/src/styles.css)
+# lair's graphite + indigo terminal palette (canonical tokens: docs/brand.md)
 Set Theme {
-  "name": "lair-obsidian",
-  "black": "#1c1a22",
-  "red": "#d05a5a",
-  "green": "#40b8b0",
-  "yellow": "#e3b857",
-  "blue": "#7a5cd6",
-  "magenta": "#a78bfa",
-  "cyan": "#40b8b0",
-  "white": "#ece9f2",
-  "brightBlack": "#6f6a7b",
-  "brightRed": "#e58a8a",
-  "brightGreen": "#60cfc7",
-  "brightYellow": "#edd07e",
-  "brightBlue": "#9a82e6",
-  "brightMagenta": "#c4b5fd",
-  "brightCyan": "#60cfc7",
-  "brightWhite": "#ffffff",
-  "background": "#1c1a22",
-  "foreground": "#ece9f2",
-  "selection": "#2a2732",
-  "cursor": "#40b8b0"
+  "name": "lair-graphite",
+  "black": "#0d0e11",
+  "red": "#eb5757",
+  "green": "#40b884",
+  "yellow": "#f2b544",
+  "blue": "#7c85e0",
+  "magenta": "#a9b0f0",
+  "cyan": "#7c85e0",
+  "white": "#d0d6e0",
+  "brightBlack": "#5a5e66",
+  "brightRed": "#f07a7a",
+  "brightGreen": "#5fcc9c",
+  "brightYellow": "#f7cd7a",
+  "brightBlue": "#a9b0f0",
+  "brightMagenta": "#c0c4f4",
+  "brightCyan": "#a9b0f0",
+  "brightWhite": "#f7f8f8",
+  "background": "#0d0e11",
+  "foreground": "#d0d6e0",
+  "selection": "#232427",
+  "cursor": "#7c85e0"
 }
 
 Sleep 500ms
