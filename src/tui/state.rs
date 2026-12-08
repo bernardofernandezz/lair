@@ -821,9 +821,7 @@ impl App {
 
     /// The largest chat model bigger than the current one (by parameters, then file size); any is bigger than `auto`.
     pub fn bigger_model(&self) -> Option<&ModelEntry> {
-        let key = |m: &ModelEntry| (m.params, m.size);
-        let here = self.current_model_entry().map(key);
-        self.models_cache.iter().filter(|m| !m.embedding && here.is_none_or(|h| key(m) > h)).max_by_key(|m| key(m))
+        crate::models::bigger(&self.models_cache, &self.model)
     }
 
     /// The concrete model behind `model`: itself, or what `auto` last routed to.

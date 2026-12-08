@@ -15,6 +15,8 @@ const T = pick({
     undoTo: "Undo to here",
     undoHint: (n: number) => (n === 1 ? "Reverts this edit" : `Reverts this edit and the ${n - 1} after it`),
     cantUndo: "What run_command did can't be undone.",
+    escalate: "Bigger model",
+    escalateHint: "Retry the last prompt on the largest model available, here or on a peer",
   },
   pt: {
     hud: "Onde esta conversa roda",
@@ -27,6 +29,8 @@ const T = pick({
     undoTo: "Desfazer até aqui",
     undoHint: (n: number) => (n === 1 ? "Reverte esta edição" : `Reverte esta edição e as ${n - 1} depois dela`),
     cantUndo: "O que o run_command fez não dá para desfazer.",
+    escalate: "Modelo maior",
+    escalateHint: "Tenta a última pergunta de novo no maior modelo disponível, aqui ou num peer",
   },
 });
 
@@ -42,11 +46,13 @@ type Props = {
   edits: Edit[];
   busy: boolean;
   onUndo: (n: number) => void;
+  /** Absent when there is nothing to retry. */
+  onEscalate?: () => void;
 };
 
 /** The live strip under the composer: where the model runs, memory, GPU layers, speed, peers, the file edits
  *  that can be undone. Parts that say least drop first on narrow screens. */
-export function Hud({ api, model, tps, edits, busy, onUndo }: Props) {
+export function Hud({ api, model, tps, edits, busy, onUndo, onEscalate }: Props) {
   const [st, setSt] = useState<Status | null>(null);
   useEffect(() => {
     let live = true;
@@ -79,6 +85,11 @@ export function Hud({ api, model, tps, edits, busy, onUndo }: Props) {
       )}
       <span className="tools-gap" />
       {edits.length > 0 && <Timeline edits={edits} busy={busy} onUndo={onUndo} />}
+      {onEscalate && (
+        <button type="button" className="hud-btn" title={T.escalateHint} disabled={busy} onClick={onEscalate}>
+          ⇡ {T.escalate}
+        </button>
+      )}
     </div>
   );
 }

@@ -42,6 +42,7 @@ const T = pick({
     recalled: (n: string) => `Recalled from ${n}`,
     undone: (paths: string[]) => `Undid the agent's edits to ${paths.join(", ")}.`,
     undoFailed: "Undo stopped: ",
+    noBigger: (m: string) => `No chat model is bigger than ${m}.`,
     localModels: (n: number) => `${n} local ${n === 1 ? "model" : "models"}`,
     nodes: (n: number) => `${n} tailnet ${n === 1 ? "node" : "nodes"}`,
     threads: (n: number) => `${n} ${n === 1 ? "thread" : "threads"}`,
@@ -67,6 +68,7 @@ const T = pick({
     recalled: (n: string) => `Lembrado de ${n}`,
     undone: (paths: string[]) => `Desfeitas as edições do agente em ${paths.join(", ")}.`,
     undoFailed: "O desfazer parou: ",
+    noBigger: (m: string) => `Nenhum modelo de chat é maior que ${m}.`,
     localModels: (n: number) => `${n} ${n === 1 ? "modelo local" : "modelos locais"}`,
     nodes: (n: number) => `${n} ${n === 1 ? "nó tailnet" : "nós tailnet"}`,
     threads: (n: number) => `${n} ${n === 1 ? "thread" : "threads"}`,
@@ -166,6 +168,7 @@ export function Chat({
   };
   // Busy: the agent may be about to touch the same files.
   const undoable = new Map(busy ? [] : edits.map((e, i) => [e.call, edits.length - i]));
+  const lastPrompt = [...turns].reverse().find((t): t is Extract<Turn, { role: "user" }> => t.role === "user");
   useEffect(() => () => abort.current?.abort(), []);
   useEffect(() => save("model", model), [model]);
   useEffect(() => {
@@ -192,7 +195,7 @@ export function Chat({
     if (el && pinned.current) el.scrollTop = el.scrollHeight;
   }, [turns]);
 
-  async function send(text: string, refs: Ref[], files: Pending[]) {
+  async function send(text: string, refs: Ref[], files: Pending[], using = model) {
     if (busy) return;
     const ctl = new AbortController();
     abort.current = ctl;
@@ -222,7 +225,7 @@ export function Chat({
     let thinkStart = 0;
     try {
       if (!conv.current) {
-        conv.current = (await api.create({ model, effort, agent })).id;
+        conv.current = (await api.create({ model: using, effort, agent })).id;
         onCreated(conv.current);
       }
       const attachments: UploadedFile[] = [];
@@ -230,7 +233,7 @@ export function Chat({
       const sig = signal.current;
       await api.turn(
         conv.current,
-        { content: text, refs: refs.map((r) => r.id), model, effort: effort ?? undefined, agent, attachments },
+        { content: text, refs: refs.map((r) => r.id), model: using, effort: effort ?? undefined, agent, attachments },
         ctl.signal,
         (e) => {
           switch (e.event) {
@@ -296,6 +299,19 @@ export function Chat({
       setError(T.undoFailed + (e as Error).message);
     }
     refreshEdits();
+  }
+
+  /** `/escalate`: the last prompt again, on the biggest model there is, here or on a peer. */
+  async function escalate() {
+    if (!lastPrompt || busy) return;
+    try {
+      const { model: bigger } = await api.escalate(model);
+      setModel(bigger);
+      await send(lastPrompt.content, lastPrompt.refs ?? [], [], bigger);
+    } catch (e) {
+      if (e instanceof AuthError) return onAuthLost();
+      setError(T.noBigger(nameOf(model)));
+    }
   }
 
   async function recover() {
@@ -442,7 +458,15 @@ export function Chat({
           </div>
           <div className="composer-dock">
             {composer}
-            <Hud api={api} model={answered ?? current} tps={last?.tps ?? 0} edits={edits} busy={busy} onUndo={undo} />
+            <Hud
+              api={api}
+              model={answered ?? current}
+              tps={last?.tps ?? 0}
+              edits={edits}
+              busy={busy}
+              onUndo={undo}
+              onEscalate={lastPrompt && escalate}
+            />
           </div>
         </>
       ) : (

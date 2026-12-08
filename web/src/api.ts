@@ -281,6 +281,8 @@ export function client(token: string) {
     checkpoints: (id: string) => get<Edit[]>(`${conv(id)}/checkpoints`),
     /** Reverts the last `n` file edits, newest first; `error` says why it stopped early. */
     undo: (id: string, n: number) => send<{ undone: Edit[]; error: string | null }>("POST", `${conv(id)}/undo`, { n }),
+    /** The biggest chat model past `model`, here or on a peer; throws when there is none. */
+    escalate: (model: string) => get<{ model: string }>(`/lair/v1/escalate?model=${encodeURIComponent(model)}`),
     status: () => get<Status>("/lair/v1/status"),
     /** Answers a tool call that is waiting for the user. */
     approve: (callId: string, d: { allow: boolean; always?: boolean }) =>

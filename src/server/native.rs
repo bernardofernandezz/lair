@@ -55,6 +55,7 @@ pub fn routes(state: &Arc<AppState>) -> Router<Arc<AppState>> {
         .route("/conversations/{id}/messages", post(send))
         .route("/conversations/{id}/checkpoints", get(checkpoints))
         .route("/conversations/{id}/undo", post(undo))
+        .route("/escalate", get(escalate))
         .route("/status", get(status))
         .route("/approvals/{id}", post(approve))
         .route("/node", get(node))
@@ -180,6 +181,19 @@ async fn undo(State(s): S, Path(id): Path<String>, Json(r): Json<UndoRequest>) -
         }
     }
     Json(json!({ "undone": undone, "error": error }))
+}
+
+#[derive(Deserialize)]
+struct EscalateQuery {
+    #[serde(default)]
+    model: String,
+}
+
+/// The model `/escalate` would retry on, here or on a peer.
+async fn escalate(State(s): S, Query(q): Query<EscalateQuery>) -> ApiResult<Json<Value>> {
+    let models = s.lair.models.list();
+    let target = crate::models::bigger(&models, &q.model).ok_or_else(|| missing("no chat model is bigger"))?;
+    Ok(Json(json!({ "model": target.id })))
 }
 
 /// The HUD and the egress meter: this node, its memory, the models in it, peers online, the verify
