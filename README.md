@@ -61,7 +61,7 @@ The installers verify `SHA256SUMS` before extracting, install into `~/.local/bin
 
 ### Windows
 
-- **Native** is the way to use your GPU. Data lives in `%LOCALAPPDATA%\lair`, and agent commands run in PowerShell. Tailnet peers aren't auto-discovered on Windows yet; add them with `--peer`.
+- **Native** is the way to use your GPU. Data lives in `%LOCALAPPDATA%\lair`, and agent commands run in PowerShell. Tailnet peers are discovered automatically, as on Linux and macOS.
 - **WSL** works with the Linux installer and reaches http://localhost:8080 from your Windows browser. With an NVIDIA GPU it installs the CUDA build; otherwise the CPU build (Vulkan inside WSL is emulated and slower than CPU).
 - lair needs the [Visual C++ Redistributable](https://aka.ms/vs/17/release/vc_redist.x64.exe) if Windows reports missing `VCRUNTIME140.dll`, `MSVCP140.dll`, or `VCOMP140.dll`.
 
