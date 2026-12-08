@@ -18,7 +18,7 @@ Every outbound network call present in `src/` and `web/src/` is listed below. No
 
 | Destination | Source file(s) | When it triggers | Data sent | How to disable |
 | --- | --- | --- | --- | --- |
-| **Hugging Face** (`https://huggingface.co`) | `src/hub.rs`, `src/download.rs` | First run when the models folder is empty and `LAIR_DEFAULT_MODEL` is not `""`; `lair pull <repo>`; opening **Settings → Models** (`/lair/v1/hub/*`); `/api/pull` | `User-Agent: lair/<version>`, search query or repo path; `Authorization: Bearer <HF_TOKEN>` **only** if set and only to `https://huggingface.co/...` (`hub::is_hf`) | Set `LAIR_DEFAULT_MODEL=""` (`--default-model ""`), place `.gguf` files in `<data>/models` (or pass `-m`), and avoid catalog/pull endpoints |
+| **Hugging Face** (`https://huggingface.co`, or the mirror in `HF_ENDPOINT` / `--hf-endpoint`, which then replaces it for every request) | `src/hub.rs`, `src/download.rs` | First run when the models folder is empty and `LAIR_DEFAULT_MODEL` is not `""`; `lair pull <repo>`; opening **Settings → Models** (`/lair/v1/hub/*`); `/api/pull` | `User-Agent: lair/<version>`, search query or repo path; `Authorization: Bearer <HF_TOKEN>` **only** if set and only to URLs under the endpoint in use, `https://huggingface.co/...` by default (`hub::is_hf`); a mirror you set receives the token, so only set one you trust | Set `LAIR_DEFAULT_MODEL=""` (`--default-model ""`), place `.gguf` files in `<data>/models` (or pass `-m`), and avoid catalog/pull endpoints |
 | **Direct `.gguf` URL** | `src/download.rs` | Explicitly running `lair pull https://.../*.gguf` or setting `LAIR_DEFAULT_MODEL=<url>` with an empty models folder | `GET` request (with `Range` for resume); `HF_TOKEN` is never sent to non-Hugging Face hosts | Do not pass a URL to `lair pull` or `LAIR_DEFAULT_MODEL` |
 | **GitHub Releases** (`https://github.com/bernardofernandezz/lair/releases/...`) | `src/update.rs` | **Only** when you explicitly run `lair update` (or `lair self-update`); never runs on startup or in the background | `HEAD /releases/latest`, `GET SHA256SUMS`, `GET <asset>.tar.gz` | Do not run `lair update` |
 | **User-configured SearXNG** (`<searxng>/search`) | `src/agent/tools.rs` (`web_search`) | Only when `LAIR_SEARXNG` / `--searxng` / Settings `searxng` is set, agent mode is enabled, the model invokes `web_search`, **and** you approve the call | Search query (`q`, `format=json`) sent to your SearXNG URL | Leave `searxng` unset (default); `web_search` is not offered to the model |
@@ -116,7 +116,7 @@ Approved `run_command` executions are wrapped in an OS-level sandbox according t
 - **Attachment sandboxing:**
   - Uploaded attachments served at `/lair/v1/files/{id}` are returned with `Content-Security-Policy: default-src 'none'; sandbox` and `X-Content-Type-Options: nosniff` so uploaded files cannot execute scripts in the origin of the web UI.
 - **Secret handling:**
-  - `hfToken` is redacted to a boolean `true` in `GET /lair/v1/settings`, never echoed back over the API, and only attached as a bearer token on requests whose URL passes `hub::is_hf` (`https://huggingface.co/...`).
+  - `hfToken` is redacted to a boolean `true` in `GET /lair/v1/settings`, never echoed back over the API, and only attached as a bearer token on requests whose URL passes `hub::is_hf` (under the Hub endpoint: `https://huggingface.co/...`, or `HF_ENDPOINT`).
 
 ---
 

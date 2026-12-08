@@ -63,6 +63,10 @@ struct Cli {
     /// Hugging Face token, for gated or private models
     #[arg(long, env = "HF_TOKEN", hide_env_values = true, global = true)]
     hf_token: Option<String>,
+    /// Hugging Face mirror to use instead of https://huggingface.co (e.g. https://hf-mirror.com); the
+    /// token goes to it alone
+    #[arg(long, env = "HF_ENDPOINT", global = true, value_parser = hub::parse_endpoint)]
+    hf_endpoint: Option<String>,
 }
 
 #[derive(Subcommand)]
@@ -574,8 +578,11 @@ async fn run_tui(mut args: TuiArgs, data: Option<PathBuf>, hf_token: Option<Stri
 
 #[tokio::main]
 async fn main() -> Result<()> {
-    let Cli { cmd, data, hf_token } = Cli::parse();
+    let Cli { cmd, data, hf_token, hf_endpoint } = Cli::parse();
     let token = hf_token.filter(|t| !t.is_empty());
+    if let Some(url) = hf_endpoint.filter(|u| !u.is_empty()) {
+        hub::set_endpoint(url);
+    }
     match cmd {
         Cmd::Tui { tui } => run_tui(tui, data, token).await,
         Cmd::Chat { mut tui, plain } => {

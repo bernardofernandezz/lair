@@ -56,6 +56,7 @@ Open http://localhost:8080 and start chatting. On first run, if no models are fo
 The installers verify `SHA256SUMS` before extracting, install into `~/.local/bin` (`%LOCALAPPDATA%\Programs\lair` on Windows) without root/admin, and automatically pick the Vulkan build on Linux and Windows when a GPU driver is present (NVIDIA, AMD, and Intel — no CUDA required) or the CPU build otherwise. Macs use Metal.
 
 - **Desktop mode & autostart:** run `lair app` to open lair in a standalone window, `lair service install` to start it quietly at login, install the web UI as a PWA, or use the lightweight native menu-bar / system-tray helpers — see [Desktop & System Tray](docs/desktop.md).
+- **Hugging Face blocked?** Set `HF_ENDPOINT=https://hf-mirror.com` (or pass `--hf-endpoint`) and every model listing and download goes through that mirror.
 - **Package managers:** build or run with Nix via [`flake.nix`](flake.nix) (`nix run` / `nix develop`), and find Scoop, Winget, and AUR (`lair-bin`) manifests attached to every release (`lair-packaging-manifests.tar.gz`).
 
 ### Windows
@@ -171,7 +172,8 @@ Run `lair serve --help` for the full flag list. Common environment variables:
 | `LAIR_TOKEN` | unset | Require this token on the UI and all APIs (`Authorization: Bearer` or `x-api-key`) |
 | `LAIR_DATA` | `~/.local/share/lair`, `%LOCALAPPDATA%\lair` on Windows | Models, conversations, memory DB, skills, `mcp.json`, and agent workspace |
 | `LAIR_DEFAULT_MODEL` | `auto` | First-run model when empty: `auto` picks the best fit, a `.gguf` URL pins one, `""` disables downloads |
-| `HF_TOKEN` | unset | Hugging Face token for gated or private models (sent only to `huggingface.co`) |
+| `HF_TOKEN` | unset | Hugging Face token for gated or private models (sent only to `huggingface.co`, or to `HF_ENDPOINT`) |
+| `HF_ENDPOINT` | `https://huggingface.co` | Hugging Face mirror for listings and downloads, e.g. `https://hf-mirror.com` (`--hf-endpoint`) |
 | `LAIR_SEARXNG` | unset | SearXNG base URL for the agent's `web_search` tool (JSON output enabled) |
 | `LAIR_PEERS` | unset | Extra lair nodes as comma-separated `host:port` entries |
 | `LAIR_MAX_STEPS` | `20` | Maximum agent tool steps per reply (`--max-steps`) |
