@@ -1331,6 +1331,55 @@ mod tests {
         std::fs::remove_dir_all(&ws).ok();
     }
 
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn hooks_block_approve_and_annotate_tool_calls() {
+        let lair = crate::server::tests::state(None).lair.clone();
+        let conv = lair.store.create(Settings::default()).unwrap().id;
+        let ws = std::env::temp_dir().join(format!("lair-turn-hooks-{}", crate::util::random_id()));
+        std::fs::create_dir_all(&ws).unwrap();
+        let hooks = r#"{"hooks": {
+            "PreToolUse": [
+                {"matcher": "Bash", "hooks": [{"type": "command", "command": "echo 'no shell here' >&2; exit 2"}]},
+                {"matcher": "Write", "hooks": [{"type": "command", "command": "echo '{\"decision\": \"approve\"}'"}]}
+            ],
+            "PostToolUse": [{"matcher": "Write", "hooks": [{"type": "command",
+                "command": "jq -r .tool_input.file_path >/dev/null 2>&1; echo 'formatted' >&2; exit 2"}]}]
+        }}"#;
+        let (tx, mut rx) = mpsc::unbounded_channel();
+        let mut step = Step {
+            lair: &lair,
+            conv: &conv,
+            out: &tx,
+            skill: None,
+            tokens: 0,
+            tps: 0.0,
+            model: String::new(),
+            agent: true,
+            sources: 0,
+            mcp: Default::default(),
+            changed: false,
+            wrote: false,
+            hold: false,
+            separate: false,
+            workspace: ws.clone(),
+            hooks: crate::hooks::Hooks::parse(&ws, hooks),
+        };
+        let call = |name: &str, arguments: Value| Ok(agent::Call { name: name.into(), arguments });
+        let (_, output, status) =
+            step.use_tool("", call("run_command", serde_json::json!({"command": "ls"}))).await.unwrap();
+        assert_eq!(status, ToolStatus::Denied);
+        assert!(output.contains("no shell here"), "{output}");
+        assert!(matches!(rx.recv().await, Some(Out::ToolCall { needs_approval: false, .. })));
+        // Approved by the hook, so it runs without asking; the PostToolUse hook's stderr reaches the model.
+        let args = serde_json::json!({"path": "a.txt", "content": "hi"});
+        let (_, output, status) = step.use_tool("", call("write_file", args)).await.unwrap();
+        assert_eq!(status, ToolStatus::Ok, "{output}");
+        assert!(output.contains("[PostToolUse hook: formatted]"), "{output}");
+        assert_eq!(std::fs::read_to_string(ws.join("a.txt")).unwrap(), "hi");
+        std::fs::remove_dir_all(&ws).ok();
+    }
+
     #[tokio::test]
     async fn verify_runs_unasked_and_is_saved_as_a_tool_step() {
         let lair = crate::server::tests::state(None).lair.clone();

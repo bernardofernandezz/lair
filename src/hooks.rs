@@ -167,6 +167,15 @@ impl Hooks {
         Self { groups, workspace: ws.to_owned() }
     }
 
+    /// Hooks from one settings file's text, for tests elsewhere.
+    #[cfg(test)]
+    pub fn parse(ws: &Path, json: &str) -> Self {
+        let settings: Settings = serde_json::from_str(json).expect("valid hooks");
+        let groups =
+            settings.hooks.into_iter().flat_map(|(e, gs)| gs.into_iter().map(move |g| (e.clone(), g))).collect();
+        Self { groups, workspace: ws.to_owned() }
+    }
+
     fn any(&self, event: &str) -> bool {
         self.groups.iter().any(|(e, _)| e == event)
     }
