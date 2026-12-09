@@ -24,9 +24,12 @@ pub const AUTO: &str = "auto";
 pub struct ModelEntry {
     /// `model` for local ones, `model@node` for a peer's.
     pub id: String,
-    /// The peer it runs on; `None` here.
+    /// The peer or cloud provider it runs on; `None` here.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub node: Option<String>,
+    /// Runs at a cloud provider the user added, with their key (`model@provider`).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub cloud: bool,
     pub thinks: bool,
     pub loaded: bool,
     /// Sees images (a projector was found next to it).
@@ -57,11 +60,16 @@ pub struct ModelEntry {
 }
 
 /// What `/escalate` retries on: the largest chat model bigger than `current` (by parameters, then file
-/// size), here or on a peer; any is bigger than `auto` or a model that is gone.
+/// size), here or on a peer; any is bigger than `auto` or a model that is gone. A cloud model the user
+/// added outranks every local one, unless airplane mode is on.
 pub fn bigger<'a>(models: &'a [ModelEntry], current: &str) -> Option<&'a ModelEntry> {
-    let key = |m: &ModelEntry| (m.params, m.size);
+    let key = |m: &ModelEntry| (m.cloud, m.params, m.size);
     let here = models.iter().find(|m| m.id == current).map(key);
-    models.iter().filter(|m| !m.embedding && here.is_none_or(|h| key(m) > h)).max_by_key(|m| key(m))
+    let offline = crate::egress::offline();
+    models
+        .iter()
+        .filter(|m| !m.embedding && !(offline && m.cloud) && here.is_none_or(|h| key(m) > h))
+        .max_by_key(|m| key(m))
 }
 
 /// A generation shorter than this says little about speed.
@@ -77,6 +85,8 @@ pub struct Models {
     bench: Arc<Mutex<Bench>>,
     unsaved: Arc<Mutex<BTreeSet<String>>>,
     peers: Arc<Peers>,
+    /// Cloud providers the user added; their models route there.
+    pub cloud: crate::cloud::Cloud,
 }
 
 /// Why no model can take a request.
@@ -114,6 +124,7 @@ impl Models {
             bench: Arc::new(Mutex::new(bench)),
             unsaved: Arc::default(),
             peers,
+            cloud: Default::default(),
         }
     }
 
@@ -151,6 +162,7 @@ impl Models {
                     .flatten();
                 ModelEntry {
                     node: None,
+                    cloud: false,
                     thinks: m.thinks,
                     loaded: loaded.iter().any(|l| l.id == m.id),
                     vision: m.mmproj.is_some(),
@@ -171,6 +183,7 @@ impl Models {
     pub fn list(&self) -> Vec<ModelEntry> {
         let mut all = self.local();
         all.extend(self.peers.models());
+        all.extend(self.cloud.models());
         all
     }
 
@@ -188,6 +201,9 @@ impl Models {
         if self.is_local(id) {
             return self.engine.ctx_of(id);
         }
+        if self.cloud.locate(id).is_some() {
+            return crate::cloud::CTX;
+        }
         // Older peers don't say; every model gets at least the floor.
         self.peers.models().iter().find(|m| m.id == id).map(|m| m.ctx).filter(|&c| c > 0).unwrap_or(CTX_FLOOR)
     }
@@ -197,7 +213,7 @@ impl Models {
     pub fn resolve(&self, id: Option<&str>, vision: bool) -> Result<Route, Unresolved> {
         let id = id.filter(|id| !id.is_empty());
         if let Some(id) = id.filter(|id| *id != AUTO) {
-            let known = self.is_local(id) || self.peers.locate(id).is_some();
+            let known = self.is_local(id) || self.cloud.locate(id).is_some() || self.peers.locate(id).is_some();
             return if known {
                 Ok(Route { id: id.to_owned(), why: None })
             } else {
@@ -208,7 +224,8 @@ impl Models {
         let models = if id.is_some() { self.list() } else { self.local() };
         let cands: Vec<Cand> = models
             .into_iter()
-            .filter(|m| !m.embedding)
+            // A cloud model runs only when named: lair never sends a prompt off the machine on its own.
+            .filter(|m| !m.embedding && !m.cloud)
             .map(|m| Cand {
                 local: m.node.is_none(),
                 vision: m.vision,
@@ -230,6 +247,11 @@ impl Models {
 
     /// Starts a generation, here or on the peer that has the model. Dropping the receiver stops it.
     pub fn generate(&self, id: &str, msgs: Vec<Msg>, mut params: Params) -> mpsc::UnboundedReceiver<Event> {
+        if !self.is_local(id)
+            && let Some((provider, model)) = self.cloud.locate(id)
+        {
+            return self.cloud.generate(provider, model, msgs, params);
+        }
         if !self.is_local(id)
             && let Some((base, model)) = self.peers.locate(id)
         {
@@ -258,6 +280,9 @@ impl Models {
                 tx.send(event).is_ok()
             });
             active.fetch_sub(1, Ordering::Relaxed);
+            if let Ok(done) = &res {
+                crate::cost::record(&id, false, done.prompt_tokens, done.cached_tokens, done.completion_tokens);
+            }
             if let Ok(done) = &res
                 && done.completion_tokens >= WORTH_TIMING
                 && let Some(l) = engine.loaded().iter().find(|l| l.id == id)

@@ -531,6 +531,9 @@ fn render_status_line(frame: &mut Frame, area: Rect, app: &App) {
     // What left this machine stays in view longest after the mode and model.
     let (badge, left_machine) = crate::egress::badge(&crate::egress::tally());
     parts.push((3, vec![Span::styled(badge, if left_machine { theme::warn() } else { theme::accent() })]));
+    if let Some(cost) = crate::cost::badge(&crate::cost::summary()) {
+        parts.push((4, vec![Span::styled(cost, theme::warn())]));
+    }
     if app.mode.uses_agent() {
         parts.push((7, vec![Span::styled(format!("sandbox {}", app.sandbox_summary), theme::muted())]));
     }

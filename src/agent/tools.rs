@@ -1001,7 +1001,7 @@ async fn web_search(searxng: &str, http: &reqwest::Client, query: &str, sources:
         #[serde(default)]
         content: String,
     }
-    crate::egress::request(crate::egress::Kind::Web);
+    crate::egress::request(crate::egress::Kind::Web)?;
     let r: Results = http
         .get(format!("{}/search", searxng.trim_end_matches('/')))
         .query(&[("q", query), ("format", "json")])
@@ -1039,7 +1039,7 @@ async fn fetch_url(http: &reqwest::Client, url: &str) -> Result<String> {
         bail!("only http(s) URLs");
     }
     // A cut page still reads well enough; the model only sees the first few thousand characters anyway.
-    crate::egress::request(crate::egress::Kind::Web);
+    crate::egress::request(crate::egress::Kind::Web)?;
     let (headers, body, _) = crate::net::get_capped(http, url, FETCH_LIMIT).await?;
     crate::egress::received(crate::egress::Kind::Web, body.len());
     let html = headers.get("content-type").and_then(|v| v.to_str().ok()).is_some_and(|t| t.contains("html"));

@@ -91,6 +91,13 @@ pub static COMMANDS: &[SlashCommand] = &[
     SlashCommand { name: "escalate", aliases: &["bigger"], args: "", desc: "Retry the last prompt on a bigger model" },
     SlashCommand { name: "best", aliases: &[], args: "[N] <prompt>|apply|discard", desc: "Best of N tries by verify" },
     SlashCommand { name: "privacy", aliases: &[], args: "", desc: "What left this machine & what the agent did" },
+    SlashCommand { name: "cost", aliases: &[], args: "", desc: "Tokens & cost this session, cloud and local" },
+    SlashCommand {
+        name: "offline",
+        aliases: &["airplane"],
+        args: "[on|off]",
+        desc: "Airplane mode: refuse all outbound requests",
+    },
     SlashCommand { name: "machine", aliases: &[], args: "[name]", desc: "List machines or switch to one's model" },
     SlashCommand { name: "undo", aliases: &[], args: "[N]", desc: "Revert the agent's last N file edits" },
     SlashCommand { name: "timeline", aliases: &["checkpoints"], args: "", desc: "List undoable file edits" },
@@ -518,6 +525,10 @@ impl App {
         match ev {
             Out::Model { id, why } => {
                 self.push_notice("◇", format!("auto → {id} ({why})"), ACCENT);
+                TurnEffect::None
+            }
+            Out::Routed { id, why } => {
+                self.push_notice("◇", format!("→ {id} ({why})"), ACCENT);
                 TurnEffect::None
             }
             Out::Skill(s) => {

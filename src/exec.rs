@@ -62,7 +62,7 @@ pub async fn run(lair: Arc<Lair>, model: String, prompt: String, agent: bool, sy
                 let tail = &lines[lines.len().saturating_sub(SHOWN_LINES)..];
                 eprintln!("\x1b[2m  {mark} {}\x1b[0m", tail.join("\n    "));
             }
-            Out::Model { id, why } => eprintln!("\x1b[2mmodel {id}: {why}\x1b[0m"),
+            Out::Model { id, why } | Out::Routed { id, why } => eprintln!("\x1b[2mmodel {id}: {why}\x1b[0m"),
             Out::Error { message } => failed = Some(message),
             Out::Done { tokens, model, tps, .. } => {
                 eprintln!(

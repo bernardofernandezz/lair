@@ -212,13 +212,18 @@ async fn status(State(s): S) -> Json<Value> {
     let (badge, left) = crate::egress::badge(&tally);
     let tally: Vec<Value> =
         tally.iter().map(|&(name, n, bytes)| json!({ "name": name, "requests": n, "bytes": bytes })).collect();
+    let hosts: Vec<Value> = crate::egress::hosts()
+        .into_iter()
+        .map(|(host, n, sent, got)| json!({ "host": host, "requests": n, "sent": sent, "received": got }))
+        .collect();
     Json(json!({
         "node": s.lair.node_name(),
         "memory": crate::tui::theme::mem_label(&hw),
         "loaded": s.lair.models.ps(),
         "peers": s.lair.peers.found().len(),
         "verify": s.lair.config().verify,
-        "egress": { "badge": badge, "left": left, "tally": tally },
+        "egress": { "badge": badge, "left": left, "tally": tally, "offline": crate::egress::offline(), "hosts": hosts },
+        "cost": crate::cost::summary(),
     }))
 }
 
@@ -450,7 +455,7 @@ async fn on_node(State(s): S, Query(q): Query<Vec<(String, String)>>, req: Reque
     if let Some(kind) = kind {
         out = out.header(header::CONTENT_TYPE, kind);
     }
-    crate::egress::request(crate::egress::Kind::Peers);
+    let _ = crate::egress::request(crate::egress::Kind::Peers); // never refused
     let answer = match out.send().await {
         Ok(a) => a,
         Err(e) => return bad_gateway(anyhow::anyhow!("{node} didn't answer: {e}")).into_response(),

@@ -5,7 +5,9 @@ mod audit;
 mod bench;
 mod chat;
 mod checkpoint;
+mod cloud;
 mod config;
+mod cost;
 mod desktop;
 mod download;
 mod egress;
@@ -71,6 +73,10 @@ struct Cli {
     /// token goes to it alone
     #[arg(long, env = "HF_ENDPOINT", global = true, value_parser = hub::parse_endpoint)]
     hf_endpoint: Option<String>,
+    /// Airplane mode: refuse every request off this machine (cloud models, web search, Hugging Face,
+    /// updates); your own tailnet and LAN machines stay reachable
+    #[arg(long, env = "LAIR_OFFLINE", global = true, value_parser = clap::builder::BoolishValueParser::new())]
+    offline: bool,
 }
 
 #[derive(Subcommand)]
@@ -487,11 +493,13 @@ async fn run_serve(mut args: ServeArgs, data: Option<PathBuf>, hf_token: Option<
         max_steps: args.max_steps,
         sandbox: args.sandbox,
         verify: args.verify,
+        offline: egress::offline().then_some(true),
         ..Config::default()
     }
     .validated()?;
     let store = Store::open(&data.join("lair.db"))?;
     let saved = Config::saved(&store);
+    egress::set_offline(flags.over(&saved).offline.unwrap_or(false));
     args.model.prepare(&data, flags.over(&saved).hf_token.as_deref()).await?;
     let (engine, params) = args.model.load(false)?;
     if engine.models().is_empty() {
@@ -622,11 +630,13 @@ async fn run_tui(mut args: TuiArgs, data: Option<PathBuf>, hf_token: Option<Stri
         max_steps: args.max_steps,
         sandbox: args.sandbox,
         verify: args.verify,
+        offline: egress::offline().then_some(true),
         ..Config::default()
     }
     .validated()?;
     let store = Store::open(&data.join("lair.db"))?;
     let saved = Config::saved(&store);
+    egress::set_offline(flags.over(&saved).offline.unwrap_or(false));
     args.model.prepare(&data, flags.over(&saved).hf_token.as_deref()).await?;
     let has_remote = !flags.peers.is_empty() || args.target.as_deref().is_some_and(|n| n.contains('@'));
     let (engine, params) = args.model.load_opts(!has_remote, true)?;
@@ -669,7 +679,8 @@ async fn run_tui(mut args: TuiArgs, data: Option<PathBuf>, hf_token: Option<Stri
 }
 
 fn main() -> Result<()> {
-    let Cli { cmd, data, hf_token, hf_endpoint } = Cli::parse();
+    let Cli { cmd, data, hf_token, hf_endpoint, offline } = Cli::parse();
+    egress::set_offline(offline);
     let token = hf_token.filter(|t| !t.is_empty());
     if let Some(url) = hf_endpoint.filter(|u| !u.is_empty()) {
         hub::set_endpoint(url);

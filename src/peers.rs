@@ -210,7 +210,7 @@ impl Peers {
                 ask = ask.bearer_auth(s);
             }
             probes.spawn(async move {
-                crate::egress::request(crate::egress::Kind::Peers);
+                let _ = crate::egress::request(crate::egress::Kind::Peers); // never refused
                 let info: NodeInfo = ask.timeout(PROBE_TIMEOUT).send().await.ok()?.json().await.ok()?;
                 Some(Node { info, base, secret })
             });
@@ -297,7 +297,7 @@ impl Peers {
         tokio::spawn(async move {
             let body = json!({ "model": model, "messages": msgs, "params": params });
             let result = async {
-                crate::egress::request(crate::egress::Kind::Peers);
+                let _ = crate::egress::request(crate::egress::Kind::Peers); // never refused
                 let mut resp = ask.json(&body).timeout(Duration::from_secs(3600)).send().await?;
                 if !resp.status().is_success() {
                     bail!("the remote node answered {}: {}", resp.status(), resp.text().await.unwrap_or_default());

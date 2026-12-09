@@ -13,7 +13,7 @@ use tokio::sync::mpsc;
 use crate::agent::tools::{self, Ctx};
 use crate::agent::{self, CallSplit, Piece};
 use crate::attach::{self, Content};
-use crate::generation::{Event, Finish, Msg, Params, Reasoning, with_system};
+use crate::generation::{Event, Finish, Msg, Params, Reasoning, ToolDef, with_system};
 use crate::lair::Lair;
 use crate::store::{Message, Named, Ref, Settings, ToolStatus, ToolStep};
 
@@ -145,6 +145,12 @@ pub enum Out {
         id: String,
         why: String,
     },
+    /// The next step runs on another model (hybrid routing), or on a cloud provider first used this
+    /// session; `why` says which.
+    Routed {
+        id: String,
+        why: String,
+    },
     Done {
         message: i64,
         finish_reason: Finish,
@@ -272,6 +278,12 @@ async fn run_inner(lair: &Lair, conv: &str, input: Input, out: &mpsc::UnboundedS
         let builtin = tools::SPECS.iter().filter(|s| s.ready(&config).is_ok()).map(|s| s.name);
         params.grammar = Some(agent::call_grammar(builtin.chain(mcp.tools().iter().map(|t| t.name.as_str())))?);
         params.grammar_triggers = vec![agent::OPEN.into()];
+        let builtin = tools::SPECS.iter().filter(|s| s.ready(&config).is_ok()).map(|s| (s.name, s.usage));
+        let mcp_tools = mcp.tools().iter().map(|t| (t.name.as_str(), t.usage.as_str()));
+        params.tools = builtin
+            .chain(mcp_tools)
+            .map(|(name, usage)| ToolDef { name: name.to_owned(), description: usage.to_owned() })
+            .collect();
         // A file written in one call can be long; half the context at most, the other half is the prompt.
         let room = (lair.models.ctx(&model) as usize / 2).min(AGENT_MAX_TOKENS);
         params.max_tokens = params.max_tokens.max(room);
@@ -305,7 +317,22 @@ async fn run_inner(lair: &Lair, conv: &str, input: Input, out: &mpsc::UnboundedS
     let mut evidence = Evidence::default();
     // What to tell the model about a background process it started this turn and has not tested since.
     let mut untested: Option<String> = None;
-    for _ in 0..max_steps {
+    // Hybrid routing: hard steps (the first, and any after a failure or reading code) on the frontier model,
+    // routine ones on the conversation's. Off in airplane mode, where the frontier is usually unreachable.
+    let local = step.model.clone();
+    let frontier = lair.config().frontier().map(str::to_owned).filter(|f| {
+        step.agent && *f != local && lair.models.resolve(Some(f), false).is_ok() && !crate::egress::offline()
+    });
+    for n in 0..max_steps {
+        if let Some(frontier) = &frontier {
+            let hard = n == 0 || depth == Reasoning::Deep;
+            let next = if hard { frontier } else { &local };
+            if *next != step.model {
+                step.model = next.clone();
+                let why = if hard { "hybrid: a hard step" } else { "hybrid: a routine step" };
+                let _ = out.send(Out::Routed { id: next.clone(), why: why.into() });
+            }
+        }
         elide(&mut prompt, budget);
         params.reasoning = at_most(depth, ceiling);
         // shortcut: one bound for every model; tune per model size if big models need longer thoughts.
@@ -785,6 +812,10 @@ impl Step<'_> {
         let started = std::time::Instant::now();
         let mut first: Option<std::time::Duration> = None;
         self.lair.remember_prompt(self.conv, sent);
+        if let Some(host) = self.lair.models.cloud.first_use(&self.model).filter(|_| !crate::egress::offline()) {
+            let why = format!("first request to {host} this session: the prompt leaves this machine");
+            let _ = self.out.send(Out::Routed { id: self.model.clone(), why });
+        }
         let mut rx = self.lair.models.generate(&self.model, prompt, params);
         let mut split = self.agent.then(|| {
             CallSplit::new(tools::SPECS.iter().map(|s| s.name).chain(self.mcp.tools().iter().map(|t| t.name.as_str())))
