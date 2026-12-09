@@ -3,7 +3,7 @@
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result, bail};
@@ -15,17 +15,62 @@ use crate::hw::{Hardware, hardware};
 use crate::lair::Lair;
 
 const HF: &str = "https://huggingface.co";
+/// The mirror `--hf-endpoint` / `HF_ENDPOINT` names, set once at startup.
+static ENDPOINT: OnceLock<String> = OnceLock::new();
 
-/// What a first run downloads when Hugging Face can't be asked for something better.
+/// Where the Hub is: huggingface.co, or a mirror (where huggingface.co is blocked, e.g. hf-mirror.com).
+pub fn endpoint() -> &'static str {
+    ENDPOINT.get().map_or(HF, String::as_str)
+}
+
+/// Talks to `url` (from [`parse_endpoint`]) instead of huggingface.co from now on.
+pub fn set_endpoint(url: String) {
+    let _ = ENDPOINT.set(url);
+}
+
+/// `--hf-endpoint`: an http(s) URL with a host and nothing after its path, kept without a trailing
+/// slash; "" stands for huggingface.co.
+pub fn parse_endpoint(s: &str) -> Result<String, String> {
+    if s.trim().is_empty() {
+        return Ok(String::new());
+    }
+    match reqwest::Url::parse(s.trim()) {
+        Ok(u)
+            if matches!(u.scheme(), "http" | "https")
+                && u.host_str().is_some()
+                && u.username().is_empty()
+                && u.password().is_none()
+                && u.query().is_none()
+                && u.fragment().is_none() =>
+        {
+            Ok(u.as_str().trim_end_matches('/').to_owned())
+        }
+        _ => Err(format!("{s:?} is not an http(s) URL like https://hf-mirror.com")),
+    }
+}
+
 const DEFAULT_REPO: &str = "Qwen/Qwen3-4B-GGUF";
+/// Qwen's own 1.7B repo has only Q8_0; unsloth (a trusted publisher) has Q4_K_M.
+const SMALL_REPO: &str = "unsloth/Qwen3-1.7B-GGUF";
 
-pub fn default_model_url() -> String {
-    file_url(DEFAULT_REPO, "Qwen3-4B-Q4_K_M.gguf")
+/// A model a first run can download without asking Hugging Face: repo, file, and its size in bytes.
+pub type Starter = (&'static str, &'static str, u64);
+const DEFAULT_STARTER: Starter = (DEFAULT_REPO, "Qwen3-4B-Q4_K_M.gguf", 2_497_280_256);
+const SMALL_STARTER: Starter = (SMALL_REPO, "Qwen3-1.7B-Q4_K_M.gguf", 1_107_409_472);
+/// RAM at or below which a machine without a GPU counts as small: 8 GB as sold reads as a bit less.
+const SMALL_RAM: u64 = 8 << 30;
+
+/// What a first run may download here: the size the best pick can't pass, and the starter when Hugging
+/// Face can't be asked. A small machine without a GPU gets a ~2B model: a 4B one leaves it little room
+/// for anything else, and replies slowly there.
+pub fn first_run_limits(hw: &Hardware) -> (u64, Starter) {
+    if hw.vram == 0 && hw.ram <= SMALL_RAM { (2_000_000_000, SMALL_STARTER) } else { (6_000_000_000, DEFAULT_STARTER) }
 }
 
 /// Open GGUF repos lair vouches for, smallest first: shown when Hugging Face's listing can't be
 /// reached, and always among the candidates for the recommendation.
 pub const SUGGESTED: &[(&str, &str)] = &[
+    (SMALL_REPO, "Reasons; tiny, for machines without a GPU."),
     ("bartowski/Llama-3.2-3B-Instruct-GGUF", "Small and fast; good for modest machines."),
     (DEFAULT_REPO, "Reasons; lair's default."),
     ("ggml-org/gemma-3-4b-it-GGUF", "Sees images; light."),
@@ -126,7 +171,7 @@ pub enum Fit {
 }
 
 fn with_token(req: reqwest::RequestBuilder, token: Option<&str>) -> reqwest::RequestBuilder {
-    match token {
+    match token.filter(|_| encrypted(endpoint())) {
         Some(t) => req.bearer_auth(t),
         None => req,
     }
@@ -135,7 +180,7 @@ fn with_token(req: reqwest::RequestBuilder, token: Option<&str>) -> reqwest::Req
 pub async fn search(http: &reqwest::Client, q: &str) -> Result<Vec<Repo>> {
     crate::egress::request(crate::egress::Kind::Hub);
     let repos = http
-        .get(format!("{HF}/api/models"))
+        .get(format!("{}/api/models", endpoint()))
         .query(&[("search", q), ("filter", "gguf"), ("sort", "downloads"), ("limit", "20")])
         .send()
         .await?
@@ -183,7 +228,7 @@ pub async fn tree(http: &reqwest::Client, repo: &str, token: Option<&str>) -> Re
         oid: Option<String>,
     }
     check_repo(repo)?;
-    let req = http.get(format!("{HF}/api/models/{repo}/tree/main")).query(&[("recursive", "true")]);
+    let req = http.get(format!("{}/api/models/{repo}/tree/main", endpoint())).query(&[("recursive", "true")]);
     crate::egress::request(crate::egress::Kind::Hub);
     let resp = with_token(req, token).send().await?;
     if resp.status() == reqwest::StatusCode::NOT_FOUND || resp.status() == reqwest::StatusCode::UNAUTHORIZED {
@@ -449,7 +494,8 @@ pub fn wanted(spec: &str) -> Wanted {
     if let Some(repo) = ollama_repo(spec) {
         return Wanted { name: repo.to_owned(), quant: None };
     }
-    let spec = ["https://huggingface.co/", "huggingface.co/", "hf.co/"]
+    let base = format!("{}/", endpoint());
+    let spec = [base.as_str(), "https://huggingface.co/", "huggingface.co/", "hf.co/"]
         .iter()
         .find_map(|p| spec.strip_prefix(p))
         .unwrap_or(spec);
@@ -460,12 +506,28 @@ pub fn wanted(spec: &str) -> Wanted {
 
 /// Where a repo's file downloads from.
 pub fn file_url(repo: &str, path: &str) -> String {
-    format!("{HF}/{repo}/resolve/main/{path}")
+    format!("{}/{repo}/resolve/main/{path}", endpoint())
 }
 
-/// Whether `url` is Hugging Face's: the only place a Hugging Face token is ever sent.
+/// Whether `url` is the Hub's ([`endpoint`]): the only place a Hugging Face token is ever sent, and
+/// what egress counts as `hub`.
 pub fn is_hf(url: &str) -> bool {
-    url.starts_with(&format!("{HF}/"))
+    under(endpoint(), url)
+}
+
+/// Whether a token sent to `url` stays private on the way: https, or plain http to this machine (a local
+/// proxy). A plain-http mirror elsewhere gets no `HF_TOKEN`; gated repos then answer 401.
+pub fn encrypted(url: &str) -> bool {
+    reqwest::Url::parse(url).is_ok_and(|u| {
+        let host = u.host_str().unwrap_or_default().trim_matches(['[', ']']);
+        u.scheme() == "https"
+            || host == "localhost"
+            || host.parse::<std::net::IpAddr>().is_ok_and(|ip| ip.is_loopback())
+    })
+}
+
+fn under(base: &str, url: &str) -> bool {
+    url.starts_with(&format!("{base}/"))
 }
 
 /// The repo a [`Wanted`] name means: itself when it is `owner/repo`, else the GGUF repo Hugging Face
@@ -574,8 +636,9 @@ impl Candidate {
 /// images (`image-text-to-text`), by trend or by downloads.
 async fn listing(http: &reqwest::Client, task: &str, sort: &str) -> Result<Vec<Candidate>> {
     let url = format!(
-        "{HF}/api/models?filter=gguf&pipeline_tag={task}&sort={sort}&limit=40\
-         &expand[]=gguf&expand[]=gated&expand[]=downloads&expand[]=likes&expand[]=trendingScore"
+        "{}/api/models?filter=gguf&pipeline_tag={task}&sort={sort}&limit=40\
+         &expand[]=gguf&expand[]=gated&expand[]=downloads&expand[]=likes&expand[]=trendingScore",
+        endpoint()
     );
     crate::egress::request(crate::egress::Kind::Hub);
     let (_, body, cut) = crate::net::get_capped(http, &url, LISTING_LIMIT).await?;
@@ -882,6 +945,45 @@ mod tests {
         }
         assert!(is_hf("https://huggingface.co/a/b/resolve/main/m.gguf"));
         assert!(!is_hf("https://huggingface.co.evil.example/m.gguf") && !is_hf("http://huggingface.co/m.gguf"));
+        assert!(
+            encrypted("https://hf-mirror.com/x")
+                && encrypted("http://127.0.0.1:8000/x")
+                && encrypted("http://localhost/x")
+        );
+        assert!(
+            !encrypted("http://mirror.example/x") && !encrypted("http://192.168.1.5/x"),
+            "the token would travel in clear"
+        );
+    }
+
+    #[test]
+    fn a_first_run_on_a_small_machine_without_a_gpu_gets_a_small_model() {
+        let (max, (repo, file, size)) = first_run_limits(&machine(0, 8 * GB));
+        assert_eq!((repo, file), (SMALL_REPO, "Qwen3-1.7B-Q4_K_M.gguf"));
+        assert!(size <= max && max <= 2 * GB);
+        assert_eq!(first_run_limits(&machine(0, 7_700_000_000)).1, SMALL_STARTER, "8 GB as the OS reports it");
+        assert_eq!(first_run_limits(&machine(0, 16 * GB)).1, DEFAULT_STARTER);
+        assert_eq!(first_run_limits(&machine(4 * GB, 8 * GB)).1, DEFAULT_STARTER, "a GPU carries the model");
+        assert_eq!(first_run_limits(&machine(0, 16 * GB)).0, 6 * GB);
+        for (repo, ..) in [SMALL_STARTER, DEFAULT_STARTER] {
+            assert!(check_repo(repo).is_ok() && SUGGESTED.iter().any(|(r, _)| *r == repo), "{repo} is curated");
+        }
+    }
+
+    #[test]
+    fn a_mirror_must_be_an_http_url_and_gets_the_token_alone() {
+        assert_eq!(parse_endpoint("https://hf-mirror.com/").unwrap(), "https://hf-mirror.com");
+        assert_eq!(parse_endpoint(" HTTP://Mirror.Example:8080/hf ").unwrap(), "http://mirror.example:8080/hf");
+        assert_eq!(parse_endpoint("").unwrap(), "", "unset");
+        for bad in
+            ["hf-mirror.com", "ftp://hf-mirror.com", "https://u:p@hf-mirror.com", "https://m.example/?a=1", "file:///x"]
+        {
+            assert!(parse_endpoint(bad).is_err(), "{bad}");
+        }
+        let mirror = parse_endpoint("https://hf-mirror.com").unwrap();
+        assert!(under(&mirror, "https://hf-mirror.com/Qwen/Qwen3-4B-GGUF/resolve/main/m.gguf"));
+        assert!(!under(&mirror, "https://hf-mirror.com.evil.example/m.gguf"));
+        assert!(!under(&mirror, "https://huggingface.co/a/b/resolve/main/m.gguf"), "only the endpoint in use");
     }
 
     #[test]

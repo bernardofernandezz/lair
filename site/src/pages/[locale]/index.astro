@@ -1,0 +1,7 @@
+---
+import Landing from "../../layouts/Landing.astro";
+import { LOCALES } from "../../i18n";
+
+export const getStaticPaths = () => LOCALES.filter((l) => l.path !== "en").map((l) => ({ params: { locale: l.path } }));
+---
+<Landing />

@@ -1,30 +1,45 @@
-/* lair — Industrial Atelier design system
- * One warm basalt/stone grey family, one locked brand accent (signal vermilion),
- * strict semantic status LEDs, and a locked radius scale (6 / 10 / 14 px). */
+/* lair — graphite + indigo, the one brand across site, web UI and TUI (tokens: docs/brand.md).
+ * Cool graphite neutrals, one indigo accent, strict semantic status LEDs,
+ * and a locked radius scale (6 / 10 / 14 px). */
+
+@font-face {
+  font-family: "Inter";
+  src: url(/fonts/inter.woff2) format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+}
 
 :root {
-  --bg: #f5f2eb;
-  --rail: #ece7dd;
-  --surface: #faf8f4;
-  --raised: #e5dfd3;
-  --ink: #171512;
-  --ink-muted: #615a50;
-  --line: rgb(23 21 18 / 0.13);
-  --line-strong: rgb(23 21 18 / 0.22);
+  --bg: #f7f7f6;
+  --rail: #f0f0ef;
+  --surface: #ffffff;
+  --raised: #e6e6e5;
+  --ink: #131417;
+  --ink-muted: #5c6068;
+  --line: rgb(19 20 23 / 0.1);
+  --line-strong: rgb(19 20 23 / 0.18);
   --bevel: rgb(255 255 255 / 0.65);
-  --shadow: rgb(23 20 15 / 0.12);
-  --orb-drop: drop-shadow(0 12px 22px rgb(23 20 15 / 0.16));
-  --accent: #c9491e;
-  --accent-hover: #b43e16;
-  --accent-ink: #faf8f4;
-  --ok: #2f7d53;
-  --warn: #a67214;
-  --danger: #b83a30;
+  --shadow: rgb(19 20 23 / 0.12);
+  --orb-drop: drop-shadow(0 12px 22px rgb(19 20 23 / 0.16));
+  --accent: #4f5bc4;
+  --accent-hover: #434eb0;
+  --accent-ink: #ffffff;
+  --ok: #056847;
+  --warn: #875a08;
+  --danger: #c42b2b;
+  /* Old basalt names, kept so code written against them still themes. */
+  --ember: var(--accent);
+  --sage: var(--ok);
+  --amber: var(--warn);
+  --crimson: var(--danger);
 
   /* Locked corner-radius scale */
   --r-sm: 6px;
   --r-md: 10px;
   --r-lg: 14px;
+
+  /* 1 in left-to-right, -1 in right-to-left: multiplies the transforms that slide along the inline axis. */
+  --dir: 1;
 
   --sidebar: 268px;
   --topbar: 52px;
@@ -35,45 +50,45 @@
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --bg: #11100e;
-    --rail: #161412;
-    --surface: #1a1815;
-    --raised: #23201c;
-    --ink: #f3efe7;
-    --ink-muted: #a1988b;
-    --line: #2a2621;
-    --line-strong: #39342d;
-    --bevel: rgb(255 248 238 / 0.045);
-    --shadow: rgb(0 0 0 / 0.45);
+    --bg: #08090a;
+    --rail: #0e0f11;
+    --surface: #141517;
+    --raised: #1a1b1e;
+    --ink: #f7f8f8;
+    --ink-muted: #8a8f98;
+    --line: rgb(255 255 255 / 0.08);
+    --line-strong: rgb(255 255 255 / 0.13);
+    --bevel: rgb(255 255 255 / 0.045);
+    --shadow: rgb(0 0 0 / 0.5);
     --orb-drop: none;
-    --accent: #e05a2b;
-    --accent-hover: #eb693b;
-    --accent-ink: #fffaf5;
-    --ok: #4a9e6f;
-    --warn: #d49b38;
-    --danger: #d45247;
+    --accent: #7c85e0;
+    --accent-hover: #959ce8;
+    --accent-ink: #08090a;
+    --ok: #40b884;
+    --warn: #f2b544;
+    --danger: #eb5757;
     color-scheme: dark;
   }
 }
 
 :root[data-theme="dark"] {
-  --bg: #11100e;
-  --rail: #161412;
-  --surface: #1a1815;
-  --raised: #23201c;
-  --ink: #f3efe7;
-  --ink-muted: #a1988b;
-  --line: #2a2621;
-  --line-strong: #39342d;
-  --bevel: rgb(255 248 238 / 0.045);
-  --shadow: rgb(0 0 0 / 0.45);
+  --bg: #08090a;
+  --rail: #0e0f11;
+  --surface: #141517;
+  --raised: #1a1b1e;
+  --ink: #f7f8f8;
+  --ink-muted: #8a8f98;
+  --line: rgb(255 255 255 / 0.08);
+  --line-strong: rgb(255 255 255 / 0.13);
+  --bevel: rgb(255 255 255 / 0.045);
+  --shadow: rgb(0 0 0 / 0.5);
   --orb-drop: none;
-  --accent: #e05a2b;
-  --accent-hover: #eb693b;
-  --accent-ink: #fffaf5;
-  --ok: #4a9e6f;
-  --warn: #d49b38;
-  --danger: #d45247;
+  --accent: #7c85e0;
+  --accent-hover: #959ce8;
+  --accent-ink: #08090a;
+  --ok: #40b884;
+  --warn: #f2b544;
+  --danger: #eb5757;
   color-scheme: dark;
 }
 
@@ -94,7 +109,8 @@ body,
 body {
   background: var(--bg);
   color: var(--ink);
-  font: 400 15.5px/1.6 "Bricolage Grotesque Variable", system-ui, -apple-system, sans-serif;
+  font: 400 15.5px/1.6 "Inter", system-ui, -apple-system, sans-serif;
+  font-feature-settings: "cv11", "ss01";
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
 }
@@ -157,9 +173,8 @@ code {
 
 .wordmark {
   font-size: 24px;
-  font-weight: 800;
-  font-stretch: 82%;
-  letter-spacing: -0.04em;
+  font-weight: 650;
+  letter-spacing: -0.03em;
   line-height: 1;
 }
 
@@ -402,7 +417,7 @@ code {
   width: 0;
   padding: 0;
   overflow: hidden;
-  border-right: 0 solid var(--line);
+  border-inline-end: 0 solid var(--line);
   background: var(--rail);
   transition: width 0.24s var(--ease), padding 0.24s var(--ease);
 }
@@ -410,7 +425,7 @@ code {
 .has-sidebar .sidebar {
   width: var(--sidebar);
   padding: 12px 12px 12px;
-  border-right-width: 1px;
+  border-inline-end-width: 1px;
 }
 
 .sidebar-head {
@@ -552,15 +567,16 @@ code {
   background: var(--raised);
 }
 
-/* Signature vermilion indicator bar on the active conversation */
+/* Signature indigo indicator bar on the active conversation */
 .conv-list li.is-current::before {
   content: "";
   position: absolute;
   top: 6px;
   bottom: 6px;
-  left: 0;
+  inset-inline-start: 0;
   width: 3px;
-  border-radius: 0 2px 2px 0;
+  border-start-end-radius: 2px;
+  border-end-end-radius: 2px;
   background: var(--accent);
 }
 
@@ -574,7 +590,7 @@ code {
   background: none;
   color: var(--ink-muted);
   font-size: 13.5px;
-  text-align: left;
+  text-align: start;
 }
 
 .conv-list li:hover .conv,
@@ -600,7 +616,7 @@ code {
 
 .conv-actions {
   display: none;
-  padding-right: 4px;
+  padding-inline-end: 4px;
 }
 
 .conv-list li:hover .conv-actions,
@@ -682,7 +698,7 @@ code {
   color: var(--ink-muted);
   font-family: var(--mono);
   font-size: 12.5px;
-  text-align: left;
+  text-align: start;
   transition: background-color 0.12s var(--ease), color 0.12s var(--ease);
 }
 
@@ -840,7 +856,7 @@ code {
   text-align: center;
 }
 
-/* Sculpted Basalt Ember Core stage */
+/* Sculpted graphite core stage */
 
 .orb-stage {
   position: relative;
@@ -859,15 +875,15 @@ code {
   filter: var(--orb-drop);
 }
 
-/* Pure CSS fallback matching the sculpted basalt sphere + bottom-left vermilion rim */
+/* Pure CSS fallback matching the sculpted graphite sphere + bottom-left indigo rim */
 .hearth-orb {
   display: block;
   width: 112px;
   height: 112px;
   border-radius: 50%;
   background:
-    radial-gradient(circle at 36% 26%, rgb(255 250 242 / 0.16) 0%, transparent 48%),
-    radial-gradient(circle at 52% 48%, #282420 0%, #171512 62%, #11100e 100%);
+    radial-gradient(circle at 36% 26%, rgb(255 255 255 / 0.14) 0%, transparent 48%),
+    radial-gradient(circle at 52% 48%, #232427 0%, #141517 62%, #08090a 100%);
   box-shadow:
     inset 3px -3px 10px color-mix(in oklab, var(--accent) 72%, transparent),
     -4px 5px 18px -6px color-mix(in oklab, var(--accent) 60%, transparent),
@@ -878,9 +894,8 @@ code {
 .hero-title {
   margin: 0 0 10px;
   font-size: clamp(26px, 3.3vw, 38px);
-  font-weight: 800;
-  font-stretch: 92%;
-  letter-spacing: -0.035em;
+  font-weight: 600;
+  letter-spacing: -0.03em;
   line-height: 1.12;
   color: var(--ink);
 }
@@ -967,7 +982,7 @@ code {
   border-radius: var(--r-lg);
   background: var(--surface);
   box-shadow: 0 1px 0 var(--bevel) inset, 0 16px 40px -24px var(--shadow);
-  text-align: left;
+  text-align: start;
   transition: border-color 0.15s var(--ease), box-shadow 0.15s var(--ease);
 }
 
@@ -1025,6 +1040,151 @@ code {
   font-size: 14.5px;
   font-weight: 600;
   pointer-events: none;
+}
+
+/* HUD strip under the composer: where the model runs, edits to undo, egress */
+
+.hud {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  width: min(720px, 100%);
+  margin: 8px auto 0;
+  padding: 0 4px;
+  color: var(--ink-muted);
+  font-family: var(--mono);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.hud-seg {
+  white-space: nowrap;
+}
+
+.hud-btn {
+  padding: 1px 7px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: var(--bg);
+  color: var(--ink-muted);
+  font: inherit;
+  line-height: 19px;
+  white-space: nowrap;
+  cursor: pointer;
+  list-style: none;
+}
+
+.hud-btn::-webkit-details-marker {
+  display: none;
+}
+
+.hud-btn:not(:disabled):hover {
+  border-color: var(--line-strong);
+  color: var(--ink);
+}
+
+.hud-egress {
+  border-color: color-mix(in oklab, var(--ok) 45%, transparent);
+  color: var(--ok);
+}
+
+.hud-egress.is-left {
+  border-color: color-mix(in oklab, var(--warn) 45%, transparent);
+  color: var(--warn);
+}
+
+.hud-panel {
+  position: absolute;
+  inset-inline-end: 0;
+  bottom: calc(100% + 6px);
+  z-index: 5;
+  width: min(420px, 100%);
+  max-height: 50dvh;
+  overflow: auto;
+  padding: 8px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-md);
+  background: var(--surface);
+  box-shadow: 0 16px 40px -20px var(--shadow);
+}
+
+.hud-panel ol {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.hud-panel li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0 8px;
+  padding: 6px;
+  border-radius: var(--r-sm);
+}
+
+.hud-panel li:hover {
+  background: var(--raised);
+}
+
+.hud-panel code {
+  justify-self: start;
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--ink);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hud-panel li .hint {
+  grid-column: 1;
+}
+
+.hud-panel li button {
+  grid-row: 1 / span 2;
+  grid-column: 2;
+  padding: 4px 10px;
+  font-size: 12px;
+}
+
+.hud-panel > .hint {
+  margin: 6px 6px 2px;
+}
+
+.audit-list {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+}
+
+.audit-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--line);
+}
+
+.audit-list code {
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (max-width: 560px) {
+  .hud .is-low {
+    display: none;
+  }
 }
 
 /* Composer tools row */
@@ -1203,7 +1363,7 @@ code {
 
 .picker-panel {
   position: absolute;
-  right: 0;
+  inset-inline-end: 0;
   bottom: calc(100% + 10px);
   z-index: 20;
   display: flex;
@@ -1355,7 +1515,7 @@ code {
   color: var(--ink-muted);
   font-size: 13.5px;
   font-weight: 500;
-  text-align: left;
+  text-align: start;
   transition: background-color 0.12s var(--ease), color 0.12s var(--ease);
 }
 
@@ -1382,12 +1542,12 @@ code {
   position: absolute;
   top: 3px;
   bottom: 3px;
-  left: 3px;
+  inset-inline-start: 3px;
   width: calc((100% - 6px) / 3);
   border-radius: calc(var(--r-md) - 3px);
   background: var(--raised);
   box-shadow: 0 1px 2px var(--shadow);
-  transform: translateX(calc(var(--i) * 100%));
+  transform: translateX(calc(var(--i) * 100% * var(--dir)));
   transition: transform 0.22s var(--ease);
 }
 
@@ -1576,9 +1736,10 @@ code {
   margin-top: 8px;
   padding: 10px 14px;
   overflow-y: auto;
-  border-left: 2px solid var(--line-strong);
+  border-inline-start: 2px solid var(--line-strong);
   background: var(--rail);
-  border-radius: 0 var(--r-md) var(--r-md) 0;
+  border-start-end-radius: var(--r-md);
+  border-end-end-radius: var(--r-md);
   font-family: var(--mono);
   font-size: 12.5px;
   white-space: pre-wrap;
@@ -1586,7 +1747,7 @@ code {
 
 .reasoning.is-live .reasoning-body {
   max-height: 10em;
-  border-left-color: var(--accent);
+  border-inline-start-color: var(--accent);
 }
 
 /* Assistant Markdown typography & code blocks */
@@ -1610,7 +1771,7 @@ code {
 
 .answer ul,
 .answer ol {
-  padding-left: 1.35em;
+  padding-inline-start: 1.35em;
 }
 
 .answer li + li {
@@ -1705,8 +1866,9 @@ code {
 }
 
 .answer blockquote {
-  padding: 2px 0 2px 14px;
-  border-left: 2px solid var(--accent);
+  padding-block: 2px;
+  padding-inline: 14px 0;
+  border-inline-start: 2px solid var(--accent);
   color: var(--ink-muted);
 }
 
@@ -1722,7 +1884,7 @@ code {
 .answer td {
   padding: 7px 12px;
   border-bottom: 1px solid var(--line);
-  text-align: left;
+  text-align: start;
 }
 
 .answer th {
@@ -1770,7 +1932,7 @@ code {
 }
 
 a.ref-chip {
-  padding-right: 10px;
+  padding-inline-end: 10px;
 }
 
 .ref-chip button {
@@ -1805,7 +1967,7 @@ a.ref-chip {
 }
 
 .ref-chip.is-image {
-  padding-left: 3px;
+  padding-inline-start: 3px;
 }
 
 .ref-chip.is-image img {
@@ -1851,7 +2013,7 @@ a.ref-chip {
 .mention {
   position: absolute;
   bottom: calc(100% + 8px);
-  left: 12px;
+  inset-inline-start: 12px;
   z-index: 20;
   min-width: 260px;
   max-width: min(420px, calc(100% - 24px));
@@ -1957,7 +2119,7 @@ a.ref-chip {
 
 .tool-status {
   flex: none;
-  margin-left: auto;
+  margin-inline-start: auto;
   color: var(--ink-muted);
   font-family: var(--mono);
   font-size: 12px;
@@ -2125,7 +2287,7 @@ a.ref-chip {
 }
 
 .sources-label {
-  margin-right: 4px;
+  margin-inline-end: 4px;
   color: var(--ink-muted);
   font-size: 11px;
   font-weight: 650;
@@ -2208,7 +2370,7 @@ a.ref-chip {
   flex-wrap: wrap;
   justify-content: flex-end;
   gap: 4px;
-  margin-left: auto;
+  margin-inline-start: auto;
 }
 
 .scene-actions .ghost {
@@ -2316,7 +2478,7 @@ a.ref-chip {
 }
 
 .panel::backdrop {
-  background: rgb(10 9 8 / 0.62);
+  background: rgb(8 9 10 / 0.62);
 }
 
 .panel[open] {
@@ -2349,10 +2511,13 @@ a.ref-chip {
   display: flex;
   gap: 4px;
   margin-bottom: 18px;
+  overflow-x: auto;
   border-bottom: 1px solid var(--line);
+  scrollbar-width: none;
 }
 
 .tabs button {
+  flex: none;
   margin-bottom: -1px;
   padding: 9px 14px;
   border: 0;
@@ -2476,7 +2641,7 @@ a.ref-chip {
   content: "";
   position: absolute;
   top: 2px;
-  left: 2px;
+  inset-inline-start: 2px;
   width: 16px;
   height: 16px;
   border-radius: 50%;
@@ -2490,7 +2655,7 @@ a.ref-chip {
 }
 
 .switch[aria-checked="true"]::after {
-  transform: translateX(16px);
+  transform: translateX(calc(16px * var(--dir)));
   background: var(--accent-ink);
 }
 
@@ -2581,7 +2746,7 @@ a.ref-chip {
 
 .install-url .hint {
   margin-top: 8px;
-  text-align: left;
+  text-align: start;
 }
 
 /* Settings form grid */
@@ -2602,7 +2767,7 @@ a.ref-chip {
 .set-grid .hint {
   grid-column: 1 / -1;
   margin: -4px 0 4px;
-  text-align: left;
+  text-align: start;
 }
 
 .set-grid .editor-actions {
@@ -2643,7 +2808,7 @@ a.ref-chip {
 
 .discovered .hint {
   margin: 8px 0 0;
-  text-align: left;
+  text-align: start;
 }
 
 .discovered .skill-list {
@@ -2884,7 +3049,7 @@ a.ref-chip {
   border: 1px solid var(--line);
   border-radius: var(--r-md);
   background: var(--bg);
-  text-align: left;
+  text-align: start;
   transition: background-color 0.12s, border-color 0.12s;
 }
 
@@ -2911,12 +3076,12 @@ a.ref-chip {
     position: fixed;
     top: 0;
     bottom: 0;
-    left: 0;
+    inset-inline-start: 0;
     z-index: 30;
     width: min(86vw, 310px);
     padding: 12px;
-    border-right-width: 1px;
-    transform: translateX(-100%);
+    border-inline-end-width: 1px;
+    transform: translateX(calc(-100% * var(--dir)));
     transition: transform 0.24s var(--ease);
   }
 
@@ -2931,7 +3096,7 @@ a.ref-chip {
     position: fixed;
     inset: 0;
     z-index: 25;
-    background: rgb(10 9 8 / 0.55);
+    background: rgb(8 9 10 / 0.55);
   }
 }
 
@@ -2993,7 +3158,12 @@ a.ref-chip {
 
 @media (max-width: 560px) {
   .set-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .set-grid :is(input, select, textarea) {
+    width: 100%;
+    min-width: 0;
   }
 
   .set-grid .hint,
@@ -3032,6 +3202,27 @@ a.ref-chip {
   }
 }
 
+/* Phones: 44px touch targets, and 16px fields so iOS doesn't zoom on focus. */
+@media (max-width: 640px) {
+  button,
+  select,
+  [role="tab"],
+  label.set-toggle,
+  .sidebar-search-wrap {
+    min-height: 44px;
+  }
+
+  .icon-btn,
+  .attach,
+  .send {
+    min-width: 44px;
+  }
+
+  :root :is(input:not([type="checkbox"], [type="radio"]), select, textarea) {
+    font-size: 16px;
+  }
+}
+
 @media (max-height: 640px) {
   .hero {
     padding-top: 12px;
@@ -3066,3 +3257,36 @@ a.ref-chip {
     transition: none !important;
   }
 }
+
+/* LAN pairing (Settings → Machines) */
+
+.pair-show {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  margin-top: 10px;
+}
+
+.pair-show .hint {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+.pair-code {
+  font-size: 32px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  color: var(--ink);
+  direction: ltr;
+}
+
+.pair-form {
+  margin-top: 6px;
+}
+
+/* Right-to-left: the layout above mirrors through logical properties; these are the
+ * transforms and decorations that cannot (chevrons, the sliding thumb, the accent bar). */
+:root[dir="rtl"] { --dir: -1; }
+:root[dir="rtl"] .reasoning summary::before { transform: rotate(135deg); }
+:root[dir="rtl"] .reasoning[open] summary::before { transform: rotate(45deg) translate(1px, -1px); }

@@ -1,18 +1,14 @@
 ---
-import Icon, { type IconName } from "../components/Icon.astro";
+import Icon from "../components/Icon.astro";
+import { locale } from "../i18n";
+const { t } = locale(Astro.currentLocale);
 
-const cards: { icon: IconName; title: string; body: string; links: [string, string, string][] }[] = [
-  {
-    icon: "chip", title: "Runtime",
-    body: "Fits the best model to the machine it's on, then serves it on every API your tools expect.",
-    links: [["From Ollama", "#ollama", "zero re-downloads"], ["Integrations", "#integrate", "OpenAI · Anthropic · Ollama"], ["Mesh", "#mesh", "all machines, one AI"]],
-  },
-  {
-    icon: "bot", title: "Workspace",
-    body: "Chat, an agent that asks before it acts, and memory across every conversation. On device.",
-    links: [["Agent & memory", "#agent", "tools, MCP, search"], ["Security", "#trust", "sandbox · approvals"], ["Install", "#install", "one line, no root"]],
-  },
-];
+const cards = (
+  [
+    { key: "runtime", icon: "chip", hrefs: ["#ollama", "#integrate", "#mesh"] },
+    { key: "workspace", icon: "bot", hrefs: ["#agent", "#trust", "#install"] },
+  ] as const
+).map((c) => ({ ...c, ...t.overview[c.key] }));
 ---
 <section class="overview">
   <div class="wrap grid">
@@ -22,8 +18,8 @@ const cards: { icon: IconName; title: string; body: string; links: [string, stri
         <h2 class="display">{c.title}</h2>
         <p>{c.body}</p>
         <ul>
-          {c.links.map(([label, href, note]) => (
-            <li><a href={href}><span>{label}</span><small>{note}</small><Icon name="arrow" size={15} /></a></li>
+          {c.links.map(([label, note], i) => (
+            <li><a href={c.hrefs[i]}><span>{label}</span><small>{note}</small><Icon name="arrow" size={15} /></a></li>
           ))}
         </ul>
       </article>
@@ -45,14 +41,14 @@ const cards: { icon: IconName; title: string; body: string; links: [string, stri
   li + li { border-top: 1px solid var(--border); }
   li:first-child { border-top: 1px solid var(--border-strong); }
   a { display: flex; align-items: center; gap: 12px; padding: 14px 0; font-weight: 500; }
-  small { margin-left: auto; font: 400 var(--t-meta)/1 var(--mono); color: var(--muted-fg); }
+  small { margin-inline-start: auto; font: 400 var(--t-meta)/1 var(--mono); color: var(--muted-fg); }
   a :global(svg) { color: var(--faint); transition: transform 0.2s var(--ease), color 0.2s; }
-  a:hover :global(svg) { color: var(--fg); transform: translateX(3px); }
+  a:hover :global(svg) { color: var(--fg); transform: translateX(calc(3px * var(--fwd))); }
   @media (max-width: 900px) { .grid { grid-template-columns: 1fr; } }
   @media (max-width: 640px) {
     .overview { padding: 80px 0; }
     .card { padding: 28px 22px 12px; }
     small { display: none; }
-    a :global(svg) { margin-left: auto; }
+    a :global(svg) { margin-inline-start: auto; }
   }
 </style>

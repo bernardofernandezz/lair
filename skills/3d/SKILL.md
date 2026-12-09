@@ -1,3 +1,9 @@
+---
+name: "3D scenes"
+description: "Answers with an interactive 3D scene in the chat when you ask for something in 3D."
+when: ["3d", "3 d", "three dimensions", "tres dimensoes"]
+---
+
 # Skill: Cenas 3D
 
 Você consegue criar e exibir cenas 3D interativas no painel do usuário.

@@ -1,0 +1,523 @@
+{
+  "api": {
+    "badToken": "Token itu tidak membuka server ini.",
+    "lost": "koneksi terputus",
+    "answered": "Server menjawab {status}."
+  },
+  "app": {
+    "offline": "Server lair tidak merespons",
+    "offlineHint1": "Pastikan ",
+    "offlineHint2": " berjalan di mesin ini lalu coba lagi.",
+    "retry": "Sambung ulang",
+    "expired": "Token berhenti berfungsi. Masuk lagi."
+  },
+  "chat": {
+    "failed": "Tidak bisa menjawab: ",
+    "lost": "Koneksi ke lair terputus. Yang sudah dibuat tersimpan; menunggu server kembali…",
+    "gone": "lair berhenti merespons. Pastikan server berjalan lalu muat ulang halaman.",
+    "workspace": "Ruang Kerja Lokal",
+    "openSidebar": "Buka bilah samping",
+    "models": "Model",
+    "newChat": "Chat baru",
+    "headline": "AI milikmu, di perangkatmu sendiri.",
+    "agentHint": "Membiarkan model memakai alat: file workspace, shell, web, dan chat kamu. Tindakan berisiko meminta izin dulu.",
+    "agent": "Agen",
+    "chose": "Auto memilih {model}: {why}.",
+    "recalled": "Diingat dari {source}",
+    "undone": "Perubahan agen di {paths} dibatalkan.",
+    "undoFailed": "Pembatalan berhenti: ",
+    "noBigger": "Tidak ada model chat yang lebih besar dari {model}.",
+    "localModels": {
+      "other": "{n} model lokal"
+    },
+    "nodes": {
+      "other": "{n} node tailnet"
+    },
+    "threads": {
+      "other": "{n} thread"
+    },
+    "backend": {
+      "cuda": "CUDA",
+      "vulkan": "Vulkan",
+      "metal": "Metal",
+      "cpu": "CPU"
+    },
+    "starters": {
+      "review": {
+        "label": "Tinjau file di workspace",
+        "prompt": "Daftar file workspace lalu tinjau yang terbaru untuk bug atau perbaikan."
+      },
+      "compare": {
+        "label": "Bandingkan model di GPU ini",
+        "prompt": "Model mana yang terpasang di mesin ini yang terbaik untuk coding vs jawaban cepat, dan kenapa?"
+      },
+      "mention": {
+        "label": "Cari chat lama dengan @",
+        "prompt": "Ringkas apa yang kita putuskan di @ "
+      }
+    },
+    "hardwareSummary": "Ringkasan perangkat keras"
+  },
+  "composer": {
+    "remove": "Hapus {name}",
+    "imagesDropped": "Model ini tidak bisa melihat gambar; gambar dikeluarkan dari pesan.",
+    "noVision": "Model ini tidak bisa melihat gambar. Pilih model vision (dengan mmproj di samping .gguf).",
+    "accepted": "Dokumen teks, kode, .pdf, dan gambar diterima.",
+    "tooMany": "Maksimal {n} lampiran per pesan.",
+    "drop": "Jatuhkan file untuk dilampirkan",
+    "cite": "Kutip chat",
+    "placeholder": "Tanya apa saja, jatuhkan file, atau ketik @ untuk mengutip chat...",
+    "message": "Pesan",
+    "attach": "Lampirkan file",
+    "attachVision": "Lampirkan dokumen atau gambar (atau tempel / seret ke sini)",
+    "attachDoc": "Lampirkan dokumen: teks, kode, .pdf (atau seret ke sini)",
+    "stop": "Hentikan jawaban",
+    "send": "Kirim"
+  },
+  "controls": {
+    "model": "Model",
+    "reasoningOf": ", penalaran {mode}",
+    "modelAndReasoning": "Model dan penalaran",
+    "on": "Di {node}",
+    "here": "Mesin ini",
+    "reasoning": "Penalaran",
+    "more": "Kelola & unduh model…",
+    "used": "{used} dari {size} token konteks terpakai",
+    "autoHint": "lair memilih per pesan: model terbesar yang cepat saat ini, di sini atau di mesin lainmu"
+  },
+  "gate": {
+    "ask": "Token akses diperlukan",
+    "sub": "Masukkan token yang dikonfigurasi di server lair ini untuk melanjutkan.",
+    "placeholder": "Tempel token akses",
+    "enter": "Masuk",
+    "hint1": "Diatur lewat ",
+    "hint2": " atau ",
+    "hint3": " saat memulai lair."
+  },
+  "hud": {
+    "hud": "Di mana chat ini berjalan",
+    "layers": "{gpu}/{total} lapisan GPU",
+    "peers": {
+      "other": "{n} peer"
+    },
+    "verify": "verifikasi",
+    "verifyHint": "Setelah agen mengubah file, lair menjalankan: {cmd}",
+    "edits": {
+      "other": "{n} edit"
+    },
+    "timeline": "Edit file yang dilakukan agen di chat ini, terbaru dulu",
+    "undoTo": "Batalkan sampai sini",
+    "undoHint": {
+      "other": "Mengembalikan edit ini dan {n} setelahnya"
+    },
+    "cantUndo": "Yang dilakukan run_command tidak bisa dibatalkan.",
+    "escalate": "Model lebih besar",
+    "escalateHint": "Coba ulang prompt terakhir di model terbesar yang tersedia, di sini atau di peer",
+    "privacy": "Apa yang keluar dari mesin ini; buka Privasi",
+    "undoHintOne": "Mengembalikan edit ini"
+  },
+  "modelTags": {
+    "thinks": "Berpikir",
+    "vision": "Vision",
+    "loaded": "Di memori",
+    "embeds": "Embedding"
+  },
+  "models": {
+    "modes": {
+      "none": {
+        "label": "Mati",
+        "hint": "Langsung menjawab, tanpa berpikir"
+      },
+      "low": {
+        "label": "Ringan",
+        "hint": "Berpikir sedikit sebelum menjawab"
+      },
+      "high": {
+        "label": "Mendalam",
+        "hint": "Berpikir selama perlu"
+      }
+    },
+    "auto": "Auto",
+    "speed": "{speed} tok/s",
+    "measured": "Diukur di mesin ini",
+    "estimated": "Perkiraan dari model lain yang diukur di mesin ini"
+  },
+  "modelsTab": {
+    "machine": "Mesin",
+    "thisMachine": "Mesin ini",
+    "downloads": "Unduhan",
+    "downloadCount": "{n} unduhan",
+    "fit": {
+      "fits": {
+        "label": "Muat",
+        "hint": "Berjalan penuh di GPU (atau di RAM, tanpa GPU)."
+      },
+      "tight": {
+        "label": "Ketat",
+        "hint": "Berjalan dengan sebagian lapisan di CPU: jalan, tapi lebih lambat."
+      },
+      "no": {
+        "label": "Tidak muat",
+        "hint": "Lebih besar dari memori mesin ini."
+      }
+    },
+    "noGpu": "GPU tidak ditemukan",
+    "vram": " VRAM",
+    "ram": " RAM",
+    "reading": "Membaca perangkat keras…",
+    "free": "{free} bebas dari {total}",
+    "cores": {
+      "other": "{n} thread"
+    },
+    "runsOn": {
+      "cuda": "Berjalan di CUDA",
+      "vulkan": "Berjalan di Vulkan",
+      "metal": "Berjalan di Metal",
+      "cpu": "Berjalan di CPU"
+    },
+    "wsl": "Di dalam WSL, lair berjalan di CPU: GPU hanya bisa diakses lewat emulasi lambat.",
+    "ready": "Selesai: sekarang ada di daftar model.",
+    "of": "{done} dari {total}",
+    "downloading": "Mengunduh {file}",
+    "verifying": "Memeriksa unduhan dengan hash yang diterbitkan…",
+    "resume": "Lanjutkan",
+    "resumeHint": "Yang sudah diunduh tetap disimpan; unduhan lanjut dari sana.",
+    "cancel": "Batal",
+    "dismiss": "Tutup",
+    "recommended": "Direkomendasikan",
+    "forThis": "Terbaik untuk mesin ini, dari Hugging Face",
+    "forThisHint": "Apa yang sedang tren di Hugging Face dan apa yang lair jamin, dinilai untuk mesin ini. Pilihan terbaik adalah model terbesar dari penerbit tepercaya yang berjalan penuh di sini, cepat, pada 4 bit atau lebih.",
+    "asking": "Menanyakan Hugging Face…",
+    "hfDown": "Tidak bisa menghubungi Hugging Face saat ini.",
+    "best": "Pilihan terbaik",
+    "noFit": "Tidak muat",
+    "why": {
+      "fits": "berjalan penuh di mesin ini",
+      "tight": "sebagian berjalan di CPU",
+      "fast": "cepat di sini",
+      "slow": "lambat di sini",
+      "trusted": "penerbit tepercaya",
+      "trending": "sedang tren",
+      "gated": "butuh token Hugging Face",
+      "low_quant": "sangat terkompresi"
+    },
+    "search": "Cari di Hugging Face",
+    "searchPlaceholder": "Mis. qwen3, llama, mistral, gemma",
+    "searchLabel": "Cari model GGUF di Hugging Face",
+    "searchHint": "Hanya repo dengan file .gguf. Repo terbatas dan privat butuh token Hugging Face (tab Umum).",
+    "nothing": "Tidak ada yang ditemukan.",
+    "installed": "Terpasang",
+    "download": "Unduh",
+    "listing": "Mendaftar file…",
+    "noFiles": "Tidak ada model .gguf di repo ini.",
+    "parts": {
+      "other": "{n} bagian"
+    },
+    "onDisk": "Di mesin ini",
+    "none": "Belum ada model. Pilih satu di bawah.",
+    "inMemory": "Di memori",
+    "loadedAs": "{gpu} dari {layers} lapisan di GPU, konteks {ctx}",
+    "unload": "Bongkar",
+    "unloadHint": "Membebaskan memorinya; dimuat lagi saat chat memakainya.",
+    "remove": "Hapus",
+    "confirmRemove": "Hapus {model} dari mesin ini? Filenya dihapus dari disk.",
+    "freed": "Dihapus; {size} dibebaskan."
+  },
+  "pairing": {
+    "title": "Jaringan lokal",
+    "lanOn": "Penemuan aktif: node lair di jaringan ini muncul di bawah. Tidak ada yang dipercaya sampai dipasangkan.",
+    "lanOff1": "Penemuan nonaktif. Mulai ulang dengan ",
+    "lanOff2": " untuk menemukan node lair di jaringan ini; kamu tetap bisa memasangkan lewat alamatnya.",
+    "seen": "Terlihat di jaringan ini",
+    "noneSeen": "Belum ada node lair lain yang menjawab di jaringan ini.",
+    "paired": "Dipasangkan",
+    "pairWith": "Pasangkan dengan",
+    "noPaired": "Belum ada mesin yang dipasangkan dengan yang ini.",
+    "showCode": "Pasangkan mesin ini",
+    "newCode": "Kode baru",
+    "codeHint": "Masukkan di mesin lain dalam {left}, dengan nama mesin ini: {name}. Sekali pakai.",
+    "expired": "Kode kedaluwarsa; minta yang baru.",
+    "node": "Mesin",
+    "nodeHint": "Namanya seperti terlihat di jaringan ini, atau host:port.",
+    "code": "Kode",
+    "pair": "Pasangkan",
+    "pairedWith": "Dipasangkan dengan {name}; modelnya muncul sebagai model@{name}.",
+    "forget": "Lupakan",
+    "confirmForget": "Lupakan {name}? Mesin itu tidak bisa memakai mesin ini lagi sampai kamu memasangkan ulang.",
+    "forgot": "{name} dilupakan."
+  },
+  "scene": {
+    "webgl": "Tidak bisa memulai WebGL: "
+  },
+  "sceneCard": {
+    "scene": "Adegan 3D",
+    "pause": "Jeda",
+    "spin": "Putar",
+    "reset": "Atur ulang",
+    "copied": "JSON disalin.",
+    "copyFailed": "Tidak bisa menyalin.",
+    "copy": "Salin JSON",
+    "exportFailed": "Tidak bisa mengekspor: ",
+    "glb": "Unduh .glb",
+    "exit": "Keluar",
+    "full": "Layar penuh",
+    "building": "Membangun adegan…",
+    "failed": "Tidak bisa membangun adegan: ",
+    "limit": "Batas {n} adegan interaktif di chat ini. Yang ini tetap sebagai JSON; minta adegan baru untuk melihatnya dalam 3D.",
+    "unavailable": "Model tidak tersedia — ",
+    "json": "Lihat JSON"
+  },
+  "settings": {
+    "tabs": {
+      "general": "Umum",
+      "models": "Model",
+      "tailnet": "Mesin",
+      "skills": "Skill",
+      "privacy": "Privasi",
+      "system": "Sistem"
+    },
+    "verify": "Perintah verifikasi",
+    "verifyHint": "Dalam mode agen, berjalan di workspace setelah agen mengubah file (mis. cargo check atau npm test). Kegagalan dikembalikan ke model untuk diperbaiki, hingga 3 putaran. Kosong berarti mati.",
+    "egress": "Apa yang keluar dari mesin ini",
+    "egressHint": "Sejak lair dimulai. Mesin tailnet milikmu dihitung sebagai lokal.",
+    "nothingLeft": "Belum ada yang keluar dari mesin ini sejak lair dimulai.",
+    "dest": {
+      "hub": "Hugging Face",
+      "web": "Web (pencarian, halaman)",
+      "peers": "Mesin tailnet milikmu",
+      "update": "Pemeriksaan pembaruan",
+      "skills": "Unduhan skill"
+    },
+    "requests": {
+      "other": "{n} permintaan"
+    },
+    "received": "{size} diterima",
+    "audit": "Log audit agen",
+    "auditHint": "Setiap alat yang dijalankan agen, tetap disimpan setelah chatnya hilang: ",
+    "auditOff": "Log audit mati di proses ini.",
+    "auditEmpty": "Agen belum menjalankan alat apa pun.",
+    "chat": "chat",
+    "settings": "Pengaturan",
+    "close": "Tutup",
+    "intro": "Perubahan langsung berlaku dan disimpan untuk start berikutnya. Yang diatur di baris perintah hanya berubah dengan memulai ulang server tanpa flag.",
+    "flagNote": "Diatur di baris perintah; berlaku sampai server dimulai ulang tanpa flag.",
+    "indexSaved": "Indeks skill disimpan.",
+    "index": "Indeks skill",
+    "indexHint": "Tautan ke JSON yang mencantumkan skill untuk dijelajahi dan dipasang; kosong berarti tanpa indeks.",
+    "save": "Simpan",
+    "generalSaved": "Pengaturan umum disimpan.",
+    "searxng": "Pencarian web (SearXNG)",
+    "searxngHint": "Tautan ke instans SearXNG yang diatur menjawab dalam JSON. Tanpanya, agen tidak bisa mencari di web.",
+    "reasoning": "Penalaran bawaan",
+    "reasoningHint": "Dipakai saat chat tidak memilih tingkat penalaran.",
+    "sandbox": "Sandbox perintah agen",
+    "sandboxHint": "Mengisolasi perintah shell yang dijalankan agen ke workspace tanpa akses jaringan.",
+    "sandboxModes": {
+      "auto": {
+        "label": "Auto",
+        "hint": "pakai sandbox OS bila tersedia"
+      },
+      "strict": {
+        "label": "Ketat",
+        "hint": "wajibkan sandbox OS; tolak perintah tanpanya"
+      },
+      "off": {
+        "label": "Mati",
+        "hint": "jalankan perintah langsung sebagai user kamu"
+      }
+    },
+    "sandboxActive": "Aktif · {backend}",
+    "sandboxInactive": "Nonaktif",
+    "hfToken": "Token Hugging Face",
+    "hfTokenHint": "Untuk model terbatas atau privat. Hanya dikirim ke Hugging Face (atau mirror HF_ENDPOINT), dan tidak pernah ditampilkan lagi setelah disimpan.",
+    "hfTokenSet": "Token tersimpan; ketik yang baru untuk menggantinya",
+    "hfTokenClear": "Hapus token",
+    "hfTokenCleared": "Token Hugging Face dihapus.",
+    "memory": "Memori",
+    "memoryOn": "Ingat chat dan file workspace saya",
+    "memoryHint": "lair mengindeks chat dan dokumen di workspace agen di mesin ini. Agen bisa mencarinya, dan dengan model embedding chat ditunjukkan bagian yang jelas terkait pertanyaanmu. Tidak ada yang keluar dari mesin ini.",
+    "memorySaved": "Pengaturan memori disimpan.",
+    "memoryCount": {
+      "other": "{n} bagian terindeks, {e} bisa dicari berdasarkan makna"
+    },
+    "memoryModel": "Model embedding: {model}",
+    "memoryNoModel": "Belum ada model embedding: memori menemukan bagian hanya lewat kata-katanya.",
+    "memoryGet": "Unduh model embedding (0,4 GB)",
+    "memoryGetting": "Mengunduh; lihat tab Model untuk kemajuannya.",
+    "memoryClear": "Lupakan semuanya",
+    "memoryConfirm": "Lupakan semua yang disimpan memori? Chat dan file kamu tetap ada; semuanya diindeks ulang dari awal.",
+    "memoryCleared": "Memori dibersihkan.",
+    "connected": "Terhubung ke tailnet",
+    "needsLogin": "perlu masuk",
+    "stopped": "berhenti",
+    "noTailscale": "Tailscale tidak ditemukan",
+    "copied": "Disalin",
+    "copy": "Salin",
+    "localOnly1": "lair ini hanya mendengarkan di ",
+    "localOnly2": ", jadi perangkat lain belum bisa mencapai alamat itu. Mulai ulang dengan ",
+    "localOnly3": " (atau IP tailnet) untuk membukanya.",
+    "openAnywhere": "Buka alamat itu di perangkat mana pun dalam tailnet kamu untuk memakai lair ini.",
+    "run1": "Jalankan ",
+    "run2": " di mesin ini lalu buka lagi tab ini.",
+    "noSocket": "Socket tailscaled ada tapi tidak menjawab. Apakah ia berjalan?",
+    "install1": "Pasang Tailscale (tailscale.com/download) lalu jalankan ",
+    "install2": " untuk bergabung dengan mesinmu dan berbagi model di antaranya.",
+    "tailSaved": "Pengaturan tailnet disimpan.",
+    "trust": "Percayai mesin tailnet",
+    "trustOn": "Siapa pun yang datang lewat tailnet-mu masuk tanpa token. Matikan untuk meminta token dari semua.",
+    "trustOff": "Hanya berlaku saat server memakai token (--token); sekarang terbuka.",
+    "nodeName": "Nama node ini",
+    "nodeNameHint": "Bagaimana node lain melihatnya saat penemuan dan bagaimana UI menamai modelnya.",
+    "peers": "Peer manual",
+    "peersHint": "Satu alamat per baris, sebagai host:port; mesin di luar Tailscale juga bisa di sini.",
+    "flagPeers": "Juga dari baris perintah: ",
+    "discovered": "Node ditemukan",
+    "noneDiscovered": "Belum ada node tailnet lain yang menjawab sebagai lair.",
+    "noModels": "tanpa model",
+    "nModels": {
+      "other": "{n} model: {list}"
+    },
+    "server": "Server ini",
+    "version": "Versi",
+    "token": "Token akses",
+    "on": "aktif",
+    "off": "nonaktif (jaringan lokal)",
+    "workspace": "Workspace agen",
+    "models": "Model",
+    "thinks": "menalar",
+    "vision": "melihat gambar",
+    "loaded": "di memori",
+    "noGguf": "Tidak ada model .gguf di mesin ini.",
+    "visionHint1": "Untuk melampirkan gambar, pakai model vision (Qwen2.5-VL, Gemma 3, SmolVLM…) dan simpan file ",
+    "visionHint2": " di folder yang sama dengan model.",
+    "flags1": "Port, konteks, dan GPU dipilih oleh perintah yang menjalankan lair; lihat ",
+    "flags2": " untuk sisanya.",
+    "language": "Bahasa",
+    "languageSystem": "Bawaan sistem",
+    "languageHint": "Langsung berlaku dan disimpan di browser ini."
+  },
+  "sidebar": {
+    "rename": "Ganti nama {title}",
+    "close": "Ciutkan bilah samping",
+    "chats": "Chat",
+    "newChat": "Chat baru",
+    "search": "Cari chat",
+    "older": "Lebih lama",
+    "newTitle": "Judul baru",
+    "untitled": "Tanpa judul",
+    "confirmDelete": "Konfirmasi hapus {title}",
+    "delete": "Hapus {title}",
+    "deleteQ": "Hapus?",
+    "none": "Tidak ada yang ditemukan untuk “{query}”.",
+    "empty": "Chat lokal kamu muncul di sini.",
+    "settings": "Pengaturan",
+    "nodeHint": "Perangkat keras & model di mesin ini",
+    "theme": {
+      "system": "Tema: Sistem (ganti ke Gelap)",
+      "dark": "Tema: Gelap (ganti ke Terang)",
+      "light": "Tema: Terang (ganti ke Sistem)"
+    },
+    "backend": {
+      "cuda": "CUDA",
+      "vulkan": "Vulkan",
+      "metal": "Metal",
+      "cpu": "CPU"
+    }
+  },
+  "skillEditor": {
+    "edit": "Edit “{name}”",
+    "newSkill": "Skill baru",
+    "builtinHint": "Menyimpan membuat salinanmu sendiri yang menggantikan yang bawaan; menghapus salinan mengembalikan aslinya.",
+    "name": "Nama",
+    "description": "Deskripsi",
+    "descPlaceholder": "Satu kalimat tentang apa yang dilakukannya",
+    "when": "Kata pemicu, dipisah koma (kosong: nama skill)",
+    "whenPlaceholder": "pirate, arr",
+    "instructions": "Instruksi untuk model",
+    "editBtn": "Edit",
+    "preview": "Pratinjau",
+    "empty": "*Belum ada instruksi.*",
+    "saving": "Menyimpan…",
+    "save": "Simpan",
+    "cancel": "Batal"
+  },
+  "skills": {
+    "triggers": "Pemicu: {words}",
+    "origin": {
+      "builtin": "Bawaan",
+      "extra": "Folder tambahan",
+      "created": "Dibuat di sini",
+      "installed": "Terpasang"
+    },
+    "turnOff": "Matikan",
+    "turnOn": "Nyalakan",
+    "edit": "Edit",
+    "delete": "Hapus",
+    "none": "Belum ada skill. Impor .zip, pasang dari tautan, atau buat di sini.",
+    "newSkill": "Skill baru",
+    "zip": "Impor .zip dari komputer ini",
+    "sending": "Mengunggah…",
+    "choose": "Pilih file…",
+    "import": "Impor",
+    "zipHint": "File .zip berisi SKILL.md (atau skill.json dan prompt.md).",
+    "imported": "“{name}” diimpor dari zip.",
+    "indexFailed": "Tidak bisa membaca indeks: ",
+    "installed": "“{name}” terpasang.",
+    "fromUrl": "Pasang dari tautan",
+    "urlPlaceholder": "https://github.com/you/skills/tree/main/my-skill",
+    "installing": "Memasang…",
+    "install": "Pasang",
+    "update": "Perbarui",
+    "urlHint": "Menerima .zip, folder GitHub, atau tautan ke folder berisi SKILL.md. Hanya SKILL.md yang dibaca; skrip tidak pernah dijalankan.",
+    "noIndex1": "Untuk menjelajahi daftar skill, atur indeks di atas (atau mulai lair dengan ",
+    "noIndex2": ").",
+    "emptyIndex": "Indeks tidak mencantumkan skill apa pun."
+  },
+  "toolCard": {
+    "pending": "Menunggu kamu",
+    "running": "Berjalan",
+    "ok": "Selesai",
+    "error": "Gagal",
+    "denied": "Ditolak",
+    "awaiting": "Tindakan menunggu persetujuan",
+    "allow": "Izinkan",
+    "always": "Selalu di chat ini",
+    "deny": "Tolak",
+    "less": "Tampilkan lebih sedikit",
+    "all": "Tampilkan semua",
+    "undo": {
+      "other": "Batalkan ini dan {n} edit setelahnya"
+    },
+    "undoOne": "Batalkan edit ini"
+  },
+  "tools": {
+    "list_dir": "Daftar folder",
+    "read_file": "Baca file",
+    "write_file": "Tulis file",
+    "edit_file": "Edit file",
+    "delete_file": "Hapus file",
+    "run_command": "Jalankan perintah",
+    "web_search": "Cari di web",
+    "fetch_url": "Buka halaman",
+    "search_conversations": "Cari chat",
+    "search_memory": "Cari di memori",
+    "read_conversation": "Baca chat",
+    "list_skills": "Daftar skill",
+    "save_skill": "Simpan skill",
+    "update_plan": "Rencana",
+    "verify": "Verifikasi"
+  },
+  "turns": {
+    "attached": "Dokumen dilampirkan ke pesan",
+    "loading": "Memuat ",
+    "preparing": "Menyiapkan jawaban",
+    "skill": "Skill dipakai",
+    "sources": "Sumber",
+    "thinking": "Berpikir",
+    "thought": "Berpikir selama {s} s",
+    "reasoning": "Penalaran",
+    "copy": "Salin",
+    "copied": "Disalin",
+    "code": "kode"
+  }
+}

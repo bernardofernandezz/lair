@@ -53,6 +53,11 @@ pub fn routes(state: &Arc<AppState>) -> Router<Arc<AppState>> {
         .route("/conversations/search", get(search))
         .route("/conversations/{id}", get(read).patch(update).delete(remove))
         .route("/conversations/{id}/messages", post(send))
+        .route("/conversations/{id}/checkpoints", get(checkpoints))
+        .route("/conversations/{id}/undo", post(undo))
+        .route("/escalate", get(escalate))
+        .route("/status", get(status))
+        .route("/audit", get(audit_log))
         .route("/approvals/{id}", post(approve))
         .route("/node", get(node))
         .route("/generate", post(generate))
@@ -68,6 +73,7 @@ pub fn routes(state: &Arc<AppState>) -> Router<Arc<AppState>> {
         .route("/memory/search", get(memory_search))
         .layer(DefaultBodyLimit::max(attach::MAX_UPLOAD + 64 * 1024))
         .merge(settings::routes())
+        .merge(super::pair::routes())
 }
 
 async fn list(State(s): S) -> ApiResult<Json<Vec<Conversation>>> {
@@ -118,6 +124,116 @@ async fn send(State(s): S, Path(id): Path<String>, Json(input): Json<turn::Input
     tokio::spawn(turn::run(s.lair.clone(), id, input, tx));
     let events = UnboundedReceiverStream::new(rx).map(|out| Ok::<_, Infallible>(sse(&out)));
     Sse::new(events).keep_alive(KeepAlive::default()).into_response()
+}
+
+/// One undoable file edit, as `/timeline` shows it.
+#[derive(Serialize)]
+struct Edit {
+    /// The tool call it undoes, as the turn's `tool_call` named it.
+    call: String,
+    tool: String,
+    /// Relative to the workspace when inside it.
+    path: String,
+    /// The agent created the file: undoing removes it.
+    created: bool,
+    /// Seconds since the edit.
+    ago: u64,
+    /// Lines now minus lines before.
+    lines: i64,
+}
+
+fn edit(workspace: &std::path::Path, c: &crate::checkpoint::Checkpoint) -> Edit {
+    Edit {
+        call: c.call.clone(),
+        tool: c.tool.clone(),
+        // The jail records canonical paths (`\\?\C:\...` on Windows), so the workspace is tried both ways.
+        path: (c.path.strip_prefix(workspace).ok())
+            .or_else(|| c.path.strip_prefix(workspace.canonicalize().ok()?).ok())
+            .unwrap_or(&c.path)
+            .display()
+            .to_string(),
+        created: c.before.is_none(),
+        ago: c.time.elapsed().as_secs(),
+        lines: c.lines_delta(),
+    }
+}
+
+/// The conversation's undoable file edits since lair started, oldest first.
+async fn checkpoints(State(s): S, Path(id): Path<String>) -> Json<Vec<Edit>> {
+    Json(s.lair.checkpoints.list(&id).iter().map(|c| edit(&s.lair.workspace, c)).collect())
+}
+
+#[derive(Deserialize)]
+struct UndoRequest {
+    #[serde(default = "one")]
+    n: usize,
+}
+
+fn one() -> usize {
+    1
+}
+
+/// Reverts the conversation's last `n` file edits, newest first, as `/undo [N]` does. A revert that
+/// fails stops there: what was undone before it is answered with the error.
+async fn undo(State(s): S, Path(id): Path<String>, Json(r): Json<UndoRequest>) -> Json<Value> {
+    let (mut undone, mut error) = (Vec::new(), None);
+    while undone.len() < r.n {
+        match s.lair.checkpoints.undo(&id) {
+            Ok(Some(c)) => undone.push(edit(&s.lair.workspace, &c)),
+            Ok(None) => break,
+            Err(e) => {
+                error = Some(format!("{e:#}"));
+                break;
+            }
+        }
+    }
+    Json(json!({ "undone": undone, "error": error }))
+}
+
+#[derive(Deserialize)]
+struct EscalateQuery {
+    #[serde(default)]
+    model: String,
+}
+
+/// The model `/escalate` would retry on, here or on a peer.
+async fn escalate(State(s): S, Query(q): Query<EscalateQuery>) -> ApiResult<Json<Value>> {
+    let models = s.lair.models.list();
+    let target = crate::models::bigger(&models, &q.model).ok_or_else(|| missing("no chat model is bigger"))?;
+    Ok(Json(json!({ "model": target.id })))
+}
+
+/// The HUD and the egress meter: this node, its memory, the models in it, peers online, the verify
+/// command, and what left this machine. Polled, so only cheap reads.
+async fn status(State(s): S) -> Json<Value> {
+    let hw = crate::hw::hardware();
+    let tally = crate::egress::tally();
+    let (badge, left) = crate::egress::badge(&tally);
+    let tally: Vec<Value> =
+        tally.iter().map(|&(name, n, bytes)| json!({ "name": name, "requests": n, "bytes": bytes })).collect();
+    Json(json!({
+        "node": s.lair.node_name(),
+        "memory": crate::tui::theme::mem_label(&hw),
+        "loaded": s.lair.models.ps(),
+        "peers": s.lair.peers.found().len(),
+        "verify": s.lair.config().verify,
+        "egress": { "badge": badge, "left": left, "tally": tally },
+    }))
+}
+
+#[derive(Deserialize)]
+struct AuditQuery {
+    n: Option<usize>,
+}
+
+/// The newest entries of the agent's audit log, newest first, as `lair audit` lists them.
+async fn audit_log(Query(q): Query<AuditQuery>) -> ApiResult<Json<Value>> {
+    let Some(path) = crate::audit::path() else {
+        return Ok(Json(json!({ "path": null, "entries": [] })));
+    };
+    let mut entries = crate::audit::recent(path, q.n.unwrap_or(50).clamp(1, 500))?;
+    entries.reverse();
+    Ok(Json(json!({ "path": path.display().to_string(), "entries": entries })))
 }
 
 async fn skills(State(s): S) -> Json<Vec<Skill>> {
@@ -282,7 +398,8 @@ async fn on_node(State(s): S, Query(q): Query<Vec<(String, String)>>, req: Reque
     let Ok(body) = axum::body::to_bytes(req.into_body(), 64 * 1024).await else {
         return bad(anyhow::anyhow!("the request is too large to pass on")).into_response();
     };
-    let mut out = s.lair.http.request(method, format!("{base}{path}")).query(&rest).body(body).timeout(FORWARD_TIMEOUT);
+    let out = s.lair.peers.authed(s.lair.http.request(method, format!("{base}{path}")), &base);
+    let mut out = out.query(&rest).body(body).timeout(FORWARD_TIMEOUT);
     if let Some(kind) = kind {
         out = out.header(header::CONTENT_TYPE, kind);
     }

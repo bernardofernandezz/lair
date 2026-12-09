@@ -1,0 +1,523 @@
+{
+  "api": {
+    "badToken": "이 토큰으로는 이 서버에 접속할 수 없습니다.",
+    "lost": "연결이 끊어졌습니다",
+    "answered": "서버가 {status}(으)로 응답했습니다."
+  },
+  "app": {
+    "offline": "lair 서버가 응답하지 않습니다",
+    "offlineHint1": "이 컴퓨터에서 ",
+    "offlineHint2": " 이(가) 실행 중인지 확인한 후 다시 시도하세요.",
+    "retry": "다시 연결",
+    "expired": "토큰이 더 이상 작동하지 않습니다. 다시 로그인하세요."
+  },
+  "chat": {
+    "failed": "답변하지 못했습니다: ",
+    "lost": "lair와의 연결이 끊어졌습니다. 생성된 내용은 저장되었으며 서버가 돌아오기를 기다리는 중…",
+    "gone": "lair가 응답을 멈췄습니다. 서버가 실행 중인지 확인하고 페이지를 새로 고치세요.",
+    "workspace": "로컬 워크스페이스",
+    "openSidebar": "사이드바 열기",
+    "models": "모델",
+    "newChat": "새 채팅",
+    "headline": "내 AI를, 내 컴퓨터에서.",
+    "agentHint": "모델이 도구를 사용하도록 허용합니다: 워크스페이스 파일, 셸, 웹, 채팅. 위험한 작업은 먼저 확인을 요청합니다.",
+    "agent": "에이전트",
+    "chose": "자동 선택: {model}({why}).",
+    "recalled": "{source}에서 불러옴",
+    "undone": "{paths}에 대한 에이전트의 편집을 되돌렸습니다.",
+    "undoFailed": "되돌리기가 중단되었습니다: ",
+    "noBigger": "{model}보다 큰 채팅 모델이 없습니다.",
+    "localModels": {
+      "other": "로컬 모델 {n}개"
+    },
+    "nodes": {
+      "other": "tailnet 노드 {n}개"
+    },
+    "threads": {
+      "other": "스레드 {n}개"
+    },
+    "backend": {
+      "cuda": "CUDA",
+      "vulkan": "Vulkan",
+      "metal": "Metal",
+      "cpu": "CPU"
+    },
+    "starters": {
+      "review": {
+        "label": "워크스페이스 파일 리뷰",
+        "prompt": "워크스페이스 파일을 나열하고 가장 최근 파일에서 버그나 개선점을 리뷰하세요."
+      },
+      "compare": {
+        "label": "이 GPU에서 모델 비교",
+        "prompt": "이 컴퓨터에 설치된 모델 중 코딩과 빠른 답변에 각각 가장 적합한 모델은 무엇이며 그 이유는 무엇인가요?"
+      },
+      "mention": {
+        "label": "@로 지난 채팅 검색",
+        "prompt": "@에서 결정한 내용을 요약해 주세요 "
+      }
+    },
+    "hardwareSummary": "하드웨어 요약"
+  },
+  "composer": {
+    "remove": "{name} 제거",
+    "imagesDropped": "이 모델은 이미지를 볼 수 없어 이미지가 메시지에서 제외되었습니다.",
+    "noVision": "이 모델은 이미지를 볼 수 없습니다. 비전 모델(.gguf 옆에 mmproj가 있는 것)을 선택하세요.",
+    "accepted": "텍스트 문서, 코드, .pdf, 이미지를 지원합니다.",
+    "tooMany": "메시지당 첨부 파일 최대 {n}개.",
+    "drop": "파일을 놓아 첨부",
+    "cite": "채팅 인용",
+    "placeholder": "무엇이든 물어보거나 파일을 놓거나 @를 입력해 채팅을 인용하세요...",
+    "message": "메시지",
+    "attach": "파일 첨부",
+    "attachVision": "문서나 이미지 첨부(여기에 붙여넣거나 드래그)",
+    "attachDoc": "문서 첨부: 텍스트, 코드, .pdf(여기에 드래그)",
+    "stop": "답변 중지",
+    "send": "보내기"
+  },
+  "controls": {
+    "model": "모델",
+    "reasoningOf": ", 추론 {mode}",
+    "modelAndReasoning": "모델 및 추론",
+    "on": "{node}에서",
+    "here": "이 컴퓨터",
+    "reasoning": "추론",
+    "more": "모델 관리 및 다운로드…",
+    "used": "컨텍스트 토큰 {used}/{size} 사용",
+    "autoHint": "lair가 메시지마다 선택: 지금 여기 또는 다른 컴퓨터에서 빠른 가장 큰 모델"
+  },
+  "gate": {
+    "ask": "액세스 토큰 필요",
+    "sub": "계속하려면 이 lair 서버에 설정된 토큰을 입력하세요.",
+    "placeholder": "액세스 토큰 붙여넣기",
+    "enter": "로그인",
+    "hint1": "lair 시작 시 ",
+    "hint2": " 또는 ",
+    "hint3": " (으)로 설정합니다."
+  },
+  "hud": {
+    "hud": "이 채팅이 실행되는 위치",
+    "layers": "GPU 레이어 {gpu}/{total}",
+    "peers": {
+      "other": "피어 {n}개"
+    },
+    "verify": "검증",
+    "verifyHint": "에이전트가 파일을 변경한 후 실행: {cmd}",
+    "edits": {
+      "other": "편집 {n}개"
+    },
+    "timeline": "이 채팅에서 에이전트가 한 파일 편집, 최신순",
+    "undoTo": "여기까지 되돌리기",
+    "undoHint": {
+      "other": "이 편집과 그 이후 {n}개를 되돌립니다"
+    },
+    "cantUndo": "run_command가 한 일은 되돌릴 수 없습니다.",
+    "escalate": "더 큰 모델",
+    "escalateHint": "마지막 프롬프트를 여기 또는 피어에서 사용 가능한 가장 큰 모델로 다시 시도",
+    "privacy": "이 컴퓨터를 떠난 것; 개인정보를 엽니다",
+    "undoHintOne": "이 편집 되돌리기"
+  },
+  "modelTags": {
+    "thinks": "사고",
+    "vision": "비전",
+    "loaded": "메모리 내",
+    "embeds": "임베딩"
+  },
+  "models": {
+    "modes": {
+      "none": {
+        "label": "끔",
+        "hint": "바로 답변, 사고 없음"
+      },
+      "low": {
+        "label": "가벼움",
+        "hint": "답변 전에 조금 사고"
+      },
+      "high": {
+        "label": "깊게",
+        "hint": "필요한 만큼 사고"
+      }
+    },
+    "auto": "자동",
+    "speed": "{speed} tok/s",
+    "measured": "이 컴퓨터에서 측정",
+    "estimated": "이 컴퓨터에서 측정된 다른 모델로 추정"
+  },
+  "modelsTab": {
+    "machine": "컴퓨터",
+    "thisMachine": "이 컴퓨터",
+    "downloads": "다운로드",
+    "downloadCount": "다운로드 {n}회",
+    "fit": {
+      "fits": {
+        "label": "적합",
+        "hint": "GPU(또는 GPU가 없으면 RAM)에서 전체가 실행됩니다."
+      },
+      "tight": {
+        "label": "빠듯함",
+        "hint": "일부 레이어를 CPU에서 실행합니다: 동작하지만 느립니다."
+      },
+      "no": {
+        "label": "부적합",
+        "hint": "이 컴퓨터의 메모리보다 큽니다."
+      }
+    },
+    "noGpu": "GPU를 찾을 수 없음",
+    "vram": " VRAM",
+    "ram": " RAM",
+    "reading": "하드웨어를 읽는 중…",
+    "free": "{total} 중 {free} 사용 가능",
+    "cores": {
+      "other": "스레드 {n}개"
+    },
+    "runsOn": {
+      "cuda": "CUDA에서 실행",
+      "vulkan": "Vulkan에서 실행",
+      "metal": "Metal에서 실행",
+      "cpu": "CPU에서 실행"
+    },
+    "wsl": "WSL 내부에서는 lair가 CPU에서 실행됩니다: GPU는 느린 에뮬레이션으로만 접근할 수 있습니다.",
+    "ready": "완료: 이제 모델 목록에 있습니다.",
+    "of": "{done}/{total}",
+    "downloading": "{file} 다운로드 중",
+    "verifying": "공개된 해시와 다운로드를 확인하는 중…",
+    "resume": "계속",
+    "resumeHint": "이미 다운로드된 부분은 유지되며 거기서부터 계속합니다.",
+    "cancel": "취소",
+    "dismiss": "닫기",
+    "recommended": "추천",
+    "forThis": "이 컴퓨터에 최적, Hugging Face 기준",
+    "forThisHint": "Hugging Face에서 인기 있는 것과 lair가 보증하는 것을 이 컴퓨터에 맞춰 평가합니다. 최선의 선택은 신뢰할 수 있는 게시자의, 여기서 전체가 빠르게 실행되는 4비트 이상의 가장 큰 모델입니다.",
+    "asking": "Hugging Face에 묻는 중…",
+    "hfDown": "지금 Hugging Face에 연결할 수 없습니다.",
+    "best": "최선의 선택",
+    "noFit": "부적합",
+    "why": {
+      "fits": "이 컴퓨터에서 전체 실행",
+      "tight": "일부를 CPU에서 실행",
+      "fast": "여기서 빠름",
+      "slow": "여기서 느림",
+      "trusted": "신뢰할 수 있는 게시자",
+      "trending": "인기",
+      "gated": "Hugging Face 토큰 필요",
+      "low_quant": "강하게 압축됨"
+    },
+    "search": "Hugging Face 검색",
+    "searchPlaceholder": "예: qwen3, llama, mistral, gemma",
+    "searchLabel": "Hugging Face에서 GGUF 모델 검색",
+    "searchHint": "대상은 .gguf 파일이 있는 저장소만. 게이트 또는 비공개 저장소는 Hugging Face 토큰이 필요합니다(일반 탭).",
+    "nothing": "찾은 것이 없습니다.",
+    "installed": "설치됨",
+    "download": "다운로드",
+    "listing": "파일을 나열하는 중…",
+    "noFiles": "이 저장소에 .gguf 모델이 없습니다.",
+    "parts": {
+      "other": "파트 {n}개"
+    },
+    "onDisk": "이 컴퓨터",
+    "none": "아직 모델이 없습니다. 아래에서 선택하세요.",
+    "inMemory": "메모리 내",
+    "loadedAs": "레이어 {layers}개 중 {gpu}개가 GPU, 컨텍스트 {ctx}",
+    "unload": "언로드",
+    "unloadHint": "메모리를 해제합니다. 채팅에서 사용하면 다시 로드됩니다.",
+    "remove": "삭제",
+    "confirmRemove": "이 컴퓨터에서 {model}을(를) 삭제할까요? 파일이 디스크에서 제거됩니다.",
+    "freed": "삭제했습니다. {size} 확보."
+  },
+  "pairing": {
+    "title": "로컬 네트워크",
+    "lanOn": "검색이 켜져 있습니다: 이 네트워크의 lair 노드가 아래에 표시됩니다. 페어링 전에는 신뢰되지 않습니다.",
+    "lanOff1": "검색이 꺼져 있습니다. 다음 플래그로 다시 시작하세요: ",
+    "lanOff2": " 를 붙이면 이 네트워크의 lair 노드를 찾습니다. 주소로 직접 페어링할 수도 있습니다.",
+    "seen": "이 네트워크에서 발견됨",
+    "noneSeen": "이 네트워크에서 아직 다른 lair 노드가 응답하지 않았습니다.",
+    "paired": "페어링됨",
+    "pairWith": "페어링 대상",
+    "noPaired": "이 컴퓨터와 페어링된 컴퓨터가 없습니다.",
+    "showCode": "이 컴퓨터 페어링",
+    "newCode": "새 코드",
+    "codeHint": "{left} 안에 다른 컴퓨터에서 이 컴퓨터의 이름 {name}과 함께 입력하세요. 한 번만 사용할 수 있습니다.",
+    "expired": "코드가 만료되었습니다. 새 코드를 요청하세요.",
+    "node": "컴퓨터",
+    "nodeHint": "이 네트워크에서 보이는 이름 또는 host:port.",
+    "code": "코드",
+    "pair": "페어링",
+    "pairedWith": "{name}와(과) 페어링됨. 해당 모델은 model@{name}(으)로 표시됩니다.",
+    "forget": "잊기",
+    "confirmForget": "{name}을(를) 잊을까요? 다시 페어링할 때까지 이 컴퓨터를 사용할 수 없습니다.",
+    "forgot": "{name}을(를) 잊었습니다."
+  },
+  "scene": {
+    "webgl": "WebGL을 시작할 수 없습니다: "
+  },
+  "sceneCard": {
+    "scene": "3D 장면",
+    "pause": "일시정지",
+    "spin": "회전",
+    "reset": "재설정",
+    "copied": "JSON을 복사했습니다.",
+    "copyFailed": "복사할 수 없습니다.",
+    "copy": "JSON 복사",
+    "exportFailed": "내보낼 수 없습니다: ",
+    "glb": "다운로드 .glb",
+    "exit": "나가기",
+    "full": "전체 화면",
+    "building": "장면을 만드는 중…",
+    "failed": "장면을 만들 수 없습니다: ",
+    "limit": "이 채팅의 대화형 장면은 최대 {n}개입니다. 이 장면은 JSON으로 남습니다. 3D로 보려면 새 장면을 요청하세요.",
+    "unavailable": "모델을 사용할 수 없음 — ",
+    "json": "JSON 보기"
+  },
+  "settings": {
+    "tabs": {
+      "general": "일반",
+      "models": "모델",
+      "tailnet": "컴퓨터",
+      "skills": "스킬",
+      "privacy": "개인정보",
+      "system": "시스템"
+    },
+    "verify": "검증 명령",
+    "verifyHint": "에이전트 모드에서는 에이전트가 파일을 변경한 후 워크스페이스에서 실행됩니다(예: cargo check 또는 npm test). 실패하면 수정을 위해 모델로 돌아가며 최대 3회 반복합니다. 비워 두면 꺼집니다.",
+    "egress": "이 컴퓨터를 떠난 것",
+    "egressHint": "lair 시작 이후. 내 tailnet 컴퓨터는 로컬로 간주됩니다.",
+    "nothingLeft": "lair 시작 이후 이 컴퓨터를 떠난 것이 없습니다.",
+    "dest": {
+      "hub": "Hugging Face",
+      "web": "웹(검색, 페이지)",
+      "peers": "내 tailnet 컴퓨터",
+      "update": "업데이트 확인",
+      "skills": "스킬 다운로드"
+    },
+    "requests": {
+      "other": "요청 {n}개"
+    },
+    "received": "{size} 수신",
+    "audit": "에이전트 감사 로그",
+    "auditHint": "에이전트가 실행한 모든 도구. 채팅이 사라진 후에도 보관됩니다: ",
+    "auditOff": "이 프로세스에서는 감사 로그가 꺼져 있습니다.",
+    "auditEmpty": "에이전트가 아직 도구를 실행하지 않았습니다.",
+    "chat": "채팅",
+    "settings": "설정",
+    "close": "닫기",
+    "intro": "변경 사항은 즉시 적용되며 다음 시작에도 유지됩니다. 명령줄에서 지정한 것은 해당 플래그 없이 서버를 다시 시작해야만 바뀝니다.",
+    "flagNote": "명령줄에서 지정되었습니다. 플래그 없이 서버가 다시 시작될 때까지 유지됩니다.",
+    "indexSaved": "스킬 인덱스를 저장했습니다.",
+    "index": "스킬 인덱스",
+    "indexHint": "둘러보고 설치할 스킬을 나열한 JSON 링크. 비워 두면 인덱스가 없습니다.",
+    "save": "저장",
+    "generalSaved": "일반 설정을 저장했습니다.",
+    "searxng": "웹 검색(SearXNG)",
+    "searxngHint": "JSON으로 응답하도록 설정된 SearXNG 인스턴스 링크. 없으면 에이전트가 웹을 검색할 수 없습니다.",
+    "reasoning": "기본 추론",
+    "reasoningHint": "채팅에서 추론 수준을 선택하지 않을 때 사용됩니다.",
+    "sandbox": "에이전트 명령 샌드박스",
+    "sandboxHint": "에이전트가 실행하는 셸 명령을 네트워크 접근 없이 워크스페이스로 격리합니다.",
+    "sandboxModes": {
+      "auto": {
+        "label": "자동",
+        "hint": "사용 가능하면 OS 샌드박스 사용"
+      },
+      "strict": {
+        "label": "엄격",
+        "hint": "OS 샌드박스 필수, 없으면 명령 거부"
+      },
+      "off": {
+        "label": "끔",
+        "hint": "사용자 권한으로 명령을 직접 실행"
+      }
+    },
+    "sandboxActive": "활성 · {backend}",
+    "sandboxInactive": "비활성",
+    "hfToken": "Hugging Face 토큰",
+    "hfTokenHint": "게이트 또는 비공개 모델용. Hugging Face(또는 HF_ENDPOINT 미러)로만 전송되며 저장 후에는 다시 표시되지 않습니다.",
+    "hfTokenSet": "토큰이 저장되어 있습니다. 교체하려면 새 토큰을 입력하세요",
+    "hfTokenClear": "토큰 제거",
+    "hfTokenCleared": "Hugging Face 토큰을 제거했습니다.",
+    "memory": "메모리",
+    "memoryOn": "내 채팅과 워크스페이스 파일 기억하기",
+    "memoryHint": "lair는 이 컴퓨터에서 채팅과 에이전트 워크스페이스의 문서를 색인합니다. 에이전트가 이를 검색할 수 있고, 임베딩 모델이 있으면 질문과 명확히 관련된 부분이 채팅에 제시됩니다. 아무것도 이 컴퓨터를 떠나지 않습니다.",
+    "memorySaved": "메모리 설정을 저장했습니다.",
+    "memoryCount": {
+      "other": "구절 {n}개 색인됨, {e}개는 의미로 검색 가능"
+    },
+    "memoryModel": "임베딩 모델: {model}",
+    "memoryNoModel": "아직 임베딩 모델이 없습니다: 메모리는 단어로만 구절을 찾습니다.",
+    "memoryGet": "임베딩 모델 다운로드(0.4 GB)",
+    "memoryGetting": "다운로드 중. 진행 상황은 모델 탭에서 확인하세요.",
+    "memoryClear": "모두 잊기",
+    "memoryConfirm": "메모리가 보관한 것을 모두 잊을까요? 채팅과 파일은 남으며 처음부터 다시 색인됩니다.",
+    "memoryCleared": "메모리를 지웠습니다.",
+    "connected": "tailnet에 연결됨",
+    "needsLogin": "로그인 필요",
+    "stopped": "중지됨",
+    "noTailscale": "Tailscale을 찾을 수 없음",
+    "copied": "복사됨",
+    "copy": "복사",
+    "localOnly1": "이 lair는 ",
+    "localOnly2": ", 이 주소에서만 수신하므로 다른 기기는 아직 그 주소에 접근할 수 없습니다. 다음을 붙여 다시 시작하면 열립니다: ",
+    "localOnly3": " (또는 tailnet IP).",
+    "openAnywhere": "tailnet의 모든 기기에서 그 주소를 열면 이 lair를 사용할 수 있습니다.",
+    "run1": "이 컴퓨터에서 ",
+    "run2": " 을(를) 실행하고 이 탭을 다시 여세요.",
+    "noSocket": "tailscaled 소켓은 있지만 응답하지 않았습니다. 실행 중인가요?",
+    "install1": "Tailscale(tailscale.com/download)을 설치하고 ",
+    "install2": " 을(를) 실행해 컴퓨터를 연결하고 모델을 공유하세요.",
+    "tailSaved": "tailnet 설정을 저장했습니다.",
+    "trust": "tailnet 컴퓨터 신뢰",
+    "trustOn": "tailnet을 통해 들어오는 사람은 토큰 없이 입장합니다. 끄면 모두에게 토큰을 요구합니다.",
+    "trustOff": "서버가 토큰(--token)을 사용할 때만 의미가 있습니다. 지금은 열려 있습니다.",
+    "nodeName": "이 노드의 이름",
+    "nodeNameHint": "검색 시 다른 노드에 보이는 방식과 UI가 그 모델을 부르는 방식.",
+    "peers": "수동 피어",
+    "peersHint": "줄당 하나의 주소를 host:port 형식으로. Tailscale 밖의 컴퓨터도 여기에 넣을 수 있습니다.",
+    "flagPeers": "명령줄에서도: ",
+    "discovered": "발견된 노드",
+    "noneDiscovered": "lair로 응답한 다른 tailnet 노드가 없습니다.",
+    "noModels": "모델 없음",
+    "nModels": {
+      "other": "모델 {n}개: {list}"
+    },
+    "server": "이 서버",
+    "version": "버전",
+    "token": "액세스 토큰",
+    "on": "켜짐",
+    "off": "꺼짐(로컬 네트워크)",
+    "workspace": "에이전트 워크스페이스",
+    "models": "모델",
+    "thinks": "추론함",
+    "vision": "이미지 인식",
+    "loaded": "메모리 내",
+    "noGguf": "이 컴퓨터에 .gguf 모델이 없습니다.",
+    "visionHint1": "이미지를 첨부하려면 비전 모델(Qwen2.5-VL, Gemma 3, SmolVLM…)을 사용하고 ",
+    "visionHint2": " 파일을 모델과 같은 폴더에 두세요.",
+    "flags1": "포트, 컨텍스트, GPU는 lair를 시작하는 명령으로 정해집니다. 나머지는 ",
+    "flags2": " 을(를) 참고하세요.",
+    "language": "언어",
+    "languageSystem": "시스템 기본값",
+    "languageHint": "즉시 적용되며 이 브라우저에 저장됩니다."
+  },
+  "sidebar": {
+    "rename": "{title} 이름 바꾸기",
+    "close": "사이드바 접기",
+    "chats": "채팅",
+    "newChat": "새 채팅",
+    "search": "채팅 검색",
+    "older": "이전",
+    "newTitle": "새 제목",
+    "untitled": "제목 없음",
+    "confirmDelete": "{title} 삭제 확인",
+    "delete": "{title} 삭제",
+    "deleteQ": "삭제할까요?",
+    "none": "“{query}”에 대한 결과가 없습니다.",
+    "empty": "로컬 채팅이 여기에 표시됩니다.",
+    "settings": "설정",
+    "nodeHint": "이 컴퓨터의 하드웨어 및 모델",
+    "theme": {
+      "system": "테마: 시스템(다크로 전환)",
+      "dark": "테마: 다크(라이트로 전환)",
+      "light": "테마: 라이트(시스템으로 전환)"
+    },
+    "backend": {
+      "cuda": "CUDA",
+      "vulkan": "Vulkan",
+      "metal": "Metal",
+      "cpu": "CPU"
+    }
+  },
+  "skillEditor": {
+    "edit": "“{name}” 편집",
+    "newSkill": "새 스킬",
+    "builtinHint": "저장하면 내장 스킬을 대체하는 내 사본이 생깁니다. 사본을 삭제하면 원래 내장 스킬이 돌아옵니다.",
+    "name": "이름",
+    "description": "설명",
+    "descPlaceholder": "무엇을 하는지 한 문장으로",
+    "when": "트리거 단어, 쉼표로 구분(비우면 스킬 이름)",
+    "whenPlaceholder": "pirate, arr",
+    "instructions": "모델을 위한 지침",
+    "editBtn": "편집",
+    "preview": "미리보기",
+    "empty": "*아직 지침이 없습니다.*",
+    "saving": "저장 중…",
+    "save": "저장",
+    "cancel": "취소"
+  },
+  "skills": {
+    "triggers": "트리거: {words}",
+    "origin": {
+      "builtin": "내장됨",
+      "extra": "추가 폴더",
+      "created": "여기서 생성됨",
+      "installed": "설치됨"
+    },
+    "turnOff": "끄기",
+    "turnOn": "켜기",
+    "edit": "편집",
+    "delete": "삭제",
+    "none": "아직 스킬이 없습니다. .zip을 가져오거나 링크에서 설치하거나 여기서 만드세요.",
+    "newSkill": "새 스킬",
+    "zip": "이 컴퓨터에서 .zip 가져오기",
+    "sending": "업로드 중…",
+    "choose": "파일 선택…",
+    "import": "가져오기",
+    "zipHint": "SKILL.md(또는 skill.json과 prompt.md)가 포함된 .zip 파일.",
+    "imported": "“{name}”을(를) zip에서 가져왔습니다.",
+    "indexFailed": "인덱스를 읽을 수 없습니다: ",
+    "installed": "“{name}”을(를) 설치했습니다.",
+    "fromUrl": "링크에서 설치",
+    "urlPlaceholder": "https://github.com/you/skills/tree/main/my-skill",
+    "installing": "설치 중…",
+    "install": "설치",
+    "update": "업데이트",
+    "urlHint": "받는 형식: .zip, GitHub 폴더 또는 SKILL.md가 있는 폴더 링크. SKILL.md만 읽으며 스크립트는 실행되지 않습니다.",
+    "noIndex1": "스킬 목록을 둘러보려면 위에서 인덱스를 설정하거나 lair를 다음 플래그로 시작하세요( ",
+    "noIndex2": ").",
+    "emptyIndex": "인덱스에 스킬이 없습니다."
+  },
+  "toolCard": {
+    "pending": "확인 대기 중",
+    "running": "실행 중",
+    "ok": "완료",
+    "error": "실패",
+    "denied": "거부됨",
+    "awaiting": "승인 대기 중인 작업",
+    "allow": "허용",
+    "always": "이 채팅에서 항상",
+    "deny": "거부",
+    "less": "간단히 보기",
+    "all": "모두 보기",
+    "undo": {
+      "other": "이 편집과 이후 {n}개를 되돌리기"
+    },
+    "undoOne": "이 편집 되돌리기"
+  },
+  "tools": {
+    "list_dir": "폴더 나열",
+    "read_file": "파일 읽기",
+    "write_file": "파일 쓰기",
+    "edit_file": "파일 편집",
+    "delete_file": "파일 삭제",
+    "run_command": "명령 실행",
+    "web_search": "웹 검색",
+    "fetch_url": "페이지 열기",
+    "search_conversations": "채팅 검색",
+    "search_memory": "메모리 검색",
+    "read_conversation": "채팅 읽기",
+    "list_skills": "스킬 나열",
+    "save_skill": "스킬 저장",
+    "update_plan": "계획",
+    "verify": "검증"
+  },
+  "turns": {
+    "attached": "문서를 메시지에 첨부함",
+    "loading": "불러오는 중 ",
+    "preparing": "답변 준비 중",
+    "skill": "사용 중인 스킬",
+    "sources": "출처",
+    "thinking": "사고 중",
+    "thought": "{s}초 동안 사고함",
+    "reasoning": "추론",
+    "copy": "복사",
+    "copied": "복사됨",
+    "code": "코드"
+  }
+}

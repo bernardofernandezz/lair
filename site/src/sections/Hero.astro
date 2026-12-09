@@ -1,31 +1,23 @@
 ---
-import Icon, { type IconName } from "../components/Icon.astro";
+import Icon from "../components/Icon.astro";
 import InstallSwitcher from "../components/InstallSwitcher.astro";
 import Demo from "../components/Demo.astro";
 import { REPO } from "../data/site";
+import { locale } from "../i18n";
+const { t } = locale(Astro.currentLocale);
 
 /** Each mode swaps the headline and flips the demo below to the matching session (`demo` = its tab id). */
-const modes: { id: string; label: string; icon: IconName; demo: string; top: string; dim: string; lede: string }[] = [
-  {
-    id: "local", label: "Local AI", icon: "chip", demo: "hw",
-    top: "Your hardware picks the model.", dim: "Your machines become one AI.",
-    lede: "lair reads your CPU, RAM and every GPU, downloads the best model that fits, and serves it with <strong>OpenAI, Ollama and Anthropic APIs</strong> on one port. Built on llama.cpp. Nothing leaves hardware you own.",
-  },
-  {
-    id: "ollama", label: "Ollama drop-in", icon: "swap", demo: "ol",
-    top: "Switch from Ollama", dim: "without re-downloading a thing.",
-    lede: "lair reads <code>~/.ollama/models</code> in place and answers the same <strong>/api</strong> calls on port 11434. Your clients don't notice the swap. Your models get fitted to your VRAM.",
-  },
-  {
-    id: "mesh", label: "Mesh", icon: "mesh", demo: "mesh",
-    top: "Every machine you own,", dim: "one AI across your tailnet.",
-    lede: "Nodes on Tailscale find each other, trust requests through <code>tailscale whois</code>, and route each message to the <strong>biggest fast model</strong> that's free right now.",
-  },
-];
+const modes = (
+  [
+    { id: "local", icon: "chip", demo: "hw" },
+    { id: "ollama", icon: "swap", demo: "ol" },
+    { id: "mesh", icon: "mesh", demo: "mesh" },
+  ] as const
+).map((m) => ({ ...m, ...t.hero.modes[m.id] }));
 ---
 <section class="hero">
   <div class="wrap copy">
-    <div class="seg modes" role="tablist" aria-label="What lair is for">
+    <div class="seg modes" role="tablist" aria-label={t.hero.tabs}>
       {modes.map((m, n) => (
         <button role="tab" id={`hm-${m.id}`} aria-controls={`hp-${m.id}`} data-demo={m.demo} aria-selected={n === 0 ? "true" : "false"} tabindex={n === 0 ? 0 : -1}>
           <Icon name={m.icon} size={15} />{m.label}
@@ -44,15 +36,15 @@ const modes: { id: string; label: string; icon: IconName; demo: string; top: str
       })}
     </div>
     <div class="ctas">
-      <a class="btn btn-pro" href="#install"><Icon name="mark" size={20} />Install lair</a>
-      <a class="btn btn-ghost" href={REPO}><Icon name="gh" size={17} />View on GitHub<Icon name="arrow" size={15} /></a>
+      <a class="btn btn-pro" href="#install"><Icon name="mark" size={20} />{t.hero.install}</a>
+      <a class="btn btn-ghost" href={REPO}><Icon name="gh" size={17} />{t.hero.github}<Icon name="arrow" size={15} /></a>
     </div>
     <InstallSwitcher id="hero" />
     <ul class="facts">
       <li><Icon name="chip" size={14} />Metal · Vulkan · CUDA · CPU</li>
       <li><Icon name="box" size={14} />Linux · macOS · Windows</li>
-      <li><Icon name="seal" size={14} />SHA-256 verified · SLSA provenance</li>
-      <li><span class="led" aria-hidden="true"></span>Zero telemetry · MIT</li>
+      <li><Icon name="seal" size={14} />{t.hero.verified}</li>
+      <li><span class="led" aria-hidden="true"></span>{t.hero.telemetry}</li>
     </ul>
   </div>
   <div class="wrap"><Demo /></div>

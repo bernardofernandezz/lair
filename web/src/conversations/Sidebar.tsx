@@ -3,48 +3,9 @@ import type { Api, Conversation, Hardware, Hit } from "../api";
 import { BrandMark } from "../Brand";
 import type { ThemePref } from "../storage";
 import { useSearch } from "./useSearch";
-import { pick } from "../i18n";
+import { fmt, messages } from "../i18n";
 
-const T = pick({
-  en: {
-    rename: (n: string) => `Rename ${n}`,
-    close: "Collapse sidebar",
-    chats: "Chats",
-    newChat: "New chat",
-    search: "Search chats",
-    older: "Older",
-    newTitle: "New title",
-    untitled: "Untitled",
-    confirmDelete: (t: string) => `Confirm deleting ${t}`,
-    delete: (t: string) => `Delete ${t}`,
-    deleteQ: "Delete?",
-    none: (q: string) => `Nothing found for “${q}”.`,
-    empty: "Your local chats show up here.",
-    settings: "Settings",
-    nodeHint: "Hardware & models on this machine",
-    theme: { system: "Theme: System (switch to Dark)", dark: "Theme: Dark (switch to Light)", light: "Theme: Light (switch to System)" },
-    backend: { cuda: "CUDA", vulkan: "Vulkan", metal: "Metal", cpu: "CPU" },
-  },
-  pt: {
-    rename: (n: string) => `Renomear ${n}`,
-    close: "Recolher barra lateral",
-    chats: "Conversas",
-    newChat: "Nova conversa",
-    search: "Buscar conversas",
-    older: "Anteriores",
-    newTitle: "Novo título",
-    untitled: "Sem título",
-    confirmDelete: (t: string) => `Confirmar exclusão de ${t}`,
-    delete: (t: string) => `Excluir ${t}`,
-    deleteQ: "Excluir?",
-    none: (q: string) => `Nada encontrado para “${q}”.`,
-    empty: "Suas conversas locais aparecem aqui.",
-    settings: "Configurações",
-    nodeHint: "Hardware e modelos desta máquina",
-    theme: { system: "Tema: Sistema (mudar para Escuro)", dark: "Tema: Escuro (mudar para Claro)", light: "Tema: Claro (mudar para Sistema)" },
-    backend: { cuda: "CUDA", vulkan: "Vulkan", metal: "Metal", cpu: "CPU" },
-  },
-});
+const T = messages("sidebar");
 
 const SEVEN_DAYS_SEC = 7 * 24 * 60 * 60;
 
@@ -133,14 +94,14 @@ export function Sidebar({
           </button>
         )}
         <span className="conv-actions">
-          <button aria-label={T.rename(c.title)} onClick={() => setEditing(c.id)}>
+          <button aria-label={fmt(T.rename, { title: c.title })} onClick={() => setEditing(c.id)}>
             <svg viewBox="0 0 24 24" aria-hidden>
               <path d="M4 20h4L19 9l-4-4L4 16v4zM14 6l4 4" />
             </svg>
           </button>
           <button
             className={confirming === c.id ? "is-confirming" : undefined}
-            aria-label={confirming === c.id ? T.confirmDelete(c.title) : T.delete(c.title)}
+            aria-label={confirming === c.id ? fmt(T.confirmDelete, { title: c.title }) : fmt(T.delete, { title: c.title })}
             onClick={() => remove(c.id)}
           >
             {confirming === c.id ? (
@@ -204,7 +165,7 @@ export function Sidebar({
             <ul className="conv-list">{older.map(renderItem)}</ul>
           </>
         )}
-        {!hasAny && <p className="sidebar-empty">{q ? T.none(q) : T.empty}</p>}
+        {!hasAny && <p className="sidebar-empty">{q ? fmt(T.none, { query: q }) : T.empty}</p>}
       </div>
 
       <footer className="sidebar-foot">

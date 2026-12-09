@@ -29,7 +29,7 @@ pub(crate) fn state(token: Option<&str>) -> Arc<AppState> {
     std::fs::create_dir_all(&workspace).unwrap();
     let lair = Lair::new(Parts {
         engine: crate::engine::tests::test_engine(),
-        peers: Peers::new(PathBuf::new(), 8080, http.clone()),
+        peers: Peers::new(PathBuf::new(), 8080, http.clone(), workspace.join("paired.json")),
         auto_name: "test".into(),
         store: Store::memory(),
         skills: crate::skills::Catalog::off(),
@@ -48,7 +48,7 @@ pub(crate) fn state(token: Option<&str>) -> Arc<AppState> {
         mcp: Default::default(),
     })
     .unwrap();
-    Arc::new(AppState { lair: Arc::new(lair), token: token.map(str::to_owned), addr: "127.0.0.1:0".into() })
+    Arc::new(AppState { lair: Arc::new(lair), token: token.map(str::to_owned), addr: "127.0.0.1:0".into(), lan: false })
 }
 
 /// One request through the whole router; returns status, headers, and JSON (or raw text).
@@ -236,6 +236,71 @@ async fn settings_never_give_the_hugging_face_token_back() {
 }
 
 #[tokio::test]
+async fn the_verify_command_is_a_setting_the_ui_saves_and_clears() {
+    let s = state(None);
+    let set = json!({ "verify": "  cargo check  " });
+    assert_eq!(call(&s, "PATCH", "/lair/v1/settings", None, Some(set)).await.0, StatusCode::NO_CONTENT);
+    let (_, settings) = call(&s, "GET", "/lair/v1/settings", None, None).await;
+    assert_eq!(settings["saved"]["verify"], "cargo check");
+    assert_eq!(s.lair.config().verify.as_deref(), Some("cargo check"), "what the turn reads");
+    assert_eq!(
+        call(&s, "PATCH", "/lair/v1/settings", None, Some(json!({ "verify": "" }))).await.0,
+        StatusCode::NO_CONTENT
+    );
+    assert!(s.lair.config().verify.is_none());
+}
+
+#[tokio::test]
+async fn the_agents_file_edits_are_listed_and_undone_newest_first() {
+    let s = state(Some("secret"));
+    let t = Some("secret");
+    let conv = s.lair.store.create(Default::default()).unwrap().id;
+    let ws = s.lair.workspace.clone();
+    let file = ws.join("a.txt");
+    s.lair.checkpoints.record(&conv, "c1", "write_file", &ws, &json!({ "path": "a.txt" }));
+    std::fs::write(&file, "one\n").unwrap();
+    s.lair.checkpoints.record(&conv, "c2", "edit_file", &ws, &json!({ "path": "a.txt" }));
+    std::fs::write(&file, "one\ntwo\nthree\n").unwrap();
+
+    let path = format!("/lair/v1/conversations/{conv}/checkpoints");
+    assert_eq!(call(&s, "GET", &path, None, None).await.0, StatusCode::UNAUTHORIZED);
+    let (status, edits) = call(&s, "GET", &path, t, None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(edits[0]["call"], "c1");
+    assert_eq!((edits[0]["path"].as_str(), edits[0]["created"].as_bool()), (Some("a.txt"), Some(true)));
+    assert_eq!((edits[1]["call"].as_str(), edits[1]["lines"].as_i64()), (Some("c2"), Some(2)), "{edits}");
+
+    let undo = format!("/lair/v1/conversations/{conv}/undo");
+    let (_, r) = call(&s, "POST", &undo, t, Some(json!({}))).await;
+    assert_eq!((r["undone"][0]["call"].as_str(), r["error"].is_null()), (Some("c2"), true), "{r}");
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), "one\n");
+    let (_, r) = call(&s, "POST", &undo, t, Some(json!({ "n": 5 }))).await;
+    assert_eq!(r["undone"].as_array().map(Vec::len), Some(1), "only what there was: {r}");
+    assert!(!file.exists(), "created by the agent, so undo removes it");
+    assert_eq!(call(&s, "GET", &path, t, None).await.1, json!([]));
+}
+
+#[tokio::test]
+async fn the_hud_audit_and_escalate_routes_answer_behind_the_token() {
+    let s = state(Some("secret"));
+    let t = Some("secret");
+    for path in ["/lair/v1/status", "/lair/v1/audit", "/lair/v1/escalate?model=x"] {
+        assert_eq!(call(&s, "GET", path, None, None).await.0, StatusCode::UNAUTHORIZED, "{path}");
+    }
+    let (status, hud) = call(&s, "GET", "/lair/v1/status", t, None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!((hud["node"].as_str(), hud["peers"].as_u64()), (Some("test"), Some(0)), "{hud}");
+    assert!(hud["loaded"].is_array() && hud["egress"]["badge"].is_string() && hud["egress"]["left"].is_boolean());
+    assert_eq!(hud["egress"]["tally"].as_array().map(Vec::len), Some(5), "{hud}");
+    let (status, audit) = call(&s, "GET", "/lair/v1/audit?n=5", t, None).await;
+    assert!(status == StatusCode::OK && audit["entries"].is_array(), "{audit}");
+    // Nothing bigger than the largest chat model, nor anything at all without models.
+    let largest = crate::models::bigger(&s.lair.models.list(), "").map(|m| m.id.clone()).unwrap_or_default();
+    let (status, _) = call(&s, "GET", &format!("/lair/v1/escalate?model={largest}"), t, None).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
 #[ignore = "needs LAIR_TEST_MODEL=/path/to/model.gguf"]
 async fn a_chat_completion_with_a_real_model() {
     let _alone = crate::engine::tests::REAL_MODEL.lock().await;
@@ -334,4 +399,73 @@ async fn embeddings_and_memory_with_a_real_model() {
     assert_eq!(call(&s, "DELETE", "/lair/v1/memory", None, None).await.0, StatusCode::NO_CONTENT);
     let (_, m) = call(&s, "GET", "/lair/v1/memory", None, None).await;
     assert_eq!(m["pieces"].as_u64(), Some(0));
+}
+
+/// A request to `/lair/v1/node` from `ip`, as another node asks it.
+async fn ask_node(s: &Arc<AppState>, ip: [u8; 4], bearer: Option<&str>) -> StatusCode {
+    let mut req = Request::builder().uri("/lair/v1/node");
+    if let Some(t) = bearer {
+        req = req.header(header::AUTHORIZATION, format!("Bearer {t}"));
+    }
+    let app = router(s.clone()).layer(MockConnectInfo(SocketAddr::from((ip, 9))));
+    app.oneshot(req.body(Body::empty()).unwrap()).await.unwrap().status()
+}
+
+#[tokio::test]
+async fn on_the_lan_only_a_paired_node_gets_in_and_a_code_pairs_once() {
+    let lan = |token: Option<&str>| {
+        let mut s = Arc::into_inner(state(token)).unwrap();
+        s.lan = true;
+        Arc::new(s)
+    };
+    let (here, other) = ([127, 0, 0, 1], [192, 168, 1, 30]);
+    let open = lan(None);
+    assert_eq!(ask_node(&open, here, None).await, StatusCode::OK, "this machine needs nothing");
+    assert_eq!(ask_node(&open, other, None).await, StatusCode::UNAUTHORIZED, "another one does");
+
+    // A listens for real, so B's server can send it the code; B has no secret, nor A's token.
+    let a = lan(Some("tok"));
+    let b = state(None);
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let at = format!("127.0.0.1:{}", listener.local_addr().unwrap().port());
+    let app = router(a.clone()).into_make_service_with_connect_info::<SocketAddr>();
+    tokio::spawn(async move { axum::serve(listener, app).await });
+
+    assert_eq!(call(&a, "POST", "/lair/v1/pair/code", None, Some(json!({}))).await.0, StatusCode::UNAUTHORIZED);
+    let no_json = call(&a, "POST", "/lair/v1/pair/code", Some("tok"), None).await.0;
+    assert_eq!(no_json, StatusCode::UNSUPPORTED_MEDIA_TYPE, "a page can't issue codes with a simple POST");
+    let (status, shown) = call(&a, "POST", "/lair/v1/pair/code", Some("tok"), Some(json!({}))).await;
+    assert_eq!(status, StatusCode::OK, "{shown}");
+    let code = shown["code"].as_str().unwrap().to_owned();
+    let pair = |code: &str| json!({ "code": code, "node": at });
+    let wrong = if code == "000000" { "000001" } else { "000000" };
+    assert_eq!(call(&b, "POST", "/lair/v1/pair", None, Some(pair(wrong))).await.0, StatusCode::BAD_GATEWAY);
+    let (status, paired) = call(&b, "POST", "/lair/v1/pair", None, Some(pair(&code))).await;
+    assert_eq!((status, paired["name"].as_str()), (StatusCode::OK, Some("test")), "{paired}");
+    assert_eq!(call(&b, "POST", "/lair/v1/pair", None, Some(pair(&code))).await.0, StatusCode::BAD_GATEWAY, "used up");
+
+    let (theirs, ours) = (b.lair.peers.pairs.list(), a.lair.peers.pairs.list());
+    assert_eq!((theirs.len(), ours.len()), (1, 1));
+    assert_eq!((theirs[0].addr.as_str(), ours[0].addr.as_str()), (at.as_str(), "127.0.0.1:8080"));
+    let secret = theirs[0].secret.clone();
+    assert_eq!(ours[0].secret, secret, "both keep the same secret");
+    assert_eq!(shown["expires_in"], 300);
+
+    assert_eq!(call(&a, "GET", "/lair/v1/pair", None, None).await.0, StatusCode::UNAUTHORIZED);
+    let (status, listed) = call(&a, "GET", "/lair/v1/pair", Some("tok"), None).await;
+    assert_eq!(status, StatusCode::OK, "{listed}");
+    assert_eq!((listed["lan"].as_bool(), listed["seen"].as_array().map(Vec::len)), (Some(true), Some(0)));
+    assert_eq!(listed["paired"], json!([{ "name": "test", "addr": "127.0.0.1:8080" }]));
+    assert!(!listed.to_string().contains(&secret), "the browser never gets a secret");
+    assert_eq!(ask_node(&a, here, Some(&secret)).await, StatusCode::OK, "from where it was paired");
+    let elsewhere = ask_node(&a, other, Some(&secret)).await;
+    assert_eq!(elsewhere, StatusCode::UNAUTHORIZED, "a secret is only good from where it was paired");
+    assert_eq!(ask_node(&a, other, Some("tok")).await, StatusCode::OK);
+    assert_eq!(ask_node(&a, here, Some(&secret[1..])).await, StatusCode::UNAUTHORIZED);
+    assert_eq!(ask_node(&a, here, None).await, StatusCode::UNAUTHORIZED, "the token still guards this machine");
+
+    assert_eq!(call(&a, "DELETE", "/lair/v1/pair/test", Some("tok"), None).await.0, StatusCode::NO_CONTENT);
+    assert_eq!(ask_node(&a, here, Some(&secret)).await, StatusCode::UNAUTHORIZED, "forgotten at once");
+    assert_eq!(call(&a, "DELETE", "/lair/v1/pair/test", Some("tok"), None).await.0, StatusCode::NOT_FOUND);
+    assert_eq!(call(&a, "GET", "/lair/v1/pair", Some("tok"), None).await.1["paired"], json!([]));
 }

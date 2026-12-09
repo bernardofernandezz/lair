@@ -1,11 +1,8 @@
 import type { ReactNode } from "react";
-import { pick } from "./i18n";
+import { messages } from "./i18n";
 import { gb, quantLabel, speedHint, speedLabel } from "./models";
 
-const T = pick({
-  en: { thinks: "Thinks", vision: "Vision", loaded: "In memory", embeds: "Embeddings" },
-  pt: { thinks: "Pensa", vision: "Visão", loaded: "Na memória", embeds: "Embeddings" },
-});
+const T = messages("modelTags");
 
 type Props = {
   /** The model's or file's name, for a quantization the GGUF doesn't state. */

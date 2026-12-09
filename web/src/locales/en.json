@@ -1,0 +1,535 @@
+{
+  "api": {
+    "badToken": "That token doesn't open this server.",
+    "lost": "the connection dropped",
+    "answered": "The server answered {status}."
+  },
+  "app": {
+    "offline": "lair server isn't responding",
+    "offlineHint1": "Check that ",
+    "offlineHint2": " is running on this machine and try again.",
+    "retry": "Reconnect",
+    "expired": "The token stopped working. Sign in again."
+  },
+  "chat": {
+    "failed": "Couldn't answer: ",
+    "lost": "Lost the connection to lair. What was generated is saved; waiting for the server to come back…",
+    "gone": "lair stopped answering. Check that the server is running and reload the page.",
+    "workspace": "Local Workspace",
+    "openSidebar": "Open sidebar",
+    "models": "Models",
+    "newChat": "New chat",
+    "headline": "Your own AI, on your own metal.",
+    "agentHint": "Lets the model use tools: workspace files, the shell, the web and your chats. Risky actions ask you first.",
+    "agent": "Agent",
+    "chose": "Auto chose {model}: {why}.",
+    "recalled": "Recalled from {source}",
+    "undone": "Undid the agent's edits to {paths}.",
+    "undoFailed": "Undo stopped: ",
+    "noBigger": "No chat model is bigger than {model}.",
+    "localModels": {
+      "one": "{n} local model",
+      "other": "{n} local models"
+    },
+    "nodes": {
+      "one": "{n} tailnet node",
+      "other": "{n} tailnet nodes"
+    },
+    "threads": {
+      "one": "{n} thread",
+      "other": "{n} threads"
+    },
+    "backend": {
+      "cuda": "CUDA",
+      "vulkan": "Vulkan",
+      "metal": "Metal",
+      "cpu": "CPU"
+    },
+    "starters": {
+      "review": {
+        "label": "Review a file in workspace",
+        "prompt": "List the workspace files and review the most recent one for bugs or improvements."
+      },
+      "compare": {
+        "label": "Compare models on this GPU",
+        "prompt": "Which model installed on this machine is best for coding vs quick answers, and why?"
+      },
+      "mention": {
+        "label": "Search past chats with @",
+        "prompt": "Summarize what we decided in @ "
+      }
+    },
+    "hardwareSummary": "Hardware summary"
+  },
+  "composer": {
+    "remove": "Remove {name}",
+    "imagesDropped": "This model can't see images; they were taken out of the message.",
+    "noVision": "This model can't see images. Pick a vision model (with its mmproj next to the .gguf).",
+    "accepted": "Text documents, code, .pdf and images are accepted.",
+    "tooMany": "Up to {n} attachments per message.",
+    "drop": "Drop files to attach",
+    "cite": "Cite a chat",
+    "placeholder": "Ask anything, drop files, or type @ to cite a chat...",
+    "message": "Message",
+    "attach": "Attach file",
+    "attachVision": "Attach a document or image (or paste / drag it here)",
+    "attachDoc": "Attach a document: text, code, .pdf (or drag it here)",
+    "stop": "Stop answer",
+    "send": "Send"
+  },
+  "controls": {
+    "model": "Model",
+    "reasoningOf": ", reasoning {mode}",
+    "modelAndReasoning": "Model and reasoning",
+    "on": "On {node}",
+    "here": "This machine",
+    "reasoning": "Reasoning",
+    "more": "Manage & download models…",
+    "used": "{used} of {size} context tokens used",
+    "autoHint": "lair picks per message: the biggest model that is fast right now, here or on your other machines"
+  },
+  "gate": {
+    "ask": "Access token required",
+    "sub": "Enter the token configured on this lair server to continue.",
+    "placeholder": "Paste access token",
+    "enter": "Sign in",
+    "hint1": "Set via ",
+    "hint2": " or ",
+    "hint3": " when starting lair."
+  },
+  "hud": {
+    "hud": "Where this chat runs",
+    "layers": "{gpu}/{total} GPU layers",
+    "peers": {
+      "one": "{n} peer",
+      "other": "{n} peers"
+    },
+    "verify": "verify",
+    "verifyHint": "After the agent changes files it runs: {cmd}",
+    "edits": {
+      "one": "{n} edit",
+      "other": "{n} edits"
+    },
+    "timeline": "File edits the agent made in this chat, newest first",
+    "undoTo": "Undo to here",
+    "undoHint": {
+      "one": "Reverts this edit and the {n} after it",
+      "other": "Reverts this edit and the {n} after it"
+    },
+    "cantUndo": "What run_command did can't be undone.",
+    "escalate": "Bigger model",
+    "escalateHint": "Retry the last prompt on the largest model available, here or on a peer",
+    "privacy": "What left this machine; open Privacy",
+    "undoHintOne": "Reverts this edit"
+  },
+  "modelTags": {
+    "thinks": "Thinks",
+    "vision": "Vision",
+    "loaded": "In memory",
+    "embeds": "Embeddings"
+  },
+  "models": {
+    "modes": {
+      "none": {
+        "label": "Off",
+        "hint": "Answers right away, no thinking"
+      },
+      "low": {
+        "label": "Light",
+        "hint": "Thinks a little before answering"
+      },
+      "high": {
+        "label": "Deep",
+        "hint": "Thinks as long as it needs"
+      }
+    },
+    "auto": "Auto",
+    "speed": "{speed} tok/s",
+    "measured": "Measured on this machine",
+    "estimated": "Estimated from other models measured on this machine"
+  },
+  "modelsTab": {
+    "machine": "Machine",
+    "thisMachine": "This machine",
+    "downloads": "Downloads",
+    "downloadCount": "{n} downloads",
+    "fit": {
+      "fits": {
+        "label": "Fits",
+        "hint": "Runs fully on the GPU (or in RAM, without a GPU)."
+      },
+      "tight": {
+        "label": "Tight",
+        "hint": "Runs with some layers on the CPU: works, but slower."
+      },
+      "no": {
+        "label": "Doesn't fit",
+        "hint": "Bigger than this machine's memory."
+      }
+    },
+    "noGpu": "No GPU found",
+    "vram": " VRAM",
+    "ram": " RAM",
+    "reading": "Reading the hardware…",
+    "free": "{free} free of {total}",
+    "cores": {
+      "one": "{n} thread",
+      "other": "{n} threads"
+    },
+    "runsOn": {
+      "cuda": "Runs on CUDA",
+      "vulkan": "Runs on Vulkan",
+      "metal": "Runs on Metal",
+      "cpu": "Runs on the CPU"
+    },
+    "wsl": "Inside WSL, where lair runs on the CPU: the GPU is only reachable through a slow emulation.",
+    "ready": "Done: it's in the model list now.",
+    "of": "{done} of {total}",
+    "downloading": "Downloading {file}",
+    "verifying": "Checking the download against its published hash…",
+    "resume": "Continue",
+    "resumeHint": "What was already downloaded is kept; this continues from there.",
+    "cancel": "Cancel",
+    "dismiss": "Dismiss",
+    "recommended": "Recommended",
+    "forThis": "Best for this machine, from Hugging Face",
+    "forThisHint": "What is trending on Hugging Face and what lair vouches for, judged against this machine. The best pick is the biggest model from a trusted publisher that runs fully here, fast, at 4 bits or better.",
+    "asking": "Asking Hugging Face…",
+    "hfDown": "Couldn't reach Hugging Face right now.",
+    "best": "Best pick",
+    "noFit": "Doesn't fit",
+    "why": {
+      "fits": "runs fully on this machine",
+      "tight": "runs partly on the CPU",
+      "fast": "fast here",
+      "slow": "slow here",
+      "trusted": "trusted publisher",
+      "trending": "trending",
+      "gated": "needs a Hugging Face token",
+      "low_quant": "heavily compressed"
+    },
+    "search": "Search Hugging Face",
+    "searchPlaceholder": "E.g. qwen3, llama, mistral, gemma",
+    "searchLabel": "Search GGUF models on Hugging Face",
+    "searchHint": "Only repos with .gguf files. Gated and private repos need a Hugging Face token (General tab).",
+    "nothing": "Nothing found.",
+    "installed": "Installed",
+    "download": "Download",
+    "listing": "Listing files…",
+    "noFiles": "No .gguf model in this repo.",
+    "parts": {
+      "one": "{n} part",
+      "other": "{n} parts"
+    },
+    "onDisk": "On this machine",
+    "none": "No models yet. Pick one below.",
+    "inMemory": "In memory",
+    "loadedAs": "{gpu} of {layers} layers on the GPU, context {ctx}",
+    "unload": "Unload",
+    "unloadHint": "Frees its memory; it loads again when a chat uses it.",
+    "remove": "Delete",
+    "confirmRemove": "Delete {model} from this machine? Its file is removed from disk.",
+    "freed": "Deleted; {size} freed."
+  },
+  "pairing": {
+    "title": "Local network",
+    "lanOn": "Discovery is on: lair nodes on this network show up below. None is trusted until it is paired.",
+    "lanOff1": "Discovery is off. Restart with ",
+    "lanOff2": " to find lair nodes on this network; you can still pair with one by its address.",
+    "seen": "Seen on this network",
+    "noneSeen": "No other lair node answered on this network yet.",
+    "paired": "Paired",
+    "pairWith": "Pair with",
+    "noPaired": "No machine is paired with this one.",
+    "showCode": "Pair this machine",
+    "newCode": "New code",
+    "codeHint": "Enter it on the other machine within {left}, with this one's name: {name}. One use only.",
+    "expired": "The code expired; ask for a new one.",
+    "node": "Machine",
+    "nodeHint": "Its name as seen on this network, or host:port.",
+    "code": "Code",
+    "pair": "Pair",
+    "pairedWith": "Paired with {name}; its models show up as model@{name}.",
+    "forget": "Forget",
+    "confirmForget": "Forget {name}? It can't use this machine any more until you pair again.",
+    "forgot": "Forgot {name}."
+  },
+  "scene": {
+    "webgl": "Couldn't start WebGL: "
+  },
+  "sceneCard": {
+    "scene": "3D scene",
+    "pause": "Pause",
+    "spin": "Spin",
+    "reset": "Reset",
+    "copied": "JSON copied.",
+    "copyFailed": "Couldn't copy.",
+    "copy": "Copy JSON",
+    "exportFailed": "Couldn't export: ",
+    "glb": "Download .glb",
+    "exit": "Exit",
+    "full": "Full screen",
+    "building": "Building the scene…",
+    "failed": "Couldn't build the scene: ",
+    "limit": "Limit of {n} interactive scenes in this chat. This one stays as JSON; ask for a new scene to see it in 3D.",
+    "unavailable": "Model unavailable — ",
+    "json": "View JSON"
+  },
+  "settings": {
+    "tabs": {
+      "general": "General",
+      "models": "Models",
+      "tailnet": "Machines",
+      "skills": "Skills",
+      "privacy": "Privacy",
+      "system": "System"
+    },
+    "verify": "Verify command",
+    "verifyHint": "In agent mode, runs in the workspace after the agent changes files (e.g. cargo check or npm test). A failure goes back to the model to fix, up to 3 rounds. Empty turns it off.",
+    "egress": "What left this machine",
+    "egressHint": "Since lair started. Your own tailnet machines count as local.",
+    "nothingLeft": "Nothing has left this machine since lair started.",
+    "dest": {
+      "hub": "Hugging Face",
+      "web": "Web (search, pages)",
+      "peers": "Your tailnet machines",
+      "update": "Update check",
+      "skills": "Skills downloads"
+    },
+    "requests": {
+      "one": "{n} request",
+      "other": "{n} requests"
+    },
+    "received": "{size} received",
+    "audit": "Agent audit log",
+    "auditHint": "Every tool the agent ran, kept after its chat is gone: ",
+    "auditOff": "The audit log is off in this process.",
+    "auditEmpty": "The agent hasn't run any tools yet.",
+    "chat": "chat",
+    "settings": "Settings",
+    "close": "Close",
+    "intro": "Changes apply right away and are kept for the next starts. Anything set on the command line only changes by restarting the server without the flag.",
+    "flagNote": "Set on the command line; it stays until the server restarts without the flag.",
+    "indexSaved": "Skills index saved.",
+    "index": "Skills index",
+    "indexHint": "Link to a JSON listing skills to browse and install; empty means no index.",
+    "save": "Save",
+    "generalSaved": "General settings saved.",
+    "searxng": "Web search (SearXNG)",
+    "searxngHint": "Link to a SearXNG instance set to answer in JSON. Without one, the agent can't search the web.",
+    "reasoning": "Default reasoning",
+    "reasoningHint": "Used when a chat doesn't pick a reasoning level.",
+    "sandbox": "Agent command sandbox",
+    "sandboxHint": "Isolates shell commands run by the agent to the workspace without network access.",
+    "sandboxModes": {
+      "auto": {
+        "label": "Auto",
+        "hint": "use the OS sandbox when available"
+      },
+      "strict": {
+        "label": "Strict",
+        "hint": "require an OS sandbox; refuse commands without one"
+      },
+      "off": {
+        "label": "Off",
+        "hint": "run commands directly as your user"
+      }
+    },
+    "sandboxActive": "Active · {backend}",
+    "sandboxInactive": "Inactive",
+    "hfToken": "Hugging Face token",
+    "hfTokenHint": "For gated or private models. Sent only to Hugging Face (or the HF_ENDPOINT mirror), and never shown again once saved.",
+    "hfTokenSet": "A token is saved; type a new one to replace it",
+    "hfTokenClear": "Remove token",
+    "hfTokenCleared": "Hugging Face token removed.",
+    "memory": "Memory",
+    "memoryOn": "Remember my chats and workspace files",
+    "memoryHint": "lair indexes your chats and the documents in the agent's workspace on this machine. The agent can search them, and with an embedding model a chat is shown the passages clearly related to your question. Nothing leaves this machine.",
+    "memorySaved": "Memory setting saved.",
+    "memoryCount": {
+      "one": "{n} passage indexed, {e} searchable by meaning",
+      "other": "{n} passages indexed, {e} searchable by meaning"
+    },
+    "memoryModel": "Embedding model: {model}",
+    "memoryNoModel": "No embedding model yet: memory finds passages by their words only.",
+    "memoryGet": "Download the embedding model (0.4 GB)",
+    "memoryGetting": "Downloading; see the Models tab for progress.",
+    "memoryClear": "Forget everything",
+    "memoryConfirm": "Forget everything memory holds? Your chats and files stay; they are indexed again from scratch.",
+    "memoryCleared": "Memory cleared.",
+    "connected": "Connected to the tailnet",
+    "needsLogin": "needs login",
+    "stopped": "stopped",
+    "noTailscale": "Tailscale not found",
+    "copied": "Copied",
+    "copy": "Copy",
+    "localOnly1": "This lair only listens on ",
+    "localOnly2": ", so other devices can't reach that address yet. Restart with ",
+    "localOnly3": " (or the tailnet IP) to open it.",
+    "openAnywhere": "Open that address on any device in your tailnet to use this lair.",
+    "run1": "Run ",
+    "run2": " on this machine and reopen this tab.",
+    "noSocket": "The tailscaled socket exists but didn't answer. Is it running?",
+    "install1": "Install Tailscale (tailscale.com/download) and run ",
+    "install2": " to join your machines and share models between them.",
+    "tailSaved": "Tailnet settings saved.",
+    "trust": "Trust tailnet machines",
+    "trustOn": "Anyone coming through your tailnet gets in without the token. Turn off to ask everyone for the token.",
+    "trustOff": "Only matters when the server uses a token (--token); right now it's open.",
+    "nodeName": "This node's name",
+    "nodeNameHint": "How other nodes see it in discovery and how the UI names its models.",
+    "peers": "Manual peers",
+    "peersHint": "One address per line, as host:port; machines outside Tailscale can go here too.",
+    "flagPeers": "Also from the command line: ",
+    "discovered": "Discovered nodes",
+    "noneDiscovered": "No other tailnet node answered as lair.",
+    "noModels": "no models",
+    "nModels": {
+      "one": "{n} model: {list}",
+      "other": "{n} models: {list}"
+    },
+    "server": "This server",
+    "version": "Version",
+    "token": "Access token",
+    "on": "on",
+    "off": "off (local network)",
+    "workspace": "Agent workspace",
+    "models": "Models",
+    "thinks": "reasons",
+    "vision": "sees images",
+    "loaded": "in memory",
+    "noGguf": "No .gguf model found on this machine.",
+    "visionHint1": "To attach images, use a vision model (Qwen2.5-VL, Gemma 3, SmolVLM…) and keep its ",
+    "visionHint2": " file in the same folder as the model.",
+    "flags1": "Port, context and GPU are chosen by the command that starts lair; see ",
+    "flags2": " for the rest.",
+    "language": "Language",
+    "languageSystem": "System default",
+    "languageHint": "Applies right away and is kept in this browser."
+  },
+  "sidebar": {
+    "rename": "Rename {title}",
+    "close": "Collapse sidebar",
+    "chats": "Chats",
+    "newChat": "New chat",
+    "search": "Search chats",
+    "older": "Older",
+    "newTitle": "New title",
+    "untitled": "Untitled",
+    "confirmDelete": "Confirm deleting {title}",
+    "delete": "Delete {title}",
+    "deleteQ": "Delete?",
+    "none": "Nothing found for “{query}”.",
+    "empty": "Your local chats show up here.",
+    "settings": "Settings",
+    "nodeHint": "Hardware & models on this machine",
+    "theme": {
+      "system": "Theme: System (switch to Dark)",
+      "dark": "Theme: Dark (switch to Light)",
+      "light": "Theme: Light (switch to System)"
+    },
+    "backend": {
+      "cuda": "CUDA",
+      "vulkan": "Vulkan",
+      "metal": "Metal",
+      "cpu": "CPU"
+    }
+  },
+  "skillEditor": {
+    "edit": "Edit “{name}”",
+    "newSkill": "New skill",
+    "builtinHint": "Saving makes your own copy that replaces the built-in one; deleting the copy brings the original back.",
+    "name": "Name",
+    "description": "Description",
+    "descPlaceholder": "One sentence on what it does",
+    "when": "Trigger words, comma-separated (empty: the skill's name)",
+    "whenPlaceholder": "pirate, arr",
+    "instructions": "Instructions for the model",
+    "editBtn": "Edit",
+    "preview": "Preview",
+    "empty": "*No instructions yet.*",
+    "saving": "Saving…",
+    "save": "Save",
+    "cancel": "Cancel"
+  },
+  "skills": {
+    "triggers": "Triggers: {words}",
+    "origin": {
+      "builtin": "Built in",
+      "extra": "Extra folder",
+      "created": "Made here",
+      "installed": "Installed"
+    },
+    "turnOff": "Turn off",
+    "turnOn": "Turn on",
+    "edit": "Edit",
+    "delete": "Delete",
+    "none": "No skills yet. Import a .zip, install one from a link or make one here.",
+    "newSkill": "New skill",
+    "zip": "Import a .zip from this computer",
+    "sending": "Uploading…",
+    "choose": "Choose file…",
+    "import": "Import",
+    "zipHint": "A .zip file with a SKILL.md (or skill.json and prompt.md).",
+    "imported": "“{name}” imported from the zip.",
+    "indexFailed": "Couldn't read the index: ",
+    "installed": "“{name}” installed.",
+    "fromUrl": "Install from a link",
+    "urlPlaceholder": "https://github.com/you/skills/tree/main/my-skill",
+    "installing": "Installing…",
+    "install": "Install",
+    "update": "Update",
+    "urlHint": "Takes a .zip, a GitHub folder or the link to a folder with a SKILL.md. Only the SKILL.md is read; scripts are never run.",
+    "noIndex1": "To browse a list of skills, set the index above (or start lair with ",
+    "noIndex2": ").",
+    "emptyIndex": "The index lists no skills."
+  },
+  "toolCard": {
+    "pending": "Waiting for you",
+    "running": "Running",
+    "ok": "Done",
+    "error": "Failed",
+    "denied": "Denied",
+    "awaiting": "Action waiting for approval",
+    "allow": "Allow",
+    "always": "Always in this chat",
+    "deny": "Deny",
+    "less": "Show less",
+    "all": "Show all",
+    "undo": {
+      "one": "Undo this and {n} later edit",
+      "other": "Undo this and {n} later edits"
+    },
+    "undoOne": "Undo this edit"
+  },
+  "tools": {
+    "list_dir": "List folder",
+    "read_file": "Read file",
+    "write_file": "Write file",
+    "edit_file": "Edit file",
+    "delete_file": "Delete file",
+    "run_command": "Run command",
+    "web_search": "Search the web",
+    "fetch_url": "Open page",
+    "search_conversations": "Search chats",
+    "search_memory": "Search memory",
+    "read_conversation": "Read chat",
+    "list_skills": "List skills",
+    "save_skill": "Save skill",
+    "update_plan": "Plan",
+    "verify": "Verify"
+  },
+  "turns": {
+    "attached": "Document attached to the message",
+    "loading": "Loading ",
+    "preparing": "Getting the answer ready",
+    "skill": "Skill in use",
+    "sources": "Sources",
+    "thinking": "Thinking",
+    "thought": "Thought for {s} s",
+    "reasoning": "Reasoning",
+    "copy": "Copy",
+    "copied": "Copied",
+    "code": "code"
+  }
+}

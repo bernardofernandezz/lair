@@ -651,7 +651,7 @@ pub mod service {
             }
             std::fs::remove_file(&vbs_path).with_context(|| format!("removing {}", vbs_path.display()))?;
             Ok(format!(
-                "Removed Startup launcher at {}\nlair will no longer start at login. If it's still running now, stop it from Task Manager or the system tray.",
+                "Removed Startup launcher at {}\nlair will no longer start at login. If it's still running now, stop it from Task Manager.",
                 vbs_path.display(),
             ))
         }

@@ -1,14 +1,15 @@
-//! Getting skills from the network: a `.zip`, a GitHub folder, or a folder URL holding `skill.json`
-//! and `prompt.md`; and the browsable index of skills a user points lair at.
+//! Getting skills from the network: a `.zip`, a GitHub folder, or a folder URL holding a `SKILL.md`
+//! (or the older `skill.json` + `prompt.md`); and the browsable index of skills a user points lair at.
 //!
-//! Only those two files are read from a download, so nothing else in an archive ever reaches disk.
+//! Only those text files are read from a download, so nothing else in an archive (scripts, binaries)
+//! ever reaches disk or runs.
 
 use std::io::{Cursor, Read};
 
 use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
 
-use super::{Manifest, slug};
+use super::{Manifest, SKILL_MD, parse_skill_md, slug};
 
 /// A zip for one skill.
 const ZIP_LIMIT: usize = 1024 * 1024;
@@ -71,8 +72,8 @@ fn last_segment(url: &str) -> String {
     slug(path.rsplit('/').next().unwrap_or_default().trim_end_matches(".zip"))
 }
 
-/// Finds `skill.json` + `prompt.md` in a zip. With `under`, only inside that folder (a GitHub
-/// archive's top folder is skipped first); otherwise the shallowest skill in the archive wins.
+/// Finds `SKILL.md` (or `skill.json` + `prompt.md`) in a zip. With `under`, only inside that folder (a
+/// GitHub archive's top folder is skipped first); otherwise the shallowest skill in the archive wins.
 fn from_zip(bytes: &[u8], under: Option<&str>, fallback_id: &str) -> Result<Fetched> {
     let mut zip = zip::ZipArchive::new(Cursor::new(bytes)).context("the download is not a valid .zip")?;
     let names: Vec<String> = zip.file_names().map(|n| n.map(|n| n.into_owned())).collect::<Result<_, _>>()?;
@@ -82,20 +83,19 @@ fn from_zip(bytes: &[u8], under: Option<&str>, fallback_id: &str) -> Result<Fetc
             None => name.to_owned(),
         }
     };
+    let file = |n: &str| n.rsplit('/').next().unwrap_or(n).to_owned();
     let manifest_path = names
         .iter()
-        .filter(|n| n.ends_with("skill.json") && (n.len() == "skill.json".len() || n.ends_with("/skill.json")))
+        .filter(|n| [SKILL_MD, "skill.json"].contains(&file(n).as_str()))
         .filter(|n| {
-            under.is_none_or(|dir| {
-                strip(n) == if dir.is_empty() { "skill.json".to_owned() } else { format!("{dir}/skill.json") }
-            })
+            under.is_none_or(|dir| strip(n) == if dir.is_empty() { file(n) } else { format!("{dir}/{}", file(n)) })
         })
-        .min_by_key(|n| n.matches('/').count())
-        .context("no skill.json found in the download")?
+        .min_by_key(|n| (n.matches('/').count(), !n.ends_with(SKILL_MD)))
+        .context("no SKILL.md (or skill.json) found in the download")?
         .clone();
-    let dir = manifest_path.strip_suffix("skill.json").unwrap_or("");
+    let dir = &manifest_path[..manifest_path.len() - file(&manifest_path).len()];
     let mut read = |name: &str| -> Result<String> {
-        let entry = zip.by_name(name).with_context(|| format!("{name} is missing next to skill.json"))?;
+        let entry = zip.by_name(name).with_context(|| format!("{name} is missing next to {manifest_path}"))?;
         if entry.size() > FILE_LIMIT {
             bail!("{name} is larger than {} KB", FILE_LIMIT / 1024);
         }
@@ -103,14 +103,18 @@ fn from_zip(bytes: &[u8], under: Option<&str>, fallback_id: &str) -> Result<Fetc
         entry.take(FILE_LIMIT).read_to_string(&mut s).with_context(|| format!("{name} is not text"))?;
         Ok(s)
     };
-    let manifest: Manifest = serde_json::from_str(&read(&manifest_path)?).context("invalid skill.json")?;
-    let prompt = read(&format!("{dir}prompt.md"))?;
+    let (manifest, prompt) = if manifest_path.ends_with(SKILL_MD) {
+        parse_skill_md(&read(&manifest_path)?)?
+    } else {
+        let manifest: Manifest = serde_json::from_str(&read(&manifest_path)?).context("invalid skill.json")?;
+        (manifest, read(&format!("{dir}prompt.md"))?)
+    };
     let folder =
         dir.trim_end_matches('/').rsplit('/').next().filter(|f| !f.is_empty() && under.is_none_or(|u| !u.is_empty()));
     Ok(Fetched { id: folder.map_or_else(|| fallback_id.to_owned(), slug), manifest, prompt })
 }
 
-/// Parses an uploaded `.zip` the same way an URL's would be: the shallowest `skill.json` wins.
+/// Parses an uploaded `.zip` the same way an URL's would be: the shallowest skill wins.
 /// Its source is recorded as an upload, so it shows as installed and tracks no remote URL.
 pub fn from_zip_bytes(bytes: &[u8], file_name: &str) -> Result<Fetched> {
     let mut fetched = from_zip(bytes, None, &last_segment(file_name))?;
@@ -146,10 +150,17 @@ pub async fn fetch(http: &reqwest::Client, url: &str) -> Result<Fetched> {
             from_zip(&archive, Some(&path), &id)?
         }
         Kind::Folder => {
-            let base = url.trim_end_matches('/');
-            let manifest = serde_json::from_str(&text(http, &format!("{base}/skill.json")).await?)
-                .context("invalid skill.json")?;
-            Fetched { id: last_segment(base), manifest, prompt: text(http, &format!("{base}/prompt.md")).await? }
+            // A link straight to the SKILL.md works like one to its folder.
+            let base = url.trim_end_matches('/').trim_end_matches(SKILL_MD).trim_end_matches('/');
+            let (manifest, prompt) = match text(http, &format!("{base}/{SKILL_MD}")).await {
+                Ok(md) => parse_skill_md(&md)?,
+                Err(_) => {
+                    let manifest = serde_json::from_str(&text(http, &format!("{base}/skill.json")).await?)
+                        .context("invalid skill.json")?;
+                    (manifest, text(http, &format!("{base}/prompt.md")).await?)
+                }
+            };
+            Fetched { id: last_segment(base), manifest, prompt }
         }
     };
     fetched.manifest.source = Some(url.to_owned());
@@ -224,6 +235,25 @@ mod tests {
         assert!(from_zip(&z, Some("missing"), "x").is_err());
         let root = zip_of(&[("pirate-main/skill.json", MANIFEST), ("pirate-main/prompt.md", "Arr.")]);
         assert_eq!(from_zip(&root, Some(""), "pirate").unwrap().id, "pirate", "repo root uses the repo name");
+    }
+
+    #[test]
+    fn a_skill_md_folder_wins_over_legacy_files_and_only_its_text_is_read() {
+        let md = "---\nname: pdf\ndescription: Fill PDF forms\n---\nUse scripts/fill.py.";
+        let z = zip_of(&[
+            ("repo-main/skills/pdf/SKILL.md", md),
+            ("repo-main/skills/pdf/scripts/fill.py", "import os"),
+            ("repo-main/skills/pdf/skill.json", MANIFEST),
+            ("repo-main/skills/pdf/prompt.md", "Arr."),
+        ]);
+        let f = from_zip(&z, Some("skills/pdf"), "pdf").unwrap();
+        assert_eq!(
+            (f.id.as_str(), f.manifest.name.as_str(), f.prompt.as_str()),
+            ("pdf", "pdf", "Use scripts/fill.py.")
+        );
+        let flat = from_zip(&zip_of(&[("SKILL.md", md)]), None, "x").unwrap();
+        assert_eq!(flat.manifest.description, "Fill PDF forms");
+        assert!(from_zip(&zip_of(&[("p/SKILL.md", "no frontmatter")]), None, "x").is_err());
     }
 
     #[test]

@@ -1,43 +1,10 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { Api, Conversation, FileTypes, Ref } from "./api";
 import { mentionAt, useMentionOptions } from "./conversations/mention";
-import { pick } from "./i18n";
+import { fmt, messages } from "./i18n";
 import { num } from "./models";
 
-const T = pick({
-  en: {
-    remove: (n: string) => `Remove ${n}`,
-    imagesDropped: "This model can't see images; they were taken out of the message.",
-    noVision: "This model can't see images. Pick a vision model (with its mmproj next to the .gguf).",
-    accepted: "Text documents, code, .pdf and images are accepted.",
-    tooMany: (n: number) => `Up to ${n} attachments per message.`,
-    drop: "Drop files to attach",
-    cite: "Cite a chat",
-    placeholder: "Ask anything, drop files, or type @ to cite a chat...",
-    message: "Message",
-    attach: "Attach file",
-    attachVision: "Attach a document or image (or paste / drag it here)",
-    attachDoc: "Attach a document: text, code, .pdf (or drag it here)",
-    stop: "Stop answer",
-    send: "Send",
-  },
-  pt: {
-    remove: (n: string) => `Remover ${n}`,
-    imagesDropped: "Esse modelo não enxerga imagens; elas foram tiradas da mensagem.",
-    noVision: "Esse modelo não enxerga imagens. Escolha um modelo de visão (com o mmproj ao lado do .gguf).",
-    accepted: "Aceito documentos de texto, código, .pdf e imagens.",
-    tooMany: (n: number) => `Até ${n} anexos por mensagem.`,
-    drop: "Solte arquivos para anexar",
-    cite: "Citar conversa",
-    placeholder: "Pergunte algo, solte arquivos ou digite @ para citar uma conversa...",
-    message: "Mensagem",
-    attach: "Anexar arquivo",
-    attachVision: "Anexar documento ou imagem (ou cole / arraste aqui)",
-    attachDoc: "Anexar documento: texto, código, .pdf (ou arraste aqui)",
-    stop: "Parar resposta",
-    send: "Enviar",
-  },
-});
+const T = messages("composer");
 
 const MAX_FILES = 8;
 
@@ -126,7 +93,7 @@ export function Composer({ api, conversations, current, busy, seed, tools, visio
     if (take.length) setFiles([...files, ...take.map((file) => ({ file, image: image(file) }))]);
     if (bad.some(image)) setWarn(T.noVision);
     else if (bad.length) setWarn(T.accepted);
-    else if (good.length > take.length) setWarn(T.tooMany(MAX_FILES));
+    else if (good.length > take.length) setWarn(fmt(T.tooMany, { n: MAX_FILES }));
   }
 
   const remove = (f: Pending) => setFiles(files.filter((x) => x !== f));
@@ -204,7 +171,7 @@ export function Composer({ api, conversations, current, busy, seed, tools, visio
           {refs.map((r) => (
             <span key={r.id} className="ref-chip">
               <span>{r.title}</span>
-              <button type="button" aria-label={T.remove(r.title)} onClick={() => setRefs(refs.filter((x) => x.id !== r.id))}>
+              <button type="button" aria-label={fmt(T.remove, { name: r.title })} onClick={() => setRefs(refs.filter((x) => x.id !== r.id))}>
                 ×
               </button>
             </span>
@@ -221,7 +188,7 @@ export function Composer({ api, conversations, current, busy, seed, tools, visio
               <span>
                 {f.file.name} <em>{kB(f.file.size)}</em>
               </span>
-              <button type="button" aria-label={T.remove(f.file.name)} onClick={() => remove(f)}>
+              <button type="button" aria-label={fmt(T.remove, { name: f.file.name })} onClick={() => remove(f)}>
                 ×
               </button>
             </span>

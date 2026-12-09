@@ -5,6 +5,7 @@ import {
   ConnectionLost,
   type Api,
   type Conversation,
+  type Edit,
   type Effort,
   type FileTypes,
   type Hardware,
@@ -16,64 +17,16 @@ import {
 import { BrandMark } from "./Brand";
 import { Composer, type Pending } from "./Composer";
 import { ContextMeter, ModelChip } from "./Controls";
-import { bareName, displayName, isEffort, speedLabel } from "./models";
+import { Hud } from "./Hud";
+import { bareName, displayName, isEffort } from "./models";
 import { failed, Orb, recovered, settle, token, toolDone, toolStarted, typed, type OrbSignal } from "./Orb";
 import { load, save } from "./storage";
 import { buildTelemetry } from "./telemetry";
 import { Turns } from "./Turns";
 import { addCall, addText, emptyReply, fromStored, setResult, snapshot, type Turn } from "./parts";
-import { pick } from "./i18n";
+import { fmt, messages } from "./i18n";
 
-const T = pick({
-  en: {
-    failed: "Couldn't answer: ",
-    lost: "Lost the connection to lair. What was generated is saved; waiting for the server to come back…",
-    gone: "lair stopped answering. Check that the server is running and reload the page.",
-    workspace: "Local Workspace",
-    openSidebar: "Open sidebar",
-    models: "Models",
-    newChat: "New chat",
-    headline: "Your own AI, on your own metal.",
-    agentHint: "Lets the model use tools: workspace files, the shell, the web and your chats. Risky actions ask you first.",
-    agent: "Agent",
-    chose: (m: string, why: string) => `Auto chose ${m}: ${why}.`,
-    recalled: (n: string) => `Recalled from ${n}`,
-    speedOf: (m: string) => `Speed of the last reply, by ${m}`,
-    localModels: (n: number) => `${n} local ${n === 1 ? "model" : "models"}`,
-    nodes: (n: number) => `${n} tailnet ${n === 1 ? "node" : "nodes"}`,
-    threads: (n: number) => `${n} ${n === 1 ? "thread" : "threads"}`,
-    backend: { cuda: "CUDA", vulkan: "Vulkan", metal: "Metal", cpu: "CPU" },
-    starters: [
-      { label: "Review a file in workspace", prompt: "List the workspace files and review the most recent one for bugs or improvements." },
-      { label: "Compare models on this GPU", prompt: "Which model installed on this machine is best for coding vs quick answers, and why?" },
-      { label: "Search past chats with @", prompt: "Summarize what we decided in @ " },
-    ],
-  },
-  pt: {
-    failed: "Não foi possível responder: ",
-    lost: "A conexão com o lair caiu. O que já foi gerado está salvo; esperando o servidor voltar…",
-    gone: "O lair não voltou a responder. Confira se o servidor está rodando e recarregue a página.",
-    workspace: "Espaço Local",
-    openSidebar: "Abrir barra lateral",
-    models: "Modelos",
-    newChat: "Nova conversa",
-    headline: "Sua própria IA, no seu próprio hardware.",
-    agentHint: "Deixa o modelo usar ferramentas: arquivos do workspace, shell, web e suas conversas. Ações arriscadas pedem aprovação.",
-    agent: "Agente",
-    chose: (m: string, why: string) => `O Auto escolheu ${m}: ${why}.`,
-    recalled: (n: string) => `Lembrado de ${n}`,
-    speedOf: (m: string) => `Velocidade da última resposta, por ${m}`,
-    localModels: (n: number) => `${n} ${n === 1 ? "modelo local" : "modelos locais"}`,
-    nodes: (n: number) => `${n} ${n === 1 ? "nó tailnet" : "nós tailnet"}`,
-    threads: (n: number) => `${n} ${n === 1 ? "thread" : "threads"}`,
-    backend: { cuda: "CUDA", vulkan: "Vulkan", metal: "Metal", cpu: "CPU" },
-    starters: [
-      { label: "Revisar um arquivo no workspace", prompt: "Liste os arquivos do workspace e revise o mais recente em busca de bugs ou melhorias." },
-      { label: "Comparar modelos nesta GPU", prompt: "Qual modelo instalado nesta máquina é melhor para código vs respostas rápidas, e por quê?" },
-      { label: "Buscar conversas com @", prompt: "Resuma o que decidimos em @ " },
-    ],
-  },
-});
+const T = messages("chat");
 
 type Props = {
   api: Api;
@@ -96,6 +49,8 @@ type Props = {
   onTurnEnd: () => void;
   onNew: () => void;
   onAuthLost: () => void;
+  /** Opens the privacy settings: what left this machine and what the agent did. */
+  onPrivacy: () => void;
   /** Opens the place to download more models. */
   onMoreModels?: () => void;
   /** Changes when the set of models on disk changed. */
@@ -120,6 +75,7 @@ export function Chat({
   onTurnEnd,
   onNew,
   onAuthLost,
+  onPrivacy,
   onMoreModels,
   modelsKey,
 }: Props) {
@@ -141,6 +97,8 @@ export function Chat({
   const [route, setRoute] = useState<{ id: string; why: string } | null>(null);
   const [recalled, setRecalled] = useState<MemoryHit[]>([]);
   const [seed, setSeed] = useState<{ text: string; nonce: number } | null>(null);
+  const [edits, setEdits] = useState<Edit[]>([]);
+  const [note, setNote] = useState<string | null>(null);
   const conv = useRef(conversationId);
   const abort = useRef<AbortController | null>(null);
   const log = useRef<HTMLDivElement>(null);
@@ -154,8 +112,13 @@ export function Chat({
     const m = models.find((m) => m.id === id);
     return m ? displayName(m) : bareName(id);
   };
-  const lastSpeed = last && speedLabel(last.tps, true);
   const active = turns.length > 0;
+  const refreshEdits = () => {
+    if (conv.current) api.checkpoints(conv.current).then((e) => alive.current && setEdits(e), () => {});
+  };
+  // Busy: the agent may be about to touch the same files.
+  const undoable = new Map(busy ? [] : edits.map((e, i) => [e.call, edits.length - i]));
+  const lastPrompt = [...turns].reverse().find((t): t is Extract<Turn, { role: "user" }> => t.role === "user");
   useEffect(() => () => abort.current?.abort(), []);
   useEffect(() => save("model", model), [model]);
   useEffect(() => {
@@ -171,6 +134,7 @@ export function Chat({
         if (c.model && initialModels.some((m) => m.id === c.model)) setModel(c.model);
         if (c.effort) setEffort(c.effort);
         setAgent(c.agent);
+        refreshEdits();
       },
       (e) => (e instanceof AuthError ? onAuthLost() : onNew()),
     );
@@ -181,7 +145,7 @@ export function Chat({
     if (el && pinned.current) el.scrollTop = el.scrollHeight;
   }, [turns]);
 
-  async function send(text: string, refs: Ref[], files: Pending[]) {
+  async function send(text: string, refs: Ref[], files: Pending[], using = model) {
     if (busy) return;
     const ctl = new AbortController();
     abort.current = ctl;
@@ -189,6 +153,7 @@ export function Chat({
     setError(null);
     setRoute(null);
     setRecalled([]);
+    setNote(null);
     recovered(signal.current);
     setBusy(true);
     const before: Turn[] = [
@@ -210,7 +175,7 @@ export function Chat({
     let thinkStart = 0;
     try {
       if (!conv.current) {
-        conv.current = (await api.create({ model, effort, agent })).id;
+        conv.current = (await api.create({ model: using, effort, agent })).id;
         onCreated(conv.current);
       }
       const attachments: UploadedFile[] = [];
@@ -218,7 +183,7 @@ export function Chat({
       const sig = signal.current;
       await api.turn(
         conv.current,
-        { content: text, refs: refs.map((r) => r.id), model, effort: effort ?? undefined, agent, attachments },
+        { content: text, refs: refs.map((r) => r.id), model: using, effort: effort ?? undefined, agent, attachments },
         ctl.signal,
         (e) => {
           switch (e.event) {
@@ -268,7 +233,34 @@ export function Chat({
       setBusy(false);
       abort.current = null;
       onTurnEnd();
+      refreshEdits();
       api.models().then(setModels, () => {});
+    }
+  }
+
+  /** `/undo N`: reverts the agent's last `n` file edits in this chat, newest first. */
+  async function undo(n: number) {
+    if (!conv.current || busy || n < 1) return;
+    try {
+      const r = await api.undo(conv.current, n);
+      setNote(r.undone.length ? fmt(T.undone, { paths: [...new Set(r.undone.map((e) => e.path))].join(", ") }) : null);
+      setError(r.error && T.undoFailed + r.error);
+    } catch (e) {
+      setError(T.undoFailed + (e as Error).message);
+    }
+    refreshEdits();
+  }
+
+  /** `/escalate`: the last prompt again, on the biggest model there is, here or on a peer. */
+  async function escalate() {
+    if (!lastPrompt || busy) return;
+    try {
+      const { model: bigger } = await api.escalate(model);
+      setModel(bigger);
+      await send(lastPrompt.content, lastPrompt.refs ?? [], [], bigger);
+    } catch (e) {
+      if (e instanceof AuthError) return onAuthLost();
+      setError(fmt(T.noBigger, { model: nameOf(model) }));
     }
   }
 
@@ -290,7 +282,12 @@ export function Chat({
     if (alive.current) setError(T.gone);
   }
 
-  const telemetry = buildTelemetry(hardware, models, peerCount, T);
+  const telemetry = buildTelemetry(hardware, models, peerCount, {
+    backend: T.backend,
+    threads: (n) => fmt(T.threads, { n }),
+    localModels: (n) => fmt(T.localModels, { n }),
+    nodes: (n) => fmt(T.nodes, { n }),
+  });
 
   const composer = (
     <Composer
@@ -317,11 +314,6 @@ export function Chat({
             <span>{T.agent}</span>
           </button>
           <span className="tools-gap" />
-          {last && lastSpeed && (
-            <span className="tag is-mono" title={T.speedOf(nameOf(last.model))}>
-              {lastSpeed}
-            </span>
-          )}
           <ContextMeter used={tokens} size={(answered ?? current).ctx ?? 0} />
           <ModelChip
             models={models}
@@ -402,12 +394,15 @@ export function Chat({
               loading={!current.loaded && current.id !== AUTO && current.id}
               fileUrl={api.fileUrl}
               onDecide={(id, allow, always) => api.approve(id, { allow, always }).catch((e) => setError((e as Error).message))}
+              undoable={undoable}
+              onUndo={undo}
               onOpen={onOpen}
             />
-            {route && <p className="hint turn-note">{T.chose(nameOf(route.id), route.why)}</p>}
+            {note && <p className="hint turn-note">{note}</p>}
+            {route && <p className="hint turn-note">{fmt(T.chose, { model: nameOf(route.id), why: route.why })}</p>}
             {recalled.length > 0 && (
               <p className="hint turn-note" title={recalled.map((n) => n.text).join("\n\n")}>
-                {T.recalled([...new Set(recalled.map((n) => n.title || n.ref))].join(", "))}
+                {fmt(T.recalled, { source: [...new Set(recalled.map((n) => n.title || n.ref))].join(", ") })}
               </p>
             )}
             {error && (
@@ -416,7 +411,19 @@ export function Chat({
               </p>
             )}
           </div>
-          <div className="composer-dock">{composer}</div>
+          <div className="composer-dock">
+            {composer}
+            <Hud
+              api={api}
+              model={answered ?? current}
+              tps={last?.tps ?? 0}
+              edits={edits}
+              busy={busy}
+              onUndo={undo}
+              onEscalate={lastPrompt && escalate}
+              onPrivacy={onPrivacy}
+            />
+          </div>
         </>
       ) : (
         <div className="hero">
@@ -424,7 +431,7 @@ export function Chat({
             <Orb signal={signal} />
             <h1 className="hero-title">{T.headline}</h1>
             {telemetry.length > 0 && (
-              <p className="telemetry" aria-label="Hardware summary">
+              <p className="telemetry" aria-label={T.hardwareSummary}>
                 {telemetry.map((seg, i) => (
                   <span key={i} className="telemetry-seg">
                     {i > 0 && <span className="telemetry-div" aria-hidden>|</span>}
@@ -435,7 +442,7 @@ export function Chat({
             )}
             {composer}
             <div className="starters" role="group">
-              {T.starters.map((s) => (
+              {[T.starters.review, T.starters.compare, T.starters.mention].map((s) => (
                 <button
                   key={s.label}
                   type="button"

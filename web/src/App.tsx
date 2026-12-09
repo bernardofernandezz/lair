@@ -18,24 +18,9 @@ import { Gate } from "./Gate";
 import { newSignal, type OrbSignal } from "./Orb";
 import { watchFavicon } from "./favicon";
 import { applyTheme, load, loadTheme, save, type ThemePref } from "./storage";
-import { pick } from "./i18n";
+import { messages, useLocale } from "./i18n";
 
-const T = pick({
-  en: {
-    offline: "lair server isn't responding",
-    offlineHint1: "Check that ",
-    offlineHint2: " is running on this machine and try again.",
-    retry: "Reconnect",
-    expired: "The token stopped working. Sign in again.",
-  },
-  pt: {
-    offline: "O servidor lair não respondeu",
-    offlineHint1: "Confira se o ",
-    offlineHint2: " está rodando nesta máquina e tente de novo.",
-    retry: "Reconectar",
-    expired: "O token deixou de valer. Entre de novo.",
-  },
-});
+const T = messages("app");
 
 type Phase =
   | { kind: "connecting" }
@@ -60,6 +45,8 @@ export function App() {
   const signal = useRef<OrbSignal>(newSignal());
   const [phase, setPhase] = useState<Phase>({ kind: "connecting" });
   const [theme, setTheme] = useState<ThemePref>(loadTheme);
+  // Every string reads the current language at render, so a switch only needs this re-render.
+  useLocale();
 
   useEffect(() => watchFavicon(() => signal.current), []);
 
@@ -186,7 +173,7 @@ function Workspace({
   // Remounts the chat on navigation only; creating a conversation mid-turn must not cut the stream.
   const [visit, setVisit] = useState(0);
   const [conversations, setConversations] = useState<Conversation[]>([]);
-  const [open, setOpen] = useState(() => (load("sidebar") || (innerWidth > 900 ? "open" : "closed")) === "open");
+  const [open, setOpen] = useState(() => innerWidth > 900 && load("sidebar") !== "closed");
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsTab, setSettingsTab] = useState<Tab | undefined>();
   // Bumped when a model download finishes, so the chat lists it.
@@ -271,6 +258,7 @@ function Workspace({
         onTurnEnd={refresh}
         onNew={() => go(null)}
         onAuthLost={onAuthLost}
+        onPrivacy={() => openSettings("privacy")}
         modelsKey={modelsKey}
         onMoreModels={() => openSettings("models")}
       />

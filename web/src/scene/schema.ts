@@ -67,7 +67,7 @@ export type Scene = {
 
 export type ParseResult = { ok: true; scene: Scene } | { ok: false; error: string };
 
-// Limits are also told to the model in skills/3d/prompt.md; keep both in step.
+// Limits are also told to the model in skills/3d/SKILL.md; keep both in step.
 const MAX_SOURCE = 256 * 1024;
 const MAX_NODES = 400;
 const MAX_DEPTH = 8;

@@ -4,8 +4,8 @@
   "description": "Your own AI, on your own metal.",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#11100e",
-  "theme_color": "#11100e",
+  "background_color": "#08090a",
+  "theme_color": "#08090a",
   "icons": [
     {
       "src": "/icon.svg",

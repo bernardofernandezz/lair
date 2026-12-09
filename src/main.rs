@@ -16,6 +16,7 @@ mod hub;
 mod hw;
 mod jail;
 mod lair;
+mod lan;
 mod memory;
 mod models;
 mod net;
@@ -63,25 +64,25 @@ struct Cli {
     /// Hugging Face token, for gated or private models
     #[arg(long, env = "HF_TOKEN", hide_env_values = true, global = true)]
     hf_token: Option<String>,
+    /// Hugging Face mirror to use instead of https://huggingface.co (e.g. https://hf-mirror.com); the
+    /// token goes to it alone
+    #[arg(long, env = "HF_ENDPOINT", global = true, value_parser = hub::parse_endpoint)]
+    hf_endpoint: Option<String>,
 }
 
 #[derive(Subcommand)]
 // Parsed once at startup; boxing `Serve`'s flags would only make the clap derive harder to read.
 #[allow(clippy::large_enum_variant)]
 enum Cmd {
-    /// Interactive chat in the terminal (launches the TUI on a TTY; use --plain for line mode)
-    #[command(visible_alias = "run")]
+    /// Interactive chat in the terminal: full-screen TUI with agent tools and saved chats (--plain for line mode)
+    // `tui` stays as a hidden alias so scripts from before the merge keep working.
+    #[command(visible_alias = "run", alias = "tui")]
     Chat {
         #[command(flatten)]
         tui: TuiArgs,
         /// Use plain line-by-line terminal output instead of the full-screen TUI
         #[arg(long)]
         plain: bool,
-    },
-    /// Full-screen interactive TUI with local models, agent tools, and persistent chats
-    Tui {
-        #[command(flatten)]
-        tui: TuiArgs,
     },
     /// Download a model: a Hugging Face repo (`Qwen/Qwen3-8B-GGUF`, `...:Q5_K_M`, or a name to search) or a .gguf URL
     Pull {
@@ -150,6 +151,21 @@ enum Cmd {
     /// Update lair to the latest release
     #[command(visible_alias = "self-update")]
     Update,
+    /// Pair with another lair node on this network, so each can use the other's models: run it with no
+    /// code on one node to show a code, then with that code and the node's name on the other
+    Pair {
+        /// The code the other node showed
+        #[arg(requires = "node")]
+        code: Option<String>,
+        /// The node that showed it: its name, when started with --lan, or host:port
+        node: Option<String>,
+        /// Unpair this node instead: it can't use this one any more
+        #[arg(long, value_name = "NODE", conflicts_with = "code")]
+        forget: Option<String>,
+        /// The running `lair serve` to pair
+        #[arg(long, env = "LAIR_URL", default_value = "http://127.0.0.1:8080")]
+        server: String,
+    },
     /// Show the most recent tools the agent ran, from <data>/audit.jsonl
     Audit {
         /// How many entries to show
@@ -250,6 +266,10 @@ struct ServeArgs {
     /// Open the web UI in your browser once the server is listening
     #[arg(long)]
     open: bool,
+    /// Find lair nodes on the local network (mDNS) and let in the ones paired with `lair pair`; listens
+    /// on every interface, and every other machine then needs the token or a pairing
+    #[arg(long, env = "LAIR_LAN", value_parser = clap::builder::BoolishValueParser::new())]
+    lan: bool,
     #[command(flatten)]
     network: NetworkArgs,
 }
@@ -275,8 +295,8 @@ struct NetworkArgs {
     /// Another lair node to use, as host[:port] (repeatable); nodes on your tailnet are found on their own
     #[arg(long = "peer", env = "LAIR_PEERS", value_delimiter = ',')]
     peers: Vec<String>,
-    /// tailscaled's socket, for finding and trusting other nodes on the tailnet
-    #[arg(long, env = "LAIR_TAILSCALE_SOCKET", default_value = "/var/run/tailscale/tailscaled.sock")]
+    /// tailscaled's socket (a named pipe on Windows), for finding and trusting other nodes on the tailnet
+    #[arg(long, env = "LAIR_TAILSCALE_SOCKET", default_value = peers::TAILSCALE_SOCKET)]
     tailscale_socket: PathBuf,
     /// This node's name on the network (default: its Tailscale host name)
     #[arg(long, env = "LAIR_NAME")]
@@ -347,6 +367,9 @@ struct ModelArgs {
     /// best one for this machine from Hugging Face, a URL names one, "" never downloads
     #[arg(long, env = "LAIR_DEFAULT_MODEL", default_value = models::AUTO)]
     default_model: String,
+    /// Download the first-run model without asking, even at a terminal
+    #[arg(long)]
+    yes: bool,
 }
 
 impl ModelArgs {
@@ -357,7 +380,7 @@ impl ModelArgs {
             self.models.push(util::ensure_dir(data.join("models"))?);
             self.models.extend(ollama_store::dir());
         }
-        cli::first_run(&self.models, &self.default_model, token).await
+        cli::first_run(&self.models, &self.default_model, token, self.yes).await
     }
 
     /// The engine and the default generation params. `must_chat` refuses to start with no chat model:
@@ -445,7 +468,10 @@ async fn run_serve(
     hf_token: Option<String>,
     open_mode: Option<bool>,
 ) -> Result<()> {
-    if args.token.is_none() && !args.host.parse::<IpAddr>().map_or(args.host == "localhost", |ip| ip.is_loopback()) {
+    let loopback = args.host.parse::<IpAddr>().map_or(args.host == "localhost", |ip| ip.is_loopback());
+    if args.lan && loopback {
+        args.host = "0.0.0.0".into();
+    } else if args.token.is_none() && !args.lan && !loopback {
         eprintln!("warning: serving on {} without --token; anyone who can reach it can use it", args.host);
     }
     let data = config::data_dir(data)?;
@@ -472,7 +498,7 @@ async fn run_serve(
         eprintln!("no models yet; download one from Settings → Models, or with `lair pull`");
     }
     let http = net::client();
-    let peers = Peers::new(args.network.tailscale_socket, args.port, http.clone());
+    let peers = Peers::new(args.network.tailscale_socket, args.port, http.clone(), data.join("paired.json"));
     let auto_name = peers.auto_name().await;
     eprintln!("node name {auto_name}{}", if peers.on_tailnet() { ", looking for peers on the tailnet" } else { "" });
     let assets = Assets::new(&args.skills.assets);
@@ -504,7 +530,7 @@ async fn run_serve(
             }
         })
     });
-    let res = server::run(lair, args.token, format!("{}:{}", args.host, args.port)).await;
+    let res = server::run(lair, args.token, format!("{}:{}", args.host, args.port), args.lan).await;
     if let Some(task) = open_task {
         task.abort();
     }
@@ -543,7 +569,7 @@ async fn run_tui(mut args: TuiArgs, data: Option<PathBuf>, hf_token: Option<Stri
         Err(e) => return Err(e),
     };
     let http = net::client();
-    let peers = Peers::new(args.network.tailscale_socket, 8080, http.clone());
+    let peers = Peers::new(args.network.tailscale_socket, 8080, http.clone(), data.join("paired.json"));
     let auto_name = peers.auto_name().await;
     let assets = Assets::new(&args.skills.assets);
     let lair = Arc::new(Lair::new(Parts {
@@ -574,10 +600,12 @@ async fn run_tui(mut args: TuiArgs, data: Option<PathBuf>, hf_token: Option<Stri
 
 #[tokio::main]
 async fn main() -> Result<()> {
-    let Cli { cmd, data, hf_token } = Cli::parse();
+    let Cli { cmd, data, hf_token, hf_endpoint } = Cli::parse();
     let token = hf_token.filter(|t| !t.is_empty());
+    if let Some(url) = hf_endpoint.filter(|u| !u.is_empty()) {
+        hub::set_endpoint(url);
+    }
     match cmd {
-        Cmd::Tui { tui } => run_tui(tui, data, token).await,
         Cmd::Chat { mut tui, plain } => {
             if !plain && std::io::stdin().is_terminal() && std::io::stdout().is_terminal() {
                 return run_tui(tui, data, token).await;
@@ -624,6 +652,7 @@ async fn main() -> Result<()> {
             cli::pull_on(&server, &node, &model, std::env::var("LAIR_TOKEN").ok().as_deref()).await
         }
         Cmd::Pull { model, dir, .. } => cli::pull(&model, &dir.resolve(data)?, token.as_deref()).await,
+        Cmd::Pair { code, node, forget, server } => lan::cli(&server, code, node, forget).await,
         Cmd::Rm { name, dir } => cli::rm(&name, &dir.resolve(data)?),
         Cmd::List { dir } => list_models(dir, data),
         Cmd::Serve { serve } => {
@@ -678,10 +707,13 @@ mod tests {
     async fn the_default_model_is_only_fetched_into_an_empty_folder() {
         let dir = temp("first-run");
         let models = [dir.clone()];
-        assert!(cli::first_run(&models, "", None).await.is_ok(), "\"\" never downloads");
-        assert!(cli::first_run(&models, "http://invalid.invalid/model.gguf", None).await.is_err(), "it tried");
+        assert!(cli::first_run(&models, "", None, true).await.is_ok(), "\"\" never downloads");
+        assert!(cli::first_run(&models, "http://invalid.invalid/model.gguf", None, true).await.is_err(), "it tried");
         std::fs::write(dir.join("m.gguf"), b"x").unwrap();
-        assert!(cli::first_run(&models, "http://invalid.invalid/model.gguf", None).await.is_ok(), "it didn't try");
+        assert!(
+            cli::first_run(&models, "http://invalid.invalid/model.gguf", None, true).await.is_ok(),
+            "it didn't try"
+        );
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
@@ -831,7 +863,7 @@ mod tests {
 
     #[test]
     fn cli_parses_tui_and_chat_flags() {
-        let Cli { cmd: Cmd::Tui { tui }, .. } =
+        let Cli { cmd: Cmd::Chat { tui, plain: false }, .. } =
             Cli::try_parse_from(["lair", "tui", "qwen", "--auto", "--continue", "--sandbox", "strict"]).unwrap()
         else {
             unreachable!()
@@ -848,6 +880,7 @@ mod tests {
         assert!(plain && tui.no_agent && !tui.auto);
         assert_eq!(tui.resume.as_deref(), Some("abc123"));
 
+        assert!(matches!(Cli::try_parse_from(["lair", "chat"]).unwrap().cmd, Cmd::Chat { .. }));
         assert!(Cli::try_parse_from(["lair", "tui", "--auto", "--no-agent"]).is_err());
         assert!(Cli::try_parse_from(["lair", "tui", "-c", "--resume", "abc"]).is_err());
     }

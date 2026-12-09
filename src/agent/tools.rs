@@ -213,7 +213,7 @@ pub static SPECS: &[Spec] = &[
         name: "save_skill",
         label: "Save skill",
         subject: "id",
-        usage: r#"creates or replaces a skill (extra instructions triggered by words). {"id": "pirate", "name": "Pirate", "description": "...", "when": ["pirate"], "prompt": "Answer like a pirate."}"#,
+        usage: r#"creates or replaces a skill (a SKILL.md of extra instructions, triggered by the words in `when`, or by its name if `when` is left out). {"id": "pirate", "name": "Pirate", "description": "...", "when": ["pirate"], "prompt": "Answer like a pirate."}"#,
         needs_approval: true,
         ready: always,
         run: |c, a| Box::pin(async move { save_skill(&mut c.lair.skills.write().unwrap(), a) }),

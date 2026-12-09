@@ -1,27 +1,8 @@
 import { useState } from "react";
 import { BrandMark } from "./Brand";
-import { pick } from "./i18n";
+import { messages } from "./i18n";
 
-const T = pick({
-  en: {
-    ask: "Access token required",
-    sub: "Enter the token configured on this lair server to continue.",
-    placeholder: "Paste access token",
-    enter: "Sign in",
-    hint1: "Set via ",
-    hint2: " or ",
-    hint3: " when starting lair.",
-  },
-  pt: {
-    ask: "Token de acesso necessário",
-    sub: "Informe o token configurado neste servidor lair para continuar.",
-    placeholder: "Cole o token de acesso",
-    enter: "Entrar",
-    hint1: "Definido por ",
-    hint2: " ou ",
-    hint3: " ao iniciar o lair.",
-  },
-});
+const T = messages("gate");
 
 type Props = { error?: string; attempt: number; onSubmit: (token: string) => Promise<void> };
 

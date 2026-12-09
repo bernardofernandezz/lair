@@ -1,25 +1,36 @@
 //! Other lair nodes on the user's Tailscale network: finding them, trusting them, and generating on them.
 //!
-//! lair talks to the local `tailscaled` over its Unix socket. Discovery lists the tailnet's online
-//! machines and asks each whether it runs lair; trust uses `whois`, so a request that arrives from a
-//! machine in the same tailnet needs no token. Nothing here involves any service outside the tailnet.
+//! lair talks to the local `tailscaled` over its Unix socket (a named pipe on Windows). Discovery lists
+//! the tailnet's online machines and asks each whether it runs lair; trust uses `whois`, so a request
+//! that arrives from a machine in the same tailnet needs no token. Nodes paired over the LAN (see
+//! [`crate::lan`]) join them, carrying their secret. Nothing here involves any service outside them.
 
 use std::collections::HashMap;
 use std::net::IpAddr;
-use std::path::PathBuf;
-use std::sync::{Mutex, RwLock};
+use std::path::{Path, PathBuf};
+use std::sync::{Mutex, OnceLock, RwLock};
 use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 use tokio::sync::mpsc;
 
 use crate::generation::{Event, Msg, Params};
+use crate::lan::{Codes, Lan, Pairs};
 use crate::models::ModelEntry;
 
 const PROBE_TIMEOUT: Duration = Duration::from_millis(1500);
 const WHOIS_TTL: Duration = Duration::from_secs(300);
+/// More than any LocalAPI answer lair reads; `status` grows by about 1 KB per tailnet machine.
+const LOCAL_API_MAX: u64 = 16 * 1024 * 1024;
+
+/// Where tailscaled listens for its LocalAPI.
+#[cfg(unix)]
+pub const TAILSCALE_SOCKET: &str = "/var/run/tailscale/tailscaled.sock";
+#[cfg(windows)]
+pub const TAILSCALE_SOCKET: &str = r"\\.\pipe\ProtectedPrefix\Administrators\Tailscale\tailscaled";
 
 /// What a node says about itself at `GET /lair/v1/node`.
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -48,8 +59,10 @@ pub struct TailStatus {
 #[derive(Clone, Debug)]
 struct Node {
     info: NodeInfo,
-    /// `http://host:port`, reached over the tailnet.
+    /// `http://host:port`, reached over the tailnet or the LAN.
     base: String,
+    /// What its requests carry, when it was paired over the LAN.
+    secret: Option<String>,
 }
 
 pub struct Peers {
@@ -58,6 +71,11 @@ pub struct Peers {
     http: reqwest::Client,
     nodes: RwLock<Vec<Node>>,
     whois: Mutex<HashMap<IpAddr, (Instant, bool)>>,
+    /// Nodes paired over the LAN, and the code that pairs the next one.
+    pub pairs: Pairs,
+    pub codes: Codes,
+    /// Set once the server announces itself on the LAN (`--lan`).
+    lan: OnceLock<Lan>,
 }
 
 /// Tailscale addresses: 100.64.0.0/10 and fd7a:115c:a1e0::/48.
@@ -72,10 +90,43 @@ fn is_tailscale_ip(ip: IpAddr) -> bool {
 }
 
 impl Peers {
-    /// `socket` is tailscaled's; without one there, only the peers named in the settings are used.
-    pub fn new(socket: PathBuf, port: u16, http: reqwest::Client) -> Self {
-        let socket = socket.exists().then_some(socket);
-        Self { socket, port, http, nodes: RwLock::default(), whois: Mutex::default() }
+    /// `socket` is tailscaled's; without one there, only the peers named in the settings or paired
+    /// (kept in `pairs`) are used.
+    pub fn new(socket: PathBuf, port: u16, http: reqwest::Client, pairs: PathBuf) -> Self {
+        let socket = listening(&socket).then_some(socket);
+        Self {
+            socket,
+            port,
+            http,
+            nodes: RwLock::default(),
+            whois: Mutex::default(),
+            pairs: Pairs::load(pairs),
+            codes: Codes::default(),
+            lan: OnceLock::new(),
+        }
+    }
+
+    /// Announces this node as `name` on the local network and starts looking for others there.
+    pub fn start_lan(&self, name: &str) -> Result<()> {
+        let _ = self.lan.set(Lan::start(name, self.port)?);
+        Ok(())
+    }
+
+    /// Where mDNS last saw the node called `name`.
+    pub fn seen_on_lan(&self, name: &str) -> Option<String> {
+        self.lan.get()?.seen(name)
+    }
+
+    /// The nodes mDNS sees, sorted by name; `None` when this node isn't on the LAN (`--lan`).
+    pub fn lan_nodes(&self) -> Option<Vec<(String, String)>> {
+        let mut all: Vec<_> = self.lan.get()?.all().into_iter().collect();
+        all.sort();
+        Some(all)
+    }
+
+    /// The port this node's server listens on.
+    pub fn port(&self) -> u16 {
+        self.port
     }
 
     /// Whether other nodes on the tailnet can be found.
@@ -99,20 +150,6 @@ impl Peers {
     /// What discovery last said about the other nodes, for the settings UI.
     pub fn found(&self) -> Vec<NodeInfo> {
         self.nodes.read().unwrap().iter().map(|n| n.info.clone()).collect()
-    }
-
-    #[cfg(unix)]
-    fn local_api(&self) -> Result<reqwest::Client> {
-        let socket = self.socket.as_ref().context("no Tailscale socket")?;
-        Ok(reqwest::Client::builder().unix_socket(socket.as_path()).timeout(PROBE_TIMEOUT).build()?)
-    }
-
-    // shortcut: no tailnet discovery on Windows, where tailscaled listens on a named pipe; `--peer` still
-    // works. Talk to the pipe if Windows users ask for discovery.
-    #[cfg(not(unix))]
-    fn local_api(&self) -> Result<reqwest::Client> {
-        self.socket.as_ref().context("no Tailscale socket")?;
-        bail!("tailscaled can't be reached through a socket on this system")
     }
 
     /// This machine as tailscaled sees it, for the settings UI; `None` when tailscaled doesn't answer.
@@ -141,44 +178,41 @@ impl Peers {
     }
 
     async fn local_get(&self, path: &str) -> Result<Value> {
-        Ok(self
-            .local_api()?
-            .get(format!("http://local-tailscaled.sock/localapi/v0/{path}"))
-            .send()
-            .await?
-            .error_for_status()?
-            .json()
-            .await?)
+        let socket = self.socket.as_ref().context("no Tailscale socket")?;
+        tokio::time::timeout(PROBE_TIMEOUT, async { local_http(connect(socket).await?, path).await })
+            .await
+            .context("tailscaled didn't answer in time")?
     }
 
-    /// Asks every online tailnet machine, and every `manual` `host[:port]`, whether it runs lair.
-    /// The node called `me` is this one.
+    /// Asks every online tailnet machine, every `manual` `host[:port]` and every paired node whether it
+    /// runs lair. The node called `me` is this one.
     pub async fn refresh(&self, me: &str, manual: &[String]) {
-        let mut candidates: Vec<String> = manual.iter().map(|p| self.base(p)).collect();
+        let mut candidates: Vec<(String, Option<String>)> = manual.iter().map(|p| (self.base(p), None)).collect();
         if let Ok(status) = self.local_get("status").await {
             for peer in status["Peer"].as_object().into_iter().flat_map(|m| m.values()) {
                 if peer["Online"].as_bool() == Some(true)
                     && let Some(dns) = peer["DNSName"].as_str()
                 {
-                    candidates.push(self.base(dns.trim_end_matches('.')));
+                    candidates.push((self.base(dns.trim_end_matches('.')), None));
                 }
             }
         }
+        for p in self.pairs.list() {
+            // Only where it was paired: anyone on the LAN can announce a paired name over mDNS, and the
+            // secret must not follow the name there.
+            // shortcut: a node whose address changes (DHCP) has to be paired again; reserve its address.
+            candidates.push((self.base(&p.addr), Some(p.secret)));
+        }
         let mut probes = tokio::task::JoinSet::new();
-        for base in candidates {
-            let http = self.http.clone();
+        for (base, secret) in candidates {
+            let mut ask = self.http.get(format!("{base}/lair/v1/node"));
+            if let Some(s) = &secret {
+                ask = ask.bearer_auth(s);
+            }
             probes.spawn(async move {
                 crate::egress::request(crate::egress::Kind::Peers);
-                let info: NodeInfo = http
-                    .get(format!("{base}/lair/v1/node"))
-                    .timeout(PROBE_TIMEOUT)
-                    .send()
-                    .await
-                    .ok()?
-                    .json()
-                    .await
-                    .ok()?;
-                Some(Node { info, base })
+                let info: NodeInfo = ask.timeout(PROBE_TIMEOUT).send().await.ok()?.json().await.ok()?;
+                Some(Node { info, base, secret })
             });
         }
         let mut found: Vec<Node> =
@@ -188,7 +222,8 @@ impl Peers {
         *self.nodes.write().unwrap() = found;
     }
 
-    fn base(&self, host: &str) -> String {
+    /// `http://host:port`, with this node's port when `host` names none.
+    pub fn base(&self, host: &str) -> String {
         if host.contains(':') { format!("http://{host}") } else { format!("http://{host}:{}", self.port) }
     }
 
@@ -216,6 +251,14 @@ impl Peers {
     /// Where `node` is reached, if discovery found it.
     pub fn base_of(&self, node: &str) -> Option<String> {
         self.nodes.read().unwrap().iter().find(|n| n.info.name == node).map(|n| n.base.clone())
+    }
+
+    /// `req` to the node at `base`, carrying its secret when it was paired over the LAN.
+    pub fn authed(&self, req: reqwest::RequestBuilder, base: &str) -> reqwest::RequestBuilder {
+        match self.nodes.read().unwrap().iter().find(|n| n.base == base).and_then(|n| n.secret.clone()) {
+            Some(s) => req.bearer_auth(s),
+            None => req,
+        }
     }
 
     /// Splits `model@node` and finds the node, if it is one we know.
@@ -250,17 +293,12 @@ impl Peers {
         params: Params,
     ) -> mpsc::UnboundedReceiver<Event> {
         let (tx, rx) = mpsc::unbounded_channel();
-        let http = self.http.clone();
+        let ask = self.authed(self.http.post(format!("{base}/lair/v1/generate")), &base);
         tokio::spawn(async move {
             let body = json!({ "model": model, "messages": msgs, "params": params });
             let result = async {
                 crate::egress::request(crate::egress::Kind::Peers);
-                let mut resp = http
-                    .post(format!("{base}/lair/v1/generate"))
-                    .json(&body)
-                    .timeout(Duration::from_secs(3600))
-                    .send()
-                    .await?;
+                let mut resp = ask.json(&body).timeout(Duration::from_secs(3600)).send().await?;
                 if !resp.status().is_success() {
                     bail!("the remote node answered {}: {}", resp.status(), resp.text().await.unwrap_or_default());
                 }
@@ -290,6 +328,58 @@ impl Peers {
     }
 }
 
+/// Whether tailscaled's socket is there.
+#[cfg(unix)]
+fn listening(socket: &Path) -> bool {
+    socket.exists()
+}
+
+/// Whether tailscaled's pipe is there. Opening a pipe is how Windows says whether a server listens on
+/// it; busy means one does.
+#[cfg(windows)]
+fn listening(pipe: &Path) -> bool {
+    match std::fs::OpenOptions::new().read(true).write(true).open(pipe) {
+        Ok(_) => true,
+        Err(e) => e.raw_os_error() == Some(ERROR_PIPE_BUSY),
+    }
+}
+
+#[cfg(windows)]
+const ERROR_PIPE_BUSY: i32 = 231;
+
+#[cfg(unix)]
+async fn connect(socket: &Path) -> Result<tokio::net::UnixStream> {
+    Ok(tokio::net::UnixStream::connect(socket).await?)
+}
+
+// Unverified on a real Windows machine: written to Tailscale's documented pipe and tokio's pipe client.
+#[cfg(windows)]
+async fn connect(pipe: &Path) -> Result<tokio::net::windows::named_pipe::NamedPipeClient> {
+    loop {
+        match tokio::net::windows::named_pipe::ClientOptions::new().open(pipe) {
+            Ok(client) => return Ok(client),
+            // Every instance of the pipe is serving another client; one frees up soon.
+            Err(e) if e.raw_os_error() == Some(ERROR_PIPE_BUSY) => tokio::time::sleep(Duration::from_millis(50)).await,
+            Err(e) => return Err(e.into()),
+        }
+    }
+}
+
+/// One GET of tailscaled's LocalAPI over `stream`, the same on a Unix socket and a Windows pipe. It
+/// asks in HTTP/1.0, so the answer is never chunked and ends when tailscaled closes the connection.
+async fn local_http(mut stream: impl AsyncRead + AsyncWrite + Unpin, path: &str) -> Result<Value> {
+    let ask = format!("GET /localapi/v0/{path} HTTP/1.0\r\nHost: local-tailscaled.sock\r\n\r\n");
+    stream.write_all(ask.as_bytes()).await?;
+    let mut raw = Vec::new();
+    stream.take(LOCAL_API_MAX).read_to_end(&mut raw).await?;
+    let end = raw.windows(4).position(|w| w == b"\r\n\r\n").context("tailscaled's answer has no body")?;
+    let status = String::from_utf8_lossy(&raw[..end]).split(' ').nth(1).unwrap_or_default().to_owned();
+    if status != "200" {
+        bail!("tailscaled answered {status} to {path}");
+    }
+    Ok(serde_json::from_slice(&raw[end + 4..])?)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -306,14 +396,14 @@ mod tests {
 
     #[test]
     fn remote_models_are_named_after_their_node() {
-        let p = Peers::new(PathBuf::new(), 8080, reqwest::Client::new());
+        let p = Peers::new(PathBuf::new(), 8080, reqwest::Client::new(), PathBuf::new());
         let info = NodeInfo {
             name: "doom".into(),
             version: "0.1.0".into(),
             models: vec![ModelEntry { id: "qwen".into(), thinks: true, ..Default::default() }],
             active: 2,
         };
-        *p.nodes.write().unwrap() = vec![Node { info, base: "http://doom:8080".into() }];
+        *p.nodes.write().unwrap() = vec![Node { info, base: "http://doom:8080".into(), secret: None }];
         assert_eq!(p.models()[0].id, "qwen@doom");
         assert_eq!(p.locate("qwen@doom"), Some(("http://doom:8080".into(), "qwen".into())));
         assert_eq!(p.locate("other@doom"), None);
@@ -324,5 +414,41 @@ mod tests {
         )
         .unwrap();
         assert_eq!((old.active, old.models[0].tps, old.models[0].ctx), (0, 0.0, 8192), "a 0.2 node still parses");
+    }
+
+    #[tokio::test]
+    async fn the_local_api_is_read_over_any_stream() {
+        async fn answer(reply: &'static str) -> Result<Value> {
+            let (ours, mut theirs) = tokio::io::duplex(4096);
+            tokio::spawn(async move {
+                let mut asked = [0u8; 256];
+                let n = theirs.read(&mut asked).await.unwrap();
+                assert!(asked[..n].starts_with(b"GET /localapi/v0/whois?addr=100.1.2.3:0 HTTP/1.0\r\n"));
+                assert!(String::from_utf8_lossy(&asked[..n]).contains("Host: local-tailscaled.sock\r\n"));
+                theirs.write_all(reply.as_bytes()).await.unwrap();
+            });
+            local_http(ours, "whois?addr=100.1.2.3:0").await
+        }
+        let ok = answer("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n{\"Node\":{\"ID\":1}}").await;
+        assert!(ok.unwrap()["Node"].is_object());
+        assert!(answer("HTTP/1.1 403 Forbidden\r\n\r\ninvalid localapi request").await.is_err());
+        assert!(answer("HTTP/1.1 200 OK\r\n").await.is_err(), "cut short");
+    }
+
+    #[test]
+    fn paired_nodes_get_their_secret_and_others_dont() {
+        let p = Peers::new(PathBuf::new(), 8080, reqwest::Client::new(), PathBuf::new());
+        let info = |name: &str| NodeInfo { name: name.into(), version: "1.0.0".into(), models: vec![], active: 0 };
+        *p.nodes.write().unwrap() = vec![
+            Node { info: info("desk"), base: "http://192.168.1.20:8080".into(), secret: Some("s3cret".into()) },
+            Node { info: info("doom"), base: "http://doom:8080".into(), secret: None },
+        ];
+        let auth = |base: &str| {
+            let req = p.authed(p.http.get(format!("{base}/lair/v1/node")), base).build().unwrap();
+            req.headers().get("authorization").map(|v| v.to_str().unwrap().to_owned())
+        };
+        assert_eq!(auth("http://192.168.1.20:8080").as_deref(), Some("Bearer s3cret"));
+        assert_eq!(auth("http://doom:8080"), None);
+        assert_eq!(auth("http://elsewhere:8080"), None);
     }
 }

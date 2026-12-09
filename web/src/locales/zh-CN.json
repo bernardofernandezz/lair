@@ -1,0 +1,523 @@
+{
+  "api": {
+    "badToken": "这个令牌无法打开此服务器。",
+    "lost": "连接已断开",
+    "answered": "服务器返回了 {status}。"
+  },
+  "app": {
+    "offline": "lair 服务器无响应",
+    "offlineHint1": "请检查 ",
+    "offlineHint2": " 是否正在这台机器上运行，然后重试。",
+    "retry": "重新连接",
+    "expired": "令牌已失效。请重新登录。"
+  },
+  "chat": {
+    "failed": "无法回答： ",
+    "lost": "与 lair 的连接已断开。已生成的内容已保存；正在等待服务器恢复…",
+    "gone": "lair 停止响应。请检查服务器是否正在运行，然后重新加载页面。",
+    "workspace": "本地工作区",
+    "openSidebar": "打开侧边栏",
+    "models": "模型",
+    "newChat": "新对话",
+    "headline": "你自己的 AI，跑在你自己的机器上。",
+    "agentHint": "让模型使用工具：工作区文件、shell、网页和你的对话。有风险的操作会先征求你的同意。",
+    "agent": "智能体",
+    "chose": "Auto 选择了 {model}：{why}。",
+    "recalled": "从 {source} 回忆",
+    "undone": "已撤销智能体对 {paths} 的修改。",
+    "undoFailed": "撤销中断： ",
+    "noBigger": "没有比 {model} 更大的对话模型。",
+    "localModels": {
+      "other": "{n} 个本地模型"
+    },
+    "nodes": {
+      "other": "{n} 个 tailnet 节点"
+    },
+    "threads": {
+      "other": "{n} 个对话"
+    },
+    "backend": {
+      "cuda": "CUDA",
+      "vulkan": "Vulkan",
+      "metal": "Metal",
+      "cpu": "CPU"
+    },
+    "starters": {
+      "review": {
+        "label": "审查工作区中的文件",
+        "prompt": "列出工作区中的文件，并审查最新的一份，找出缺陷或可改进之处。"
+      },
+      "compare": {
+        "label": "在这块 GPU 上比较模型",
+        "prompt": "这台机器上安装的模型中，哪个更适合写代码，哪个更适合快速回答？为什么？"
+      },
+      "mention": {
+        "label": "用 @ 搜索过往对话",
+        "prompt": "总结我们在 @ 中决定的内容 "
+      }
+    },
+    "hardwareSummary": "硬件概览"
+  },
+  "composer": {
+    "remove": "移除 {name}",
+    "imagesDropped": "此模型无法查看图片；图片已从消息中移除。",
+    "noVision": "此模型无法查看图片。请选择视觉模型（.gguf 旁边需有对应的 mmproj）。",
+    "accepted": "支持文本文档、代码、.pdf 和图片。",
+    "tooMany": "每条消息最多 {n} 个附件。",
+    "drop": "拖放文件以添加附件",
+    "cite": "引用对话",
+    "placeholder": "随便问，拖入文件，或输入 @ 引用一段对话...",
+    "message": "消息",
+    "attach": "添加附件",
+    "attachVision": "添加文档或图片（也可粘贴 / 拖到这里）",
+    "attachDoc": "添加文档：文本、代码、.pdf（或拖到这里）",
+    "stop": "停止回答",
+    "send": "发送"
+  },
+  "controls": {
+    "model": "模型",
+    "reasoningOf": ", 推理 {mode}",
+    "modelAndReasoning": "模型与推理",
+    "on": "在 {node} 上",
+    "here": "本机",
+    "reasoning": "推理",
+    "more": "管理并下载模型…",
+    "used": "已使用 {used} / {size} 个上下文 token",
+    "autoHint": "lair 逐条消息挑选：当下最快的最大的模型，无论是在本机还是你的其他机器上"
+  },
+  "gate": {
+    "ask": "需要访问令牌",
+    "sub": "输入此 lair 服务器上配置的令牌以继续。",
+    "placeholder": "粘贴访问令牌",
+    "enter": "登录",
+    "hint1": "通过 ",
+    "hint2": " 或 ",
+    "hint3": " 在启动 lair 时设置。"
+  },
+  "hud": {
+    "hud": "此对话的运行位置",
+    "layers": "{gpu}/{total} 层在 GPU 上",
+    "peers": {
+      "other": "{n} 个对等节点"
+    },
+    "verify": "验证",
+    "verifyHint": "智能体修改文件后运行：{cmd}",
+    "edits": {
+      "other": "{n} 处修改"
+    },
+    "timeline": "智能体在此对话中做过的文件修改，最新的在前",
+    "undoTo": "撤销到此处",
+    "undoHint": {
+      "other": "撤销此修改及其后的 {n} 处修改"
+    },
+    "cantUndo": "run_command 所做的操作无法撤销。",
+    "escalate": "更大的模型",
+    "escalateHint": "在本机或对等节点上，用可用的最大模型重试上一条提问",
+    "privacy": "哪些内容离开了本机；打开隐私",
+    "undoHintOne": "撤销此修改"
+  },
+  "modelTags": {
+    "thinks": "会思考",
+    "vision": "视觉",
+    "loaded": "已载入内存",
+    "embeds": "嵌入"
+  },
+  "models": {
+    "modes": {
+      "none": {
+        "label": "关闭",
+        "hint": "立即回答，不做思考"
+      },
+      "low": {
+        "label": "轻度",
+        "hint": "回答前稍作思考"
+      },
+      "high": {
+        "label": "深度",
+        "hint": "按需思考足够久"
+      }
+    },
+    "auto": "Auto",
+    "speed": "{speed} tok/s",
+    "measured": "在本机实测",
+    "estimated": "根据本机实测的其他模型估算"
+  },
+  "modelsTab": {
+    "machine": "机器",
+    "thisMachine": "本机",
+    "downloads": "下载量",
+    "downloadCount": "{n} 次下载",
+    "fit": {
+      "fits": {
+        "label": "放得下",
+        "hint": "完全在 GPU 上运行（没有 GPU 时在内存中运行）。"
+      },
+      "tight": {
+        "label": "勉强",
+        "hint": "部分层在 CPU 上运行：可用，但更慢。"
+      },
+      "no": {
+        "label": "放不下",
+        "hint": "超出本机内存。"
+      }
+    },
+    "noGpu": "未检测到 GPU",
+    "vram": " 显存",
+    "ram": " 内存",
+    "reading": "正在读取硬件信息…",
+    "free": "{free} 可用 / 共 {total}",
+    "cores": {
+      "other": "{n} 个线程"
+    },
+    "runsOn": {
+      "cuda": "在 CUDA 上运行",
+      "vulkan": "在 Vulkan 上运行",
+      "metal": "在 Metal 上运行",
+      "cpu": "在 CPU 上运行"
+    },
+    "wsl": "在 WSL 中，lair 只能运行在 CPU 上：GPU 只能通过缓慢的模拟访问。",
+    "ready": "完成：它已出现在模型列表中。",
+    "of": "{done} / {total}",
+    "downloading": "正在下载 {file}",
+    "verifying": "正在用已发布的哈希校验下载内容…",
+    "resume": "继续",
+    "resumeHint": "已下载的部分会保留，从断点继续。",
+    "cancel": "取消",
+    "dismiss": "忽略",
+    "recommended": "推荐",
+    "forThis": "最适合本机，来自 Hugging Face",
+    "forThisHint": "Hugging Face 上的热门项目以及 lair 认可的选择，都针对本机进行评估。最佳选择是来自可信发布者的最大模型，能在本机完整、快速地以 4 位或更高精度运行。",
+    "asking": "正在询问 Hugging Face…",
+    "hfDown": "暂时无法连接 Hugging Face。",
+    "best": "最佳选择",
+    "noFit": "放不下",
+    "why": {
+      "fits": "能在本机完整运行",
+      "tight": "部分在 CPU 上运行",
+      "fast": "在本机很快",
+      "slow": "在本机很慢",
+      "trusted": "可信发布者",
+      "trending": "热门",
+      "gated": "需要 Hugging Face 令牌",
+      "low_quant": "压缩过度"
+    },
+    "search": "搜索 Hugging Face",
+    "searchPlaceholder": "例如 qwen3、llama、mistral、gemma",
+    "searchLabel": "在 Hugging Face 上搜索 GGUF 模型",
+    "searchHint": "仅限包含 .gguf 文件的仓库。受限和私有仓库需要 Hugging Face 令牌（常规选项卡）。",
+    "nothing": "未找到任何内容。",
+    "installed": "已安装",
+    "download": "下载",
+    "listing": "正在列出文件…",
+    "noFiles": "此仓库中没有 .gguf 模型。",
+    "parts": {
+      "other": "{n} 个分片"
+    },
+    "onDisk": "在本机",
+    "none": "还没有模型。请在下方选择一个。",
+    "inMemory": "在内存中",
+    "loadedAs": "{gpu} / {layers} 层在 GPU 上，上下文 {ctx}",
+    "unload": "卸载",
+    "unloadHint": "释放其内存；对话使用时它会再次载入。",
+    "remove": "删除",
+    "confirmRemove": "从本机删除 {model}？其文件将从磁盘移除。",
+    "freed": "已删除；释放了 {size}。"
+  },
+  "pairing": {
+    "title": "局域网",
+    "lanOn": "发现已开启：此网络中的 lair 节点会显示在下方。配对之前，任何节点都不受信任。",
+    "lanOff1": "发现已关闭。重新启动时加上 ",
+    "lanOff2": " 即可发现此网络中的 lair 节点；你仍可以通过地址与其中一个配对。",
+    "seen": "在此网络中看到",
+    "noneSeen": "此网络中还没有其他 lair 节点响应。",
+    "paired": "已配对",
+    "pairWith": "配对对象",
+    "noPaired": "没有与本机配对的机器。",
+    "showCode": "配对这台机器",
+    "newCode": "新代码",
+    "codeHint": "在 {left} 内，在另一台机器上输入它，并使用本机名称：{name}。仅限使用一次。",
+    "expired": "代码已过期；请获取新的代码。",
+    "node": "机器",
+    "nodeHint": "它在网络中显示的名称，或 host:port。",
+    "code": "代码",
+    "pair": "配对",
+    "pairedWith": "已与 {name} 配对；其模型显示为 model@{name}。",
+    "forget": "忘记",
+    "confirmForget": "忘记 {name}？在你重新配对之前，它无法再使用这台机器。",
+    "forgot": "已忘记 {name}。"
+  },
+  "scene": {
+    "webgl": "无法启动 WebGL： "
+  },
+  "sceneCard": {
+    "scene": "3D 场景",
+    "pause": "暂停",
+    "spin": "旋转",
+    "reset": "重置",
+    "copied": "JSON 已复制。",
+    "copyFailed": "复制失败。",
+    "copy": "复制 JSON",
+    "exportFailed": "导出失败： ",
+    "glb": "下载 .glb",
+    "exit": "退出",
+    "full": "全屏",
+    "building": "正在构建场景…",
+    "failed": "无法构建场景： ",
+    "limit": "此对话最多 {n} 个交互式场景。这一个仅保留为 JSON；想要 3D 查看，请请求一个新场景。",
+    "unavailable": "模型不可用 — ",
+    "json": "查看 JSON"
+  },
+  "settings": {
+    "tabs": {
+      "general": "常规",
+      "models": "模型",
+      "tailnet": "机器",
+      "skills": "Skills",
+      "privacy": "隐私",
+      "system": "系统"
+    },
+    "verify": "验证命令",
+    "verifyHint": "在智能体模式下，智能体修改文件后会在工作区中运行（例如 cargo check 或 npm test）。若失败，会退回给模型修复，最多 3 轮。留空则关闭。",
+    "egress": "离开本机的内容",
+    "egressHint": "自 lair 启动以来。你自己的 tailnet 机器算作本地。",
+    "nothingLeft": "自 lair 启动以来，没有任何内容离开本机。",
+    "dest": {
+      "hub": "Hugging Face",
+      "web": "网页（搜索、页面）",
+      "peers": "你的 tailnet 机器",
+      "update": "更新检查",
+      "skills": "Skills 下载"
+    },
+    "requests": {
+      "other": "{n} 个请求"
+    },
+    "received": "已接收 {size}",
+    "audit": "智能体审计日志",
+    "auditHint": "智能体运行过的每个工具都会保留，即使对话已消失： ",
+    "auditOff": "此进程中的审计日志已关闭。",
+    "auditEmpty": "智能体尚未运行任何工具。",
+    "chat": "对话",
+    "settings": "设置",
+    "close": "关闭",
+    "intro": "更改会立即生效，并保留到下次启动。通过命令行设置的内容，只有在不带该参数重启服务器时才会改变。",
+    "flagNote": "通过命令行设置；在服务器不带该参数重启之前一直有效。",
+    "indexSaved": "Skills 索引已保存。",
+    "index": "Skills 索引",
+    "indexHint": "指向列出 Skills 的 JSON 的链接，可浏览并安装；留空表示没有索引。",
+    "save": "保存",
+    "generalSaved": "常规设置已保存。",
+    "searxng": "网页搜索（SearXNG）",
+    "searxngHint": "指向已设置为返回 JSON 的 SearXNG 实例的链接。没有它，智能体无法搜索网页。",
+    "reasoning": "默认推理",
+    "reasoningHint": "当对话未选择推理级别时使用。",
+    "sandbox": "智能体命令沙箱",
+    "sandboxHint": "将智能体运行的 shell 命令隔离在工作区内，且无网络访问。",
+    "sandboxModes": {
+      "auto": {
+        "label": "自动",
+        "hint": "可用时使用操作系统沙箱"
+      },
+      "strict": {
+        "label": "严格",
+        "hint": "要求操作系统沙箱；没有就拒绝命令"
+      },
+      "off": {
+        "label": "关闭",
+        "hint": "以你的用户身份直接运行命令"
+      }
+    },
+    "sandboxActive": "已启用 · {backend}",
+    "sandboxInactive": "未启用",
+    "hfToken": "Hugging Face 令牌",
+    "hfTokenHint": "用于受限或私有模型。仅发送到 Hugging Face（或 HF_ENDPOINT 镜像），保存后不再显示。",
+    "hfTokenSet": "已保存令牌；输入新令牌以替换",
+    "hfTokenClear": "移除令牌",
+    "hfTokenCleared": "Hugging Face 令牌已移除。",
+    "memory": "记忆",
+    "memoryOn": "记住我的对话和工作区文件",
+    "memoryHint": "lair 会索引你的对话以及本机上智能体工作区中的文档。智能体可以搜索它们；配合嵌入模型，对话会显示与你的问题明显相关的段落。任何内容都不会离开本机。",
+    "memorySaved": "记忆设置已保存。",
+    "memoryCount": {
+      "other": "{n} 个段落已索引，{e} 个可按含义搜索"
+    },
+    "memoryModel": "嵌入模型：{model}",
+    "memoryNoModel": "还没有嵌入模型：记忆只能按词语查找段落。",
+    "memoryGet": "下载嵌入模型（0.4 GB）",
+    "memoryGetting": "正在下载；请在模型选项卡中查看进度。",
+    "memoryClear": "全部忘记",
+    "memoryConfirm": "忘记记忆中的所有内容？你的对话和文件会保留；它们会从头重新索引。",
+    "memoryCleared": "记忆已清除。",
+    "connected": "已连接到 tailnet",
+    "needsLogin": "需要登录",
+    "stopped": "已停止",
+    "noTailscale": "未找到 Tailscale",
+    "copied": "已复制",
+    "copy": "复制",
+    "localOnly1": "此 lair 仅监听 ",
+    "localOnly2": ", 因此其他设备暂时无法访问该地址。重新启动时加上 ",
+    "localOnly3": " （或 tailnet IP）以开放。",
+    "openAnywhere": "在 tailnet 中的任意设备上打开该地址即可使用此 lair。",
+    "run1": "在本机运行 ",
+    "run2": " 并重新打开此标签页。",
+    "noSocket": "tailscaled 套接字存在但未响应。它正在运行吗？",
+    "install1": "安装 Tailscale（tailscale.com/download）并运行 ",
+    "install2": " 以将你的机器加入网络并在它们之间共享模型。",
+    "tailSaved": "Tailnet 设置已保存。",
+    "trust": "信任 tailnet 机器",
+    "trustOn": "通过你的 tailnet 进来的任何人都无需令牌即可进入。关闭后则向所有人索取令牌。",
+    "trustOff": "仅在服务器使用令牌（--token）时才有意义；目前它是开放的。",
+    "nodeName": "此节点的名称",
+    "nodeNameHint": "其他节点在发现时看到的名称，以及界面为其模型命名的方式。",
+    "peers": "手动对等节点",
+    "peersHint": "每行一个地址，格式为 host:port；不在 Tailscale 中的机器也可以放在这里。",
+    "flagPeers": "也可通过命令行设置： ",
+    "discovered": "已发现的节点",
+    "noneDiscovered": "没有其他 tailnet 节点以 lair 身份响应。",
+    "noModels": "无模型",
+    "nModels": {
+      "other": "{n} 个模型：{list}"
+    },
+    "server": "此服务器",
+    "version": "版本",
+    "token": "访问令牌",
+    "on": "开启",
+    "off": "关闭（局域网）",
+    "workspace": "智能体工作区",
+    "models": "模型",
+    "thinks": "会推理",
+    "vision": "能看图片",
+    "loaded": "在内存中",
+    "noGguf": "在本机未找到 .gguf 模型。",
+    "visionHint1": "要添加图片，请使用视觉模型（Qwen2.5-VL、Gemma 3、SmolVLM…）并将其 ",
+    "visionHint2": " 文件与模型放在同一文件夹中。",
+    "flags1": "端口、上下文和 GPU 由启动 lair 的命令决定；其余内容见 ",
+    "flags2": " 了解其余内容。",
+    "language": "语言",
+    "languageSystem": "跟随系统",
+    "languageHint": "立即生效，并保存在此浏览器中。"
+  },
+  "sidebar": {
+    "rename": "重命名 {title}",
+    "close": "收起侧边栏",
+    "chats": "对话",
+    "newChat": "新对话",
+    "search": "搜索对话",
+    "older": "更早",
+    "newTitle": "新标题",
+    "untitled": "未命名",
+    "confirmDelete": "确认删除 {title}",
+    "delete": "删除 {title}",
+    "deleteQ": "删除？",
+    "none": "未找到与“{query}”相关的内容。",
+    "empty": "你的本地对话会显示在这里。",
+    "settings": "设置",
+    "nodeHint": "本机的硬件与模型",
+    "theme": {
+      "system": "主题：跟随系统（切换到深色）",
+      "dark": "主题：深色（切换到浅色）",
+      "light": "主题：浅色（切换到跟随系统）"
+    },
+    "backend": {
+      "cuda": "CUDA",
+      "vulkan": "Vulkan",
+      "metal": "Metal",
+      "cpu": "CPU"
+    }
+  },
+  "skillEditor": {
+    "edit": "编辑“{name}”",
+    "newSkill": "新建 Skill",
+    "builtinHint": "保存会创建你自己的副本并替换内置版本；删除副本即可恢复原版。",
+    "name": "名称",
+    "description": "描述",
+    "descPlaceholder": "用一句话说明它的作用",
+    "when": "触发词，以逗号分隔（留空则使用 Skill 名称）",
+    "whenPlaceholder": "pirate, arr",
+    "instructions": "给模型的指令",
+    "editBtn": "编辑",
+    "preview": "预览",
+    "empty": "*还没有指令。*",
+    "saving": "正在保存…",
+    "save": "保存",
+    "cancel": "取消"
+  },
+  "skills": {
+    "triggers": "触发词：{words}",
+    "origin": {
+      "builtin": "内置",
+      "extra": "额外文件夹",
+      "created": "在此创建",
+      "installed": "已安装"
+    },
+    "turnOff": "关闭",
+    "turnOn": "开启",
+    "edit": "编辑",
+    "delete": "删除",
+    "none": "还没有 Skills。导入 .zip、从链接安装，或在此新建。",
+    "newSkill": "新建 Skill",
+    "zip": "从本机导入 .zip",
+    "sending": "正在上传…",
+    "choose": "选择文件…",
+    "import": "导入",
+    "zipHint": "包含 SKILL.md（或 skill.json 和 prompt.md）的 .zip 文件。",
+    "imported": "已从 zip 导入“{name}”。",
+    "indexFailed": "无法读取索引： ",
+    "installed": "“{name}”已安装。",
+    "fromUrl": "从链接安装",
+    "urlPlaceholder": "https://github.com/you/skills/tree/main/my-skill",
+    "installing": "正在安装…",
+    "install": "安装",
+    "update": "更新",
+    "urlHint": "支持 .zip、GitHub 文件夹或包含 SKILL.md 的文件夹链接。只读取 SKILL.md；脚本永远不会运行。",
+    "noIndex1": "要浏览 Skills 列表，请在上方设置索引（或启动 lair 时加上 ",
+    "noIndex2": "）。",
+    "emptyIndex": "索引中没有列出任何 Skill。"
+  },
+  "toolCard": {
+    "pending": "等待你处理",
+    "running": "运行中",
+    "ok": "完成",
+    "error": "失败",
+    "denied": "已拒绝",
+    "awaiting": "操作等待批准",
+    "allow": "允许",
+    "always": "在此对话中始终允许",
+    "deny": "拒绝",
+    "less": "收起",
+    "all": "展开全部",
+    "undo": {
+      "other": "撤销此修改及其后的 {n} 处修改"
+    },
+    "undoOne": "撤销此修改"
+  },
+  "tools": {
+    "list_dir": "列出文件夹",
+    "read_file": "读取文件",
+    "write_file": "写入文件",
+    "edit_file": "编辑文件",
+    "delete_file": "删除文件",
+    "run_command": "运行命令",
+    "web_search": "搜索网页",
+    "fetch_url": "打开页面",
+    "search_conversations": "搜索对话",
+    "search_memory": "搜索记忆",
+    "read_conversation": "读取对话",
+    "list_skills": "列出 Skills",
+    "save_skill": "保存 Skill",
+    "update_plan": "计划",
+    "verify": "验证"
+  },
+  "turns": {
+    "attached": "文档已附加到消息",
+    "loading": "正在载入 ",
+    "preparing": "正在准备回答",
+    "skill": "使用中的 Skill",
+    "sources": "来源",
+    "thinking": "正在思考",
+    "thought": "思考了 {s} 秒",
+    "reasoning": "推理",
+    "copy": "复制",
+    "copied": "已复制",
+    "code": "代码"
+  }
+}
