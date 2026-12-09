@@ -565,7 +565,12 @@
       "one": "Bunu ve sonraki {n} düzenlemeyi geri al",
       "other": "Bunu ve sonraki {n} düzenlemeyi geri al"
     },
-    "undoOne": "Bu düzenlemeyi geri al"
+    "undoOne": "Bu düzenlemeyi geri al",
+    "lspErrors": {
+      "one": "{n} hata",
+      "other": "{n} hata"
+    },
+    "lspTitle": "Dil sunucusunun bu dosyada bulduğu hatalar"
   },
   "tools": {
     "list_dir": "Klasörü listele",
@@ -582,7 +587,8 @@
     "list_skills": "Yetenekleri listele",
     "save_skill": "Yeteneği kaydet",
     "update_plan": "Plan",
-    "verify": "Doğrula"
+    "verify": "Doğrula",
+    "diagnostics": "Tanılama"
   },
   "turns": {
     "attached": "Belge iletiye eklendi",

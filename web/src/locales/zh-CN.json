@@ -551,7 +551,11 @@
     "undo": {
       "other": "撤销此修改及其后的 {n} 处修改"
     },
-    "undoOne": "撤销此修改"
+    "undoOne": "撤销此修改",
+    "lspErrors": {
+      "other": "{n} 个错误"
+    },
+    "lspTitle": "语言服务器在此文件中发现的错误"
   },
   "tools": {
     "list_dir": "列出文件夹",
@@ -568,7 +572,8 @@
     "list_skills": "列出 Skills",
     "save_skill": "保存 Skill",
     "update_plan": "计划",
-    "verify": "验证"
+    "verify": "验证",
+    "diagnostics": "诊断"
   },
   "turns": {
     "attached": "文档已附加到消息",

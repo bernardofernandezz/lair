@@ -565,7 +565,12 @@
       "one": "Undo this and {n} later edit",
       "other": "Undo this and {n} later edits"
     },
-    "undoOne": "Undo this edit"
+    "undoOne": "Undo this edit",
+    "lspErrors": {
+      "one": "{n} error",
+      "other": "{n} errors"
+    },
+    "lspTitle": "Errors the language server found in this file"
   },
   "tools": {
     "list_dir": "List folder",
@@ -582,7 +587,8 @@
     "list_skills": "List skills",
     "save_skill": "Save skill",
     "update_plan": "Plan",
-    "verify": "Verify"
+    "verify": "Verify",
+    "diagnostics": "Diagnostics"
   },
   "turns": {
     "attached": "Document attached to the message",

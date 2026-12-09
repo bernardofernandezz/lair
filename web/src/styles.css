@@ -2478,6 +2478,13 @@ a.ref-chip {
   white-space: nowrap;
 }
 
+.tool-lsp {
+  flex: none;
+  color: var(--danger);
+  font-family: var(--mono);
+  font-size: 12px;
+}
+
 .tool-status {
   flex: none;
   margin-inline-start: auto;

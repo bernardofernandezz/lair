@@ -551,7 +551,11 @@
     "undo": {
       "other": "이 편집과 이후 {n}개를 되돌리기"
     },
-    "undoOne": "이 편집 되돌리기"
+    "undoOne": "이 편집 되돌리기",
+    "lspErrors": {
+      "other": "오류 {n}개"
+    },
+    "lspTitle": "언어 서버가 이 파일에서 찾은 오류"
   },
   "tools": {
     "list_dir": "폴더 나열",
@@ -568,7 +572,8 @@
     "list_skills": "스킬 나열",
     "save_skill": "스킬 저장",
     "update_plan": "계획",
-    "verify": "검증"
+    "verify": "검증",
+    "diagnostics": "진단"
   },
   "turns": {
     "attached": "문서를 메시지에 첨부함",

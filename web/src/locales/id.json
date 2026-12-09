@@ -551,7 +551,11 @@
     "undo": {
       "other": "Batalkan ini dan {n} edit setelahnya"
     },
-    "undoOne": "Batalkan edit ini"
+    "undoOne": "Batalkan edit ini",
+    "lspErrors": {
+      "other": "{n} galat"
+    },
+    "lspTitle": "Galat yang ditemukan server bahasa di berkas ini"
   },
   "tools": {
     "list_dir": "Daftar folder",
@@ -568,7 +572,8 @@
     "list_skills": "Daftar skill",
     "save_skill": "Simpan skill",
     "update_plan": "Rencana",
-    "verify": "Verifikasi"
+    "verify": "Verifikasi",
+    "diagnostics": "Diagnostik"
   },
   "turns": {
     "attached": "Dokumen dilampirkan ke pesan",

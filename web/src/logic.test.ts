@@ -162,3 +162,12 @@ test("a shortcut needs its modifier and exactly its Shift", () => {
   expect(pressed(e("o", { ctrl: true }), { key: "O", shift: true })).toBe(false);
   expect(pressed(e("K", { ctrl: true, shift: true }), { key: "K" })).toBe(false);
 });
+
+import { lspErrors } from "./agent/ToolCard";
+
+test("lspErrors counts the language server's errors lair added to a tool result", () => {
+  const out = "a.rs written (3 lines)\n[lsp] rust-analyzer: 2 errors in a.rs (1 new with this change)\na.rs:1:5: error: x\n[lsp] clangd: 1 error, 2 warnings in b.c";
+  expect(lspErrors(out)).toBe(3);
+  expect(lspErrors("[lsp] clangd: no errors in a.c")).toBe(0);
+  expect(lspErrors(undefined)).toBe(0);
+});

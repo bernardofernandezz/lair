@@ -565,7 +565,12 @@
       "one": "Macht diese und {n} weitere Bearbeitung rückgängig",
       "other": "Macht diese und {n} weitere Bearbeitungen rückgängig"
     },
-    "undoOne": "Diese Bearbeitung rückgängig machen"
+    "undoOne": "Diese Bearbeitung rückgängig machen",
+    "lspErrors": {
+      "one": "{n} Fehler",
+      "other": "{n} Fehler"
+    },
+    "lspTitle": "Fehler, die der Language Server in dieser Datei gefunden hat"
   },
   "tools": {
     "list_dir": "Ordner auflisten",
@@ -582,7 +587,8 @@
     "list_skills": "Skills auflisten",
     "save_skill": "Skill speichern",
     "update_plan": "Plan",
-    "verify": "Prüfen"
+    "verify": "Prüfen",
+    "diagnostics": "Diagnose"
   },
   "turns": {
     "attached": "Dokument an die Nachricht angehängt",

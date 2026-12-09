@@ -1029,6 +1029,14 @@ fn render_block(block: &Block, width: usize, expanded: bool, tick: u64) -> Vec<L
                 let shown = truncate_display(&subject.replace('\n', " "), room);
                 header.push(Span::styled(format!("({shown})"), theme::subtext()));
             }
+            // Errors a language server found in the file just written (see agent::lsp).
+            match crate::agent::lsp::errors_in(output) {
+                0 => {}
+                n => header.push(Span::styled(
+                    format!(" · {n} error{}", if n == 1 { "" } else { "s" }),
+                    Style::default().fg(DANGER),
+                )),
+            }
             lines.push(Line::from(header));
             lines.extend(elbow(tool_body(name, arguments, state, output, width.saturating_sub(6), expanded)));
         }

@@ -579,7 +579,13 @@
       "many": "Annuler celle-ci et les {n} modifications suivantes",
       "other": "Annuler celle-ci et les {n} modifications suivantes"
     },
-    "undoOne": "Annuler cette modification"
+    "undoOne": "Annuler cette modification",
+    "lspErrors": {
+      "one": "{n} erreur",
+      "many": "{n} erreurs",
+      "other": "{n} erreurs"
+    },
+    "lspTitle": "Erreurs trouvées dans ce fichier par le serveur de langage"
   },
   "tools": {
     "list_dir": "Lister le dossier",
@@ -596,7 +602,8 @@
     "list_skills": "Lister les skills",
     "save_skill": "Enregistrer la skill",
     "update_plan": "Plan",
-    "verify": "Vérifier"
+    "verify": "Vérifier",
+    "diagnostics": "Diagnostics"
   },
   "turns": {
     "attached": "Document joint au message",

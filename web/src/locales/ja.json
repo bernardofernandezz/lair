@@ -551,7 +551,11 @@
     "undo": {
       "other": "この編集と後の {n} 件を取り消す"
     },
-    "undoOne": "この編集を取り消す"
+    "undoOne": "この編集を取り消す",
+    "lspErrors": {
+      "other": "{n} 件のエラー"
+    },
+    "lspTitle": "言語サーバーがこのファイルで見つけたエラー"
   },
   "tools": {
     "list_dir": "フォルダを一覧",
@@ -568,7 +572,8 @@
     "list_skills": "スキルを一覧",
     "save_skill": "スキルを保存",
     "update_plan": "計画",
-    "verify": "検証"
+    "verify": "検証",
+    "diagnostics": "診断"
   },
   "turns": {
     "attached": "文書をメッセージに添付しました",

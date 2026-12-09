@@ -579,7 +579,13 @@
       "other": "Desfazer esta e mais {n} edições depois",
       "many": "Desfazer esta e mais {n} edições depois"
     },
-    "undoOne": "Desfazer esta edição"
+    "undoOne": "Desfazer esta edição",
+    "lspErrors": {
+      "one": "{n} erro",
+      "other": "{n} erros",
+      "many": "{n} erros"
+    },
+    "lspTitle": "Erros que o servidor de linguagem encontrou neste arquivo"
   },
   "tools": {
     "list_dir": "Listar pasta",
@@ -596,7 +602,8 @@
     "list_skills": "Listar skills",
     "save_skill": "Salvar skill",
     "update_plan": "Plano",
-    "verify": "Verificar"
+    "verify": "Verificar",
+    "diagnostics": "Diagnósticos"
   },
   "turns": {
     "attached": "Documento anexado à mensagem",

@@ -24,6 +24,7 @@ export function ToolCard({ step, onDecide, undo, onUndo }: Props) {
   const detail = pending ? JSON.stringify(step.arguments, null, 2) : step.output;
   const results = !pending && step.name === "web_search" ? parseSources(step.output) : [];
   const page = !pending && step.name === "fetch_url" && step.status === "ok" ? readPage(step.output) : null;
+  const errors = pending ? 0 : lspErrors(step.output);
 
   function decide(allow: boolean, always = false) {
     setDeciding(true);
@@ -37,6 +38,11 @@ export function ToolCard({ step, onDecide, undo, onUndo }: Props) {
           <span className="tool-dot" aria-hidden />
           <span className="tool-name">{LABEL[step.name] ?? step.label}</span>
           <code className="tool-subject">{step.subject}</code>
+          {errors > 0 && (
+            <span className="tool-lsp" title={T.lspTitle}>
+              {fmt(T.lspErrors, { n: errors })}
+            </span>
+          )}
           <span className="tool-status">{STATUS[step.status]}</span>
         </summary>
         {results.length > 0 ? (
@@ -86,6 +92,13 @@ function SearchResults({ results }: { results: Source[] }) {
       ))}
     </ol>
   );
+}
+
+/** Errors a language server found in a file the agent wrote: lair adds `[lsp] server: N errors in path` lines (src/agent/lsp.rs). */
+export function lspErrors(output?: string) {
+  let n = 0;
+  for (const m of output?.matchAll(/^\[lsp\] [^:\n]+: (\d+) errors?\b/gm) ?? []) n += Number(m[1]);
+  return n;
 }
 
 /** `fetch_url` output starts with `Title: …` when the page had one. */
