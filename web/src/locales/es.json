@@ -15,13 +15,8 @@
     "failed": "No se pudo responder: ",
     "lost": "Se perdió la conexión con lair. Lo que se generó está guardado; esperando a que el servidor vuelva…",
     "gone": "lair dejó de responder. Comprueba que el servidor esté en marcha y recarga la página.",
-    "workspace": "Espacio de trabajo local",
     "openSidebar": "Abrir barra lateral",
-    "models": "Modelos",
     "newChat": "Nuevo chat",
-    "headline": "Tu propia IA, en tu propio hardware.",
-    "agentHint": "Permite que el modelo use herramientas: archivos del espacio de trabajo, la shell, la web y tus chats. Las acciones arriesgadas te piden permiso antes.",
-    "agent": "Agente",
     "chose": "Auto eligió {model}: {why}.",
     "recalled": "Recuperado de {source}",
     "undone": "Deshechas las ediciones del agente en {paths}.",
@@ -48,21 +43,77 @@
       "metal": "Metal",
       "cpu": "CPU"
     },
-    "starters": {
-      "review": {
-        "label": "Revisar un archivo del espacio de trabajo",
-        "prompt": "Lista los archivos del espacio de trabajo y revisa el más reciente en busca de errores o mejoras."
+    "hardwareSummary": "Resumen del hardware",
+    "greeting": {
+      "morning": "Buenos días",
+      "afternoon": "Buenas tardes",
+      "evening": "Buenas noches"
+    },
+    "suggestionsLabel": "Sugerencias",
+    "breadcrumb": "Ruta de navegación",
+    "suggestions": {
+      "summarize": {
+        "label": "Resumir un documento",
+        "hint": "Adjunta un PDF o un archivo de texto y obtén los puntos clave.",
+        "prompt": "Resume el documento adjunto en cinco viñetas y luego enumera lo que requiera una decisión."
+      },
+      "recall": {
+        "label": "Retomar un chat",
+        "hint": "Escribe @ para traer una conversación anterior.",
+        "prompt": "Resume lo que decidimos en @ "
       },
       "compare": {
-        "label": "Comparar modelos en esta GPU",
+        "label": "Comparar los modelos de aquí",
+        "hint": "Qué modelo instalado sirve para programar y cuál para respuestas rápidas.",
         "prompt": "¿Qué modelo instalado en esta máquina es mejor para programar frente a respuestas rápidas, y por qué?"
+      }
+    }
+  },
+  "code": {
+    "workspace": "Espacio de trabajo",
+    "copyPath": "Copiar ruta",
+    "copied": "Ruta copiada",
+    "changes": "Cambios",
+    "clean": "Sin cambios sin confirmar",
+    "edits": "Ediciones del agente",
+    "noEdits": "Los archivos que el agente cambie en este hilo aparecen aquí, listos para deshacer.",
+    "show": "Mostrar espacio de trabajo",
+    "hide": "Ocultar espacio de trabajo",
+    "newThread": "Nuevo hilo",
+    "empty": "¿Qué construimos en {folder}?",
+    "emptyNoFolder": "¿Qué construimos?",
+    "placeholder": "Pide un cambio, una corrección o una explicación, o escribe @ para citar un chat...",
+    "working": "Trabajando",
+    "workedFor": "Trabajó durante {time}",
+    "seconds": "{s} s",
+    "minutes": "{m} min {s} s",
+    "suggestions": {
+      "map": {
+        "label": "Mapear este proyecto",
+        "hint": "Un recorrido por las carpetas, los puntos de entrada y los módulos principales.",
+        "prompt": "Lee los archivos del espacio de trabajo y explica cómo está estructurado este proyecto: sus puntos de entrada, módulos principales y cómo se conectan."
       },
-      "mention": {
-        "label": "Buscar chats anteriores con @",
-        "prompt": "Resume lo que decidimos en @ "
+      "review": {
+        "label": "Revisar los cambios",
+        "hint": "Busca errores y código arriesgado en las ediciones sin confirmar.",
+        "prompt": "Mira los archivos cambiados en el espacio de trabajo desde el último commit y revísalos en busca de errores, código arriesgado y pruebas que falten."
+      },
+      "tests": {
+        "label": "Ejecutar las pruebas",
+        "hint": "Averigua cómo se prueba el proyecto, ejecútalo y arregla lo que falle.",
+        "prompt": "Averigua cómo ejecuta este proyecto sus pruebas, ejecútalas y arregla lo que falle."
       }
     },
-    "hardwareSummary": "Resumen del hardware"
+    "diffstat": {
+      "one": "{added} líneas añadidas y {removed} eliminadas en {n} archivo",
+      "many": "{added} líneas añadidas y {removed} eliminadas en {n} archivos",
+      "other": "{added} líneas añadidas y {removed} eliminadas en {n} archivos"
+    },
+    "steps": {
+      "one": "{n} paso",
+      "many": "{n} pasos",
+      "other": "{n} pasos"
+    }
   },
   "composer": {
     "remove": "Quitar {name}",
@@ -424,7 +475,6 @@
     "chats": "Chats",
     "newChat": "Nuevo chat",
     "search": "Buscar chats",
-    "older": "Anteriores",
     "newTitle": "Nuevo título",
     "untitled": "Sin título",
     "confirmDelete": "Confirmar eliminación de {title}",
@@ -444,7 +494,24 @@
       "vulkan": "Vulkan",
       "metal": "Metal",
       "cpu": "CPU"
-    }
+    },
+    "mode": "Modo",
+    "chat": "Chat",
+    "code": "Código",
+    "chatHint": "Habla con un modelo, sin herramientas",
+    "newThread": "Nuevo hilo",
+    "places": "Gestionar",
+    "results": "Resultados",
+    "groups": {
+      "today": "Hoy",
+      "yesterday": "Ayer",
+      "week": "Últimos 7 días",
+      "older": "Anteriores"
+    },
+    "emptyCode": "Tus hilos de código aparecen aquí.",
+    "inMemory": "{model} en memoria",
+    "noModel": "Ningún modelo en memoria",
+    "codeHint": "Permite que el modelo use herramientas: archivos del espacio de trabajo, la shell, la web y tus chats. Las acciones arriesgadas te piden permiso antes."
   },
   "skillEditor": {
     "edit": "Editar “{name}”",

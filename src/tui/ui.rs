@@ -1,11 +1,9 @@
-//! Ratatui renderer for the lair TUI.
-//!
-//! Draws a Claude Code-inspired layout elevated with lair's graphite + indigo palette:
-//! - Minimalist top hero (pixel brand emblem + hardware/model/workspace metadata) on a calm canvas
-//! - Full-width hairline rules framing an auto-expanding multi-line composer
-//! - Right-aligned effort + context pill directly above the composer
-//! - Mode cycle indicator (`shift+tab to cycle`) + model speed telemetry below the composer
-//! - Inline approval cards, floating `/` and `@` autocomplete palettes, and centered modals
+//! Ratatui renderer for the lair TUI, in lair's graphite + indigo palette:
+//! - A bordered welcome header (emblem, version, model, workspace, tips) that scrolls away with the chat
+//! - A transcript of raised user turns, bulleted replies, and one-line tool calls with `⎿` summaries
+//! - An activity line (spinner, verb, elapsed, tokens) with the live HUD on its right
+//! - A rounded composer box, a `/` and `@` palette under it, and a one-row status line
+//! - A bordered approval box with numbered choices, and centered modals
 
 use ratatui::Frame;
 use ratatui::layout::{Constraint, Direction, Layout, Rect};
@@ -21,14 +19,18 @@ use crate::lair::Lair;
 use crate::models::AUTO;
 
 use super::markdown::{render_mini_diff, truncate_display, wrap_plain};
-use super::state::{App, MAX_POPUP_ITEMS, Overlay, PendingApproval, WarmStatus, filter_commands, filter_files};
+use super::state::{
+    App, COMMANDS, MAX_POPUP_ITEMS, Overlay, PendingApproval, WarmStatus, filter_commands, filter_files,
+};
 use super::theme::{
     self, ACCENT, ACCENT_BRIGHT, ACCENT_SOFT, DANGER, INK, MUTED, OK, PULSE, RULE, SPINNER, SUBTEXT, SURFACE,
-    SURFACE_HI, WARN, WARN_BRIGHT,
+    SURFACE_HI, VERBS, WARN, WARN_BRIGHT,
 };
 
 /// Maximum visible rows of the multi-line composer before internal scrolling kicks in.
 const MAX_COMPOSER_ROWS: usize = 7;
+/// Most lines of a command or arguments the approval box shows.
+const APPROVAL_PREVIEW: usize = 6;
 
 pub fn draw(frame: &mut Frame, app: &mut App, lair: &Lair) {
     let area = frame.area();
@@ -38,70 +40,49 @@ pub fn draw(frame: &mut Frame, app: &mut App, lair: &Lair) {
         return;
     }
 
-    let inner_input_w = area.width.saturating_sub(4) as usize; // " ❯ " + right margin
-    let (wrapped_input, (cur_row, cur_col)) = app.input.visual_layout(inner_input_w);
-    let composer_rows = wrapped_input.len().clamp(1, MAX_COMPOSER_ROWS) as u16;
+    // Box borders (2) + " ❯ " (3) + a right margin (1).
+    let input_w = area.width.saturating_sub(6) as usize;
+    let (wrapped_input, (cur_row, cur_col)) = app.input.visual_layout(input_w);
+    let composer_h = wrapped_input.len().clamp(1, MAX_COMPOSER_ROWS) as u16 + 2;
 
-    // Inline approval card height (only visible when awaiting user confirmation in Ask mode)
-    let approval_h = app.pending_approval.as_ref().map_or(0, |a| approval_height(a, area.width as usize));
+    let focused = app.overlay.is_none() && app.pending_approval.is_none();
+    let mut palette = if focused { palette_lines(app, area.width as usize) } else { Vec::new() };
+    let status_h = u16::from(palette.is_empty());
+    // The transcript keeps at least one row; the approval box and the palette share what is left.
+    let mut room = area.height.saturating_sub(1 + composer_h + status_h + 1) as usize;
+    let approval = app.pending_approval.as_ref().map(|p| {
+        let lines =
+            approval_lines(p, app.approval_selected, area.width.saturating_sub(4) as usize, room.saturating_sub(2));
+        room = room.saturating_sub(lines.len() + 2);
+        lines
+    });
+    palette.truncate(room);
+    let approval_h = approval.as_ref().map_or(0, |l| l.len() as u16 + 2);
 
-    // Layout: [main canvas] [optional approval] [status/effort strip] [top rule] [composer] [bot rule] [footer]
     let chunks = Layout::default()
         .direction(Direction::Vertical)
         .constraints([
-            Constraint::Min(4),
+            Constraint::Min(1),
             Constraint::Length(approval_h),
             Constraint::Length(1),
-            Constraint::Length(1),
-            Constraint::Length(composer_rows),
-            Constraint::Length(1),
-            Constraint::Length(1),
+            Constraint::Length(composer_h),
+            Constraint::Length(palette.len() as u16),
+            Constraint::Length(status_h),
         ])
         .split(area);
 
-    let main_area = chunks[0];
-    let approval_area = chunks[1];
-    let status_area = chunks[2];
-    let top_rule_area = chunks[3];
-    let composer_area = chunks[4];
-    let bot_rule_area = chunks[5];
-    let footer_area = chunks[6];
-
-    // 1. Main canvas: either calm welcome hero or scrollable conversation transcript
-    if app.blocks.is_empty() {
-        render_welcome(frame, main_area, app);
-    } else {
-        render_transcript(frame, main_area, app);
+    render_transcript(frame, chunks[0], app);
+    if let (Some(pending), Some(lines)) = (app.pending_approval.as_ref(), approval) {
+        render_approval(frame, chunks[1], pending, lines, &app.sandbox_summary);
+    }
+    render_activity(frame, chunks[2], app);
+    render_composer(frame, chunks[3], app, &wrapped_input, cur_row, cur_col);
+    frame.render_widget(Paragraph::new(palette), chunks[4]);
+    if status_h > 0 {
+        render_status_line(frame, chunks[5], app);
     }
 
-    // 2. Inline approval card (if pending)
-    if let Some(pending) = app.pending_approval.as_ref()
-        && approval_area.height > 0
-    {
-        render_approval(frame, approval_area, pending, &app.sandbox_summary);
-    }
-
-    // 3. Status + right-aligned effort strip directly above the top composer divider
-    render_status_strip(frame, status_area, app);
-
-    // 4. Full-width hairline dividers framing the composer
-    let rstyle = theme::rule_style(app.pending_approval.is_some(), app.is_busy());
-    let rule_line = Line::from(Span::styled("─".repeat(area.width as usize), rstyle));
-    frame.render_widget(Paragraph::new(rule_line.clone()), top_rule_area);
-    frame.render_widget(Paragraph::new(rule_line), bot_rule_area);
-
-    // 5. Multi-line composer + exact cursor positioning
-    render_composer(frame, composer_area, app, &wrapped_input, cur_row, cur_col);
-
-    // 6. Footer mode & model telemetry strip
-    render_footer(frame, footer_area, app);
-
-    // 7. Floating `/` or `@` autocomplete palette (anchored cleanly above the top composer rule)
-    if app.overlay.is_none() && app.pending_approval.is_none() {
-        render_autocomplete(frame, area, top_rule_area.y, app);
-    }
-
-    // 8. Centered modal overlays (`/model`, `/resume`, `/status`, `/help`)
+    // Centered modal overlays (`/model`, `/resume`, `/status`, `/help`, `/prompt`)
     if let Some(overlay) = app.overlay.clone() {
         dim_backdrop(frame, area);
         match overlay {
@@ -114,6 +95,7 @@ pub fn draw(frame: &mut Frame, app: &mut App, lair: &Lair) {
             Overlay::Prompt { scroll } => render_prompt_modal(frame, area, app, lair, scroll),
         }
     }
+    theme::adapt(frame.buffer_mut());
 }
 
 /// Softly mutes cells behind a centered modal so floating dialogs read cleanly over dense code/chat.
@@ -128,123 +110,131 @@ fn dim_backdrop(frame: &mut Frame, area: Rect) {
     }
 }
 
-/// Renders the calm Claude Code-inspired welcome header with the pixel brand emblem.
-fn render_welcome(frame: &mut Frame, area: Rect, app: &App) {
-    if area.height < 4 {
-        return;
+/// Keeps the leading spans that fit in `max` columns, cutting the last one with `…`; returns them and their width.
+fn fit_spans(spans: Vec<Span<'static>>, max: usize) -> (Vec<Span<'static>>, usize) {
+    let mut out = Vec::new();
+    let mut used = 0;
+    for s in spans {
+        let w = s.width();
+        if used + w <= max {
+            used += w;
+            out.push(s);
+            continue;
+        }
+        let cut = truncate_display(&s.content, max - used);
+        used += cut.width();
+        if !cut.is_empty() {
+            out.push(Span::styled(cut, s.style));
+        }
+        break;
     }
-    let hero = Rect {
-        x: area.x.saturating_add(1),
-        y: area.y.saturating_add(1),
-        width: area.width.saturating_sub(2),
-        height: area.height.saturating_sub(1).min(4),
-    };
-    let cols = Layout::default()
-        .direction(Direction::Horizontal)
-        .constraints([Constraint::Length(12), Constraint::Min(10)])
-        .split(hero);
+    (out, used)
+}
 
+/// One row of the welcome box: `│ content… │`, `w` columns wide.
+fn boxed(content: Vec<Span<'static>>, w: usize) -> Line<'static> {
+    let border = Style::default().fg(RULE);
+    let inner = w.saturating_sub(4);
+    let (mut spans, used) = fit_spans(content, inner);
+    spans.insert(0, Span::styled("│ ", border));
+    spans.push(Span::raw(" ".repeat(inner - used)));
+    spans.push(Span::styled(" │", border));
+    Line::from(spans)
+}
+
+/// The welcome header: the first lines of the transcript, so it scrolls away as the chat grows.
+fn welcome_lines(app: &App, w: usize) -> Vec<Line<'static>> {
+    let w = w.max(20);
+    let border = Style::default().fg(RULE);
     let mascot = theme::mascot_lines(app.needs_animation(), app.tick);
-    frame.render_widget(Paragraph::new(mascot.to_vec()), cols[0]);
 
-    let info_w = cols[1].width as usize;
-
-    // Line 1: lair vX.Y.Z · ◆ backend (GPU)
-    let mut line1 = vec![
+    let mut title = vec![
         Span::styled("lair", theme::bold_ink()),
         Span::styled(format!(" v{}", env!("CARGO_PKG_VERSION")), theme::muted()),
     ];
-    let hw_badge = hardware_badge(app);
-    if !hw_badge.is_empty() {
-        line1.push(Span::styled("  ·  ", theme::muted()));
-        line1.push(Span::styled("◆ ", Style::default().fg(ACCENT)));
-        line1.push(Span::styled(truncate_display(&hw_badge, info_w.saturating_sub(18)), theme::subtext()));
+    let hw = hardware_badge(app);
+    if !hw.is_empty() {
+        title.push(Span::styled(format!("  ·  {hw}"), theme::muted()));
     }
 
-    // Line 2: Model with <effort> effort · status
     let (_, effort_name, effort_color) = theme::effort_badge(app.effort);
-    let mut line2 = vec![
-        Span::styled(truncate_display(&app.model, info_w.min(36)), theme::bold_accent()),
-        Span::styled(" with ", theme::subtext()),
-        Span::styled(format!("{effort_name} effort"), Style::default().fg(effort_color)),
-    ];
+    let entry = app.current_model_entry();
+    // The model name gives way first so where it runs stays readable.
+    let info_w = w.saturating_sub(15);
+    let mut model = vec![Span::styled(truncate_display(&app.model, (info_w / 2).max(16)), theme::bold_accent())];
+    let node = entry.and_then(|m| m.node.clone()).or_else(|| Some(app.node_name.clone()).filter(|n| !n.is_empty()));
+    if let Some(node) = node {
+        model.push(Span::styled(format!(" on {node}"), theme::subtext()));
+    }
+    model.push(Span::styled(" · ", theme::muted()));
+    model.push(Span::styled(format!("{effort_name} effort"), Style::default().fg(effort_color)));
     match &app.warm {
         WarmStatus::Loading(_) => {
             let spin = SPINNER[(app.tick as usize) % SPINNER.len()];
-            line2.push(Span::styled(format!("  ·  {spin} loading…"), Style::default().fg(WARN)));
+            model.push(Span::styled(format!(" · {spin} loading…"), theme::warn()));
         }
-        WarmStatus::Error(e) => {
-            line2.push(Span::styled(format!("  ·  {}", truncate_display(e, 28)), theme::danger()));
-        }
+        WarmStatus::Error(e) => model.push(Span::styled(format!(" · {e}"), theme::danger())),
         WarmStatus::Ready | WarmStatus::Idle => {
             if app.model == AUTO {
                 let n = app.models_cache.iter().filter(|m| !m.embedding).count();
-                line2.push(Span::styled(format!("  ·  {n} models available"), theme::muted()));
-            } else if let Some(entry) = app.current_model_entry() {
-                let dot = if entry.loaded { ("● loaded", OK) } else { ("○ ready", MUTED) };
-                line2.push(Span::styled("  ·  ", theme::muted()));
-                line2.push(Span::styled(dot.0, Style::default().fg(dot.1)));
+                model.push(Span::styled(format!(" · {n} models"), theme::muted()));
+            } else if let Some(entry) = entry {
+                let (dot, color) = if entry.loaded { ("● loaded", OK) } else { ("○ ready", MUTED) };
+                model.push(Span::styled(" · ", theme::muted()));
+                model.push(Span::styled(dot, Style::default().fg(color)));
                 if entry.ctx > 0 {
-                    line2.push(Span::styled(format!(" · {} ctx", theme::format_ctx(entry.ctx)), theme::muted()));
+                    model.push(Span::styled(format!(" · {} ctx", theme::format_ctx(entry.ctx)), theme::muted()));
                 }
             }
         }
     }
 
-    // Line 3: ~/workspace (git branch) · peers
-    let mut line3 =
-        vec![Span::styled(truncate_display(&app.workspace_short, info_w.saturating_sub(20)), theme::muted())];
+    // A long path keeps its end, the folder you are in.
+    let path = &app.workspace_short;
+    let keep = info_w.saturating_sub(app.git_branch.as_ref().map_or(0, |b| b.width() + 4)).max(12);
+    let path = if path.width() > keep {
+        let tail: String = path.chars().rev().take(keep - 1).collect::<Vec<_>>().into_iter().rev().collect();
+        format!("…{tail}")
+    } else {
+        path.clone()
+    };
+    let mut place = vec![Span::styled(path, theme::subtext())];
     if let Some(branch) = &app.git_branch {
-        line3.push(Span::styled("  ⎇ ", Style::default().fg(ACCENT_SOFT)));
-        line3.push(Span::styled(truncate_display(branch, 24), Style::default().fg(ACCENT_SOFT)));
+        place.push(Span::styled(format!("  ⎇ {branch}"), theme::accent_soft()));
     }
 
-    let line4 = hud_spans(app, info_w);
-    frame.render_widget(
-        Paragraph::new(vec![Line::from(line1), Line::from(line2), Line::from(line3), Line::from(line4)]),
-        cols[1],
-    );
+    let key = |k: &'static str| Span::styled(k, theme::accent_soft());
+    let text = |t: &'static str| Span::styled(t, theme::muted());
+    let tips = [
+        vec![key("/"), text(" commands  "), key("@"), text(" mention a file  "), key("?"), text(" shortcuts")],
+        vec![key("shift+tab"), text(" switches agent, auto and chat modes")],
+        vec![key("ctrl+p"), text(" picks a model  "), key("ctrl+r"), text(" resumes a chat")],
+    ];
+
+    let mut lines = vec![Line::from(Span::styled(format!("╭{}╮", "─".repeat(w - 2)), border))];
+    for (art, info) in mascot.into_iter().zip([title, model, place]) {
+        let mut row = art.spans;
+        row.push(Span::raw(" "));
+        row.extend(info);
+        lines.push(boxed(row, w));
+    }
+    lines.push(boxed(Vec::new(), w));
+    for tip in tips {
+        let mut row = vec![Span::raw(" ")];
+        row.extend(tip);
+        lines.push(boxed(row, w));
+    }
+    lines.push(Line::from(Span::styled(format!("╰{}╯", "─".repeat(w - 2)), border)));
+    lines
 }
 
-/// Renders the compact top chrome + cached visible transcript window + minimal scrollbar.
-fn render_transcript(frame: &mut Frame, area: Rect, app: &mut App) {
-    let layout = Layout::default()
-        .direction(Direction::Vertical)
-        .constraints([Constraint::Length(1), Constraint::Length(1), Constraint::Min(1)])
-        .split(area);
-
-    // Compact 1-row top chrome bar
-    let top = layout[0];
-    let left_label = if app.conv_title.is_empty() { &app.workspace_short } else { &app.conv_title };
-    let mut right = hud_spans(app, (top.width as usize).saturating_sub(24));
-    right.push(Span::raw(" "));
-    let right_w: usize = right.iter().map(Span::width).sum();
-    let left_budget = (top.width as usize).saturating_sub(right_w + 12);
-
-    let left_spans = vec![
-        Span::styled(" ◆ ", Style::default().fg(ACCENT)),
-        Span::styled("lair", theme::bold_ink()),
-        Span::styled("  ", Style::default()),
-        Span::styled(truncate_display(left_label, left_budget), theme::subtext()),
-    ];
-    let left_w: usize = left_spans.iter().map(Span::width).sum();
-    let gap = (top.width as usize).saturating_sub(left_w + right_w);
-    let mut top_spans = left_spans;
-    top_spans.push(Span::raw(" ".repeat(gap)));
-    top_spans.extend(right);
-    frame.render_widget(Paragraph::new(Line::from(top_spans)), top);
-
-    // Subtle hairline separator under top chrome
-    frame.render_widget(
-        Paragraph::new(Line::from(Span::styled("─".repeat(area.width as usize), Style::default().fg(RULE)))),
-        layout[1],
-    );
-
-    // Scrollable transcript viewport — ONLY slices visible lines from cached blocks!
-    let view = layout[2];
+/// Renders the visible window of the welcome header and the cached transcript, plus a minimal scrollbar.
+fn render_transcript(frame: &mut Frame, view: Rect, app: &mut App) {
     let text_w = view.width.saturating_sub(2) as usize;
     let view_h = view.height as usize;
-    let (visible, total, max_scroll) = app.visible_transcript(text_w, view_h);
+    // Built per frame (a dozen lines) since it animates; the history itself comes from the block caches.
+    let header = welcome_lines(app, text_w);
+    let (visible, total, max_scroll) = app.visible_transcript(text_w, view_h, header);
 
     let text_area = Rect { width: view.width.saturating_sub(1), ..view };
     frame.render_widget(Paragraph::new(visible), text_area);
@@ -261,349 +251,301 @@ fn render_transcript(frame: &mut Frame, area: Rect, app: &mut App) {
     }
 }
 
-fn approval_height(pending: &PendingApproval, width: usize) -> u16 {
-    let preview_lines = approval_preview_lines(pending, width).len();
-    // top border + header + preview + action bar + bottom border
-    (preview_lines + 4).clamp(4, 10) as u16
+/// The approval box's content: what will run, exactly, then the three numbered choices. Fits `room` rows.
+fn approval_lines(pending: &PendingApproval, selected: usize, w: usize, room: usize) -> Vec<Line<'static>> {
+    let mut lines = Vec::new();
+    if room >= 5 {
+        let mut head = vec![Span::styled(pending.label.clone(), theme::bold_ink())];
+        if !pending.subject.is_empty() && pending.name != "run_command" {
+            head.push(Span::styled(format!("  {}", pending.subject), theme::bold_accent()));
+        }
+        lines.push(Line::from(fit_spans(head, w).0));
+        let mut preview = approval_preview(pending, w);
+        let limit = (room - 5).min(APPROVAL_PREVIEW);
+        if preview.len() > limit {
+            let more = preview.len() - limit.saturating_sub(1);
+            preview.truncate(limit.saturating_sub(1));
+            if limit > 0 {
+                preview.push(Line::from(Span::styled(format!("… +{more} more lines"), theme::muted())));
+            }
+        }
+        lines.extend(preview);
+        lines.push(Line::default());
+    }
+    let choices = ["Allow once".to_owned(), format!("Allow {} for this chat", pending.name), "Deny  (esc)".to_owned()];
+    for (i, choice) in choices.into_iter().enumerate() {
+        let active = i == selected;
+        let (mark, style) = if active {
+            ("❯ ", Style::default().fg(ACCENT_BRIGHT).add_modifier(Modifier::BOLD))
+        } else {
+            ("  ", theme::subtext())
+        };
+        let row = vec![
+            Span::styled(mark, Style::default().fg(ACCENT_BRIGHT)),
+            Span::styled(format!("{}. ", i + 1), if active { style } else { theme::muted() }),
+            Span::styled(choice, style),
+        ];
+        lines.push(Line::from(fit_spans(row, w).0));
+    }
+    lines
 }
 
-fn approval_preview_lines(pending: &PendingApproval, width: usize) -> Vec<Line<'static>> {
-    if pending.name == "edit_file"
-        && let (Some(find), Some(replace)) = (
-            pending.arguments.get("find").and_then(Value::as_str),
-            pending.arguments.get("replace").and_then(Value::as_str),
-        )
-    {
-        return render_mini_diff(find, replace, width.saturating_sub(4), 1, 2);
+/// The exact command, diff, or arguments a tool call wants to run with.
+fn approval_preview(pending: &PendingApproval, w: usize) -> Vec<Line<'static>> {
+    let args = &pending.arguments;
+    let str_arg = |k: &str| args.get(k).and_then(Value::as_str);
+    match (pending.name.as_str(), str_arg("command"), str_arg("find"), str_arg("replace"), str_arg("content")) {
+        ("run_command", Some(cmd), ..) => {
+            let first = vec![Span::styled("$ ", Style::default().fg(WARN_BRIGHT).add_modifier(Modifier::BOLD))];
+            wrap_plain(cmd, w, theme::ink(), first, vec![Span::raw("  ")])
+        }
+        ("edit_file", _, Some(find), Some(replace), _) => render_mini_diff(find, replace, w, 0, APPROVAL_PREVIEW),
+        ("write_file", .., Some(content)) => render_mini_diff("", content, w, 0, APPROVAL_PREVIEW),
+        _ => {
+            let pretty = serde_json::to_string_pretty(args).unwrap_or_default();
+            if pretty.is_empty() || pretty == "{}" {
+                return Vec::new();
+            }
+            pretty.lines().map(|l| Line::from(Span::styled(truncate_display(l, w), theme::subtext()))).collect()
+        }
     }
-    if pending.name == "run_command"
-        && let Some(cmd) = pending.arguments.get("command").and_then(Value::as_str)
-    {
-        return vec![Line::from(vec![
-            Span::styled(" $ ", Style::default().fg(WARN_BRIGHT).add_modifier(Modifier::BOLD)),
-            Span::styled(truncate_display(cmd, width.saturating_sub(10)), Style::default().fg(INK).bg(SURFACE_HI)),
-        ])];
-    }
-    let pretty = serde_json::to_string(&pending.arguments).unwrap_or_default();
-    if pretty.is_empty() || pretty == "{}" {
-        return Vec::new();
-    }
-    vec![Line::from(vec![
-        Span::raw(" "),
-        Span::styled(truncate_display(&pretty, width.saturating_sub(8)), theme::subtext()),
-    ])]
 }
 
-fn render_approval(frame: &mut Frame, area: Rect, pending: &PendingApproval, sandbox_summary: &str) {
+fn render_approval(
+    frame: &mut Frame,
+    area: Rect,
+    pending: &PendingApproval,
+    lines: Vec<Line<'static>>,
+    sandbox_summary: &str,
+) {
     let card_area = Rect { x: area.x.saturating_add(1), width: area.width.saturating_sub(2), ..area };
-    let title = if pending.name == "run_command" {
-        format!(" Allow action · sandbox: {sandbox_summary} ")
-    } else {
-        " Allow action ".to_owned()
-    };
-    let block = WidgetBlock::default()
+    let mut block = WidgetBlock::default()
         .borders(Borders::ALL)
         .border_type(BorderType::Rounded)
         .border_style(Style::default().fg(WARN))
-        .style(Style::default().bg(SURFACE))
-        .title(Span::styled(title, theme::bold_warn()));
+        .title(Span::styled(format!(" Allow {}? ", pending.name), theme::bold_warn()))
+        .title_bottom(Line::from(Span::styled(" ↑↓ enter · 1 2 3 · esc ", theme::muted())).right_aligned());
+    if pending.name == "run_command" {
+        block = block.title_bottom(Span::styled(format!(" sandbox: {sandbox_summary} "), theme::muted()));
+    }
     let inner = block.inner(card_area);
+    let inner = Rect { x: inner.x + 1, width: inner.width.saturating_sub(2), ..inner };
     frame.render_widget(Clear, card_area);
     frame.render_widget(block, card_area);
-
-    let mut lines = Vec::new();
-    let mut head = vec![
-        Span::styled(" ▸ ", Style::default().fg(WARN_BRIGHT)),
-        Span::styled(pending.label.clone(), theme::bold_ink()),
-    ];
-    if !pending.subject.is_empty() {
-        head.push(Span::styled(
-            format!("  {}", truncate_display(&pending.subject, inner.width.saturating_sub(20) as usize)),
-            theme::bold_accent(),
-        ));
-    }
-    lines.push(Line::from(head));
-    lines.extend(approval_preview_lines(pending, inner.width as usize));
-    lines.push(Line::from(vec![
-        Span::raw(" "),
-        Span::styled(" y / enter ", Style::default().fg(Color::Rgb(16, 20, 20)).bg(OK).add_modifier(Modifier::BOLD)),
-        Span::styled(" Allow once   ", theme::subtext()),
-        Span::styled(" a ", Style::default().fg(Color::Rgb(16, 20, 20)).bg(ACCENT).add_modifier(Modifier::BOLD)),
-        Span::styled(" Allow for chat   ", theme::subtext()),
-        Span::styled(" n / esc ", Style::default().fg(Color::Rgb(24, 16, 18)).bg(DANGER).add_modifier(Modifier::BOLD)),
-        Span::styled(" Deny", theme::subtext()),
-    ]));
     frame.render_widget(Paragraph::new(lines), inner);
 }
 
-/// Renders the 1-row status strip right above the composer divider, mirroring Claude Code's `● high · /effort`.
-fn render_status_strip(frame: &mut Frame, area: Rect, app: &App) {
-    let mut left: Vec<Span<'static>> = Vec::new();
+/// What the active turn is doing, as `✦ Verb… (12s · ↓ 340 tokens · esc to interrupt)`.
+fn activity_spans(app: &App) -> Vec<Span<'static>> {
+    if app.pending_approval.is_some() {
+        return vec![
+            Span::styled("◆ ", theme::warn()),
+            Span::styled("Waiting for your approval", Style::default().fg(WARN_BRIGHT)),
+            Span::styled(" (1 2 3 · esc denies)", theme::muted()),
+        ];
+    }
+    let Some(turn) = &app.active_turn else { return Vec::new() };
+    let elapsed = turn.started.elapsed();
+    let (glyph, verb, color) = if let Some(tool) = &turn.running_tool {
+        (SPINNER[(app.tick as usize) % SPINNER.len()], tool.clone(), WARN)
+    } else if turn.thinking_now {
+        (PULSE[(app.tick as usize / 2) % PULSE.len()], "Thinking".to_owned(), ACCENT_SOFT)
+    } else {
+        let verb = VERBS[(elapsed.as_secs() / 4) as usize % VERBS.len()];
+        (PULSE[(app.tick as usize / 2) % PULSE.len()], verb.to_owned(), ACCENT_BRIGHT)
+    };
+    let secs = elapsed.as_secs();
+    let mut meta = if secs < 60 { format!("{secs}s") } else { theme::format_duration(elapsed) };
+    let tokens = (turn.chars_received as f32 / 3.8) as usize;
+    if tokens > 0 {
+        meta.push_str(&format!(" · ↓ {} tokens", theme::format_count(tokens)));
+    }
+    meta.push_str(" · esc to interrupt");
+    vec![
+        Span::styled(format!("{glyph} "), Style::default().fg(color)),
+        Span::styled(format!("{verb}…"), Style::default().fg(color)),
+        Span::styled(format!(" ({meta})"), theme::muted()),
+    ]
+}
 
+/// The row above the composer: activity, a toast, or a scroll hint on the left; the live HUD on the right.
+fn render_activity(frame: &mut Frame, area: Rect, app: &App) {
+    let mut left = vec![Span::raw("  ")];
     if let Some((msg, color)) = app.active_toast() {
-        left.push(Span::raw("  "));
         left.push(Span::styled(msg.to_owned(), Style::default().fg(color)));
-    } else if let Some(turn) = &app.active_turn {
-        let pulse = PULSE[(app.tick as usize / 2) % PULSE.len()];
-        let elapsed = theme::format_duration(turn.started.elapsed());
-        left.push(Span::raw("  "));
-        if let Some(tool) = &turn.running_tool {
-            let spin = SPINNER[(app.tick as usize) % SPINNER.len()];
-            left.push(Span::styled(format!("{spin} "), Style::default().fg(WARN)));
-            left.push(Span::styled(format!("Running {tool}…"), Style::default().fg(WARN_BRIGHT)));
-            left.push(Span::styled(format!(" · {elapsed}"), theme::muted()));
-        } else if turn.thinking_now {
-            left.push(Span::styled(format!("{pulse} "), Style::default().fg(ACCENT_SOFT)));
-            left.push(Span::styled("Thinking…", Style::default().fg(ACCENT_SOFT)));
-            left.push(Span::styled(format!(" {elapsed}"), theme::muted()));
-        } else {
-            left.push(Span::styled(format!("{pulse} "), Style::default().fg(ACCENT_BRIGHT)));
-            left.push(Span::styled("Generating…", Style::default().fg(ACCENT_BRIGHT)));
-            let live = turn.live_tps();
-            if live > 0.0 {
-                left.push(Span::styled(format!(" ~{live:.1} tok/s"), theme::subtext()));
-            }
-            left.push(Span::styled(format!(" · {elapsed}"), theme::muted()));
-        }
-        left.push(Span::styled("  ·  esc to stop", theme::muted()));
+    } else if app.is_busy() || app.pending_approval.is_some() {
+        left.extend(activity_spans(app));
     } else if let WarmStatus::Loading(m) = &app.warm {
         let spin = SPINNER[(app.tick as usize) % SPINNER.len()];
-        left.push(Span::raw("  "));
-        left.push(Span::styled(format!("{spin} "), Style::default().fg(WARN)));
-        let fitted = truncate_display(m, 36);
-        let tail = if fitted.ends_with('…') { "" } else { "…" };
-        left.push(Span::styled(format!("Loading {fitted}{tail}"), theme::subtext()));
+        left.push(Span::styled(format!("{spin} "), theme::warn()));
+        left.push(Span::styled(format!("Loading {m}…"), theme::subtext()));
     } else if !app.auto_follow && app.last_total_lines > app.last_viewport_h {
         let below = app.last_total_lines.saturating_sub(app.scroll + app.last_viewport_h);
         if below > 0 {
-            left.push(Span::raw("  "));
-            left.push(Span::styled(format!("↓ {below} lines below · End to jump"), Style::default().fg(ACCENT)));
+            left.push(Span::styled(format!("↓ {below} lines below · ctrl+end to jump"), theme::accent()));
         }
     }
-
-    // Right side: optional context % pill + Claude Code-style `● high · /effort`
-    let mut right: Vec<Span<'static>> = Vec::new();
-    let pct = app.context_pct();
-    if pct > 0 {
-        let pct_color = if pct >= 85 {
-            DANGER
-        } else if pct >= 60 {
-            WARN
-        } else {
-            SUBTEXT
-        };
-        right.push(Span::styled("ctx ", theme::muted()));
-        right.push(Span::styled(theme::ctx_bar(pct), Style::default().fg(pct_color)));
-        right.push(Span::styled("  ·  ", theme::muted()));
-    }
-    let (dot, effort_name, effort_color) = theme::effort_badge(app.effort);
-    right.push(Span::styled(format!("{dot} "), Style::default().fg(effort_color)));
-    right.push(Span::styled(effort_name, Style::default().fg(SUBTEXT)));
-    right.push(Span::styled(" · /effort ", theme::muted()));
-
-    let left_w: usize = left.iter().map(Span::width).sum();
-    let right_w: usize = right.iter().map(Span::width).sum();
     let total_w = area.width as usize;
+    let (left, left_w) = fit_spans(left, total_w);
+    let mut right = hud_spans(app, total_w.saturating_sub(left_w + 3));
+    right.push(Span::raw(" "));
+    let right_w: usize = right.iter().map(Span::width).sum();
 
-    let mut spans = Vec::new();
-    if left_w + right_w < total_w {
-        spans.extend(left);
+    let mut spans = left;
+    if left_w + right_w <= total_w {
         spans.push(Span::raw(" ".repeat(total_w - left_w - right_w)));
-        spans.extend(right);
-    } else {
-        // Keep right effort pill intact if terminal is narrow
-        let pad = total_w.saturating_sub(right_w);
-        spans.push(Span::raw(" ".repeat(pad)));
         spans.extend(right);
     }
     frame.render_widget(Paragraph::new(Line::from(spans)), area);
 }
 
 fn render_composer(frame: &mut Frame, area: Rect, app: &App, wrapped: &[String], cur_row: usize, cur_col: usize) {
-    let view_h = area.height as usize;
+    let block = WidgetBlock::default()
+        .borders(Borders::ALL)
+        .border_type(BorderType::Rounded)
+        .border_style(theme::rule_style(app.pending_approval.is_some(), app.is_busy()));
+    let inner = block.inner(area);
+    frame.render_widget(block, area);
+
+    let view_h = inner.height as usize;
     let scroll_row = if cur_row >= view_h { cur_row + 1 - view_h } else { 0 };
-    let caret_color = if app.pending_approval.is_some() { WARN } else { ACCENT_BRIGHT };
+    let caret = Style::default().fg(if app.pending_approval.is_some() { WARN } else { ACCENT_BRIGHT });
+    let caret = caret.add_modifier(Modifier::BOLD);
 
     let mut lines = Vec::with_capacity(view_h);
     if app.input.is_empty() {
         let placeholder = if app.blocks.is_empty() {
-            "Try \"explain this repository\"  ·  / for commands  ·  @ for files"
+            "Ask anything, or try \"explain this repository\""
         } else {
-            "Reply…  (shift+enter for newline, / for commands, @ for files)"
+            "Reply…  (shift+enter for a new line)"
         };
-        let avail = area.width.saturating_sub(4) as usize;
+        let avail = inner.width.saturating_sub(4) as usize;
         lines.push(Line::from(vec![
-            Span::styled(" ❯ ", Style::default().fg(caret_color).add_modifier(Modifier::BOLD)),
+            Span::styled(" ❯ ", caret),
             Span::styled(truncate_display(placeholder, avail), theme::muted()),
         ]));
     } else {
         for (idx, row) in wrapped.iter().skip(scroll_row).take(view_h).enumerate() {
-            let prefix = if scroll_row + idx == 0 {
-                Span::styled(" ❯ ", Style::default().fg(caret_color).add_modifier(Modifier::BOLD))
-            } else {
-                Span::styled(" · ", theme::muted())
-            };
+            let prefix = if scroll_row + idx == 0 { Span::styled(" ❯ ", caret) } else { Span::raw("   ") };
             lines.push(Line::from(vec![prefix, Span::styled(row.clone(), theme::ink())]));
         }
     }
-    frame.render_widget(Paragraph::new(lines), area);
+    frame.render_widget(Paragraph::new(lines), inner);
 
-    // Place the terminal cursor inside the composer when no modal or approval bar owns focus.
+    // Place the terminal cursor inside the composer when no modal or approval box owns focus.
     if app.overlay.is_none() && app.pending_approval.is_none() {
-        let cx = area.x + 3 + (cur_col as u16).min(area.width.saturating_sub(4));
-        let cy = area.y + (cur_row.saturating_sub(scroll_row) as u16).min(area.height.saturating_sub(1));
+        let cx = inner.x + 3 + (cur_col as u16).min(inner.width.saturating_sub(4));
+        let cy = inner.y + (cur_row.saturating_sub(scroll_row) as u16).min(inner.height.saturating_sub(1));
         frame.set_cursor_position((cx, cy));
     }
 }
 
-/// Renders the footer line below the composer divider, mirroring Claude Code's mode hint + live speed.
-fn render_footer(frame: &mut Frame, area: Rect, app: &App) {
-    let (icon, mode_name, mode_color) = app.mode.label();
-    let mut left = vec![
-        Span::raw("  "),
-        Span::styled(format!("{icon} {mode_name}"), Style::default().fg(mode_color).add_modifier(Modifier::BOLD)),
-        Span::styled(" (shift+tab to cycle)", theme::muted()),
-    ];
-    if area.width >= 76 {
-        left.push(Span::styled(" · /model · /help", theme::muted()));
-    }
-
-    let mut right: Vec<Span<'static>> = Vec::new();
-    if area.width >= 60 {
-        let max_model = if area.width >= 110 { 36 } else { 24 };
-        let model_short = truncate_display(&app.model, max_model);
-        right.push(Span::styled(model_short, theme::subtext()));
-        let tps = if app.last_tps > 0.0 { app.last_tps } else { app.current_model_entry().map_or(0.0, |m| m.tps) };
-        if tps > 0.0 {
-            right.push(Span::styled(format!(" · {tps:.0} t/s"), theme::accent()));
-        }
-        right.push(Span::raw(" "));
-    }
-
-    // What left this machine, always in view; on a narrow footer it shrinks to fit, down to its icon.
-    let (badge, left_machine) = crate::egress::badge(&crate::egress::tally());
-    let room = (area.width as usize)
-        .saturating_sub(left.iter().map(Span::width).sum::<usize>() + right.iter().map(Span::width).sum::<usize>() + 4);
-    if room > 0 {
-        let fit = badge.width() <= room || room >= 12;
-        let badge = if fit { truncate_display(&badge, room) } else { badge.chars().take(1).collect() };
-        let style = if left_machine { theme::warn() } else { theme::accent() };
-        let sep = if right.is_empty() { " " } else { " · " };
-        right.splice(0..0, [Span::styled(badge, style), Span::styled(sep, theme::muted())]);
-    }
-
-    let left_w: usize = left.iter().map(Span::width).sum();
-    let right_w: usize = right.iter().map(Span::width).sum();
-    let total_w = area.width as usize;
-
-    let mut spans = left;
-    if left_w + right_w < total_w {
-        spans.push(Span::raw(" ".repeat(total_w - left_w - right_w)));
-        spans.extend(right);
-    }
-    frame.render_widget(Paragraph::new(Line::from(spans)), area);
-}
-
-/// Renders the floating `/` command or `@` file autocomplete palette right above the composer.
-fn render_autocomplete(frame: &mut Frame, full: Rect, top_rule_y: u16, app: &App) {
-    if top_rule_y < 4 {
-        return;
-    }
-
+/// The `/` command or `@` file palette shown under the composer, one row per match.
+fn palette_lines(app: &App, w: usize) -> Vec<Line<'static>> {
+    let row = |active: bool, name: String, name_w: usize, desc: &str| {
+        let name_style =
+            if active { Style::default().fg(ACCENT_BRIGHT).add_modifier(Modifier::BOLD) } else { theme::ink() };
+        let mark = Span::styled(if active { "  ❯ " } else { "    " }, Style::default().fg(ACCENT_BRIGHT));
+        let name = truncate_display(&name, name_w);
+        let gap = " ".repeat(name_w.saturating_sub(name.width()) + 2);
+        let spans = vec![
+            mark,
+            Span::styled(name, name_style),
+            Span::raw(gap),
+            Span::styled(desc.to_owned(), if active { theme::subtext() } else { theme::muted() }),
+        ];
+        Line::from(fit_spans(spans, w.saturating_sub(1)).0)
+    };
     if let Some(q) = app.input.slash_query() {
         let matches = filter_commands(q);
-        if matches.is_empty() {
-            return;
-        }
-        let shown = matches.len().min(MAX_POPUP_ITEMS);
-        let box_h = (shown + 2) as u16;
-        let box_w = full.width.saturating_sub(4).clamp(32, 72);
-        let popup = Rect { x: full.x + 2, y: top_rule_y.saturating_sub(box_h), width: box_w, height: box_h };
-        let block = WidgetBlock::default()
-            .borders(Borders::ALL)
-            .border_type(BorderType::Rounded)
-            .border_style(Style::default().fg(ACCENT))
-            .style(Style::default().bg(SURFACE))
-            .title(Span::styled(" Commands · tab complete · enter run ", theme::accent()));
-        let inner = block.inner(popup);
-        frame.render_widget(Clear, popup);
-        frame.render_widget(block, popup);
-
         let sel = app.popup_selected.min(matches.len().saturating_sub(1));
-        let start = if sel >= shown { sel + 1 - shown } else { 0 };
-        let mut lines = Vec::with_capacity(shown);
-        for (i, cmd) in matches.iter().enumerate().skip(start).take(shown) {
-            let active = i == sel;
-            let bg = if active { SURFACE_HI } else { SURFACE };
-            let name_col =
-                if cmd.args.is_empty() { format!("/{}", cmd.name) } else { format!("/{} {}", cmd.name, cmd.args) };
-            let fitted_name = truncate_display(&name_col, 24);
-            let name_w = UnicodeWidthStr::width(fitted_name.as_str());
-            let gutter = 26usize.saturating_sub(name_w);
-            let desc_w = (inner.width as usize).saturating_sub(3 + name_w + gutter + 1);
-            let desc = truncate_display(cmd.desc, desc_w);
-            let used = 3 + name_w + gutter + UnicodeWidthStr::width(desc.as_str());
-            let pad = (inner.width as usize).saturating_sub(used);
-            lines.push(Line::from(vec![
-                Span::styled(if active { " ▸ " } else { "   " }, Style::default().fg(ACCENT_BRIGHT).bg(bg)),
-                Span::styled(
-                    fitted_name,
-                    Style::default().fg(if active { ACCENT_BRIGHT } else { INK }).bg(bg).add_modifier(if active {
-                        Modifier::BOLD
-                    } else {
-                        Modifier::empty()
-                    }),
-                ),
-                Span::styled(" ".repeat(gutter), Style::default().bg(bg)),
-                Span::styled(desc, Style::default().fg(if active { INK } else { SUBTEXT }).bg(bg)),
-                Span::styled(" ".repeat(pad), Style::default().bg(bg)),
-            ]));
-        }
-        frame.render_widget(Paragraph::new(lines), inner);
-        return;
+        let start = (sel + 1).saturating_sub(MAX_POPUP_ITEMS);
+        let name_w = (w / 3).clamp(12, 30);
+        return matches
+            .iter()
+            .enumerate()
+            .skip(start)
+            .take(MAX_POPUP_ITEMS)
+            .map(|(i, c)| {
+                let name = if c.args.is_empty() { format!("/{}", c.name) } else { format!("/{} {}", c.name, c.args) };
+                row(i == sel, name, name_w, c.desc)
+            })
+            .collect();
     }
-
     if let Some((_, q)) = app.input.mention_query() {
         let matches = filter_files(&app.workspace_files, q);
-        if matches.is_empty() {
-            return;
-        }
-        let shown = matches.len().min(MAX_POPUP_ITEMS);
-        let box_h = (shown + 2) as u16;
-        let box_w = full.width.saturating_sub(4).clamp(32, 68);
-        let popup = Rect { x: full.x + 2, y: top_rule_y.saturating_sub(box_h), width: box_w, height: box_h };
-        let block = WidgetBlock::default()
-            .borders(Borders::ALL)
-            .border_type(BorderType::Rounded)
-            .border_style(Style::default().fg(ACCENT_SOFT))
-            .style(Style::default().bg(SURFACE))
-            .title(Span::styled(" Workspace files · tab / enter to insert ", theme::accent_soft()));
-        let inner = block.inner(popup);
-        frame.render_widget(Clear, popup);
-        frame.render_widget(block, popup);
-
         let sel = app.popup_selected.min(matches.len().saturating_sub(1));
-        let mut lines = Vec::with_capacity(shown);
-        for (i, path) in matches.iter().enumerate().take(shown) {
-            let active = i == sel;
-            let bg = if active { SURFACE_HI } else { SURFACE };
-            let shown_path = truncate_display(path, inner.width.saturating_sub(5) as usize);
-            let pad = (inner.width as usize).saturating_sub(3 + UnicodeWidthStr::width(shown_path.as_str()));
-            lines.push(Line::from(vec![
-                Span::styled(if active { " ▸ " } else { "   " }, Style::default().fg(ACCENT_SOFT).bg(bg)),
-                Span::styled(
-                    shown_path,
-                    Style::default().fg(if active { ACCENT_BRIGHT } else { INK }).bg(bg).add_modifier(if active {
-                        Modifier::BOLD
-                    } else {
-                        Modifier::empty()
-                    }),
-                ),
-                Span::styled(" ".repeat(pad), Style::default().bg(bg)),
-            ]));
-        }
-        frame.render_widget(Paragraph::new(lines), inner);
+        return matches.iter().enumerate().map(|(i, p)| row(i == sel, format!("@{p}"), w, "")).collect();
     }
+    Vec::new()
+}
+
+/// Joins `(priority, spans)` parts with ` · `, dropping the highest priority numbers first until they fit `max_w`.
+fn fit_parts(mut parts: Vec<(u8, Vec<Span<'static>>)>, max_w: usize) -> Vec<Span<'static>> {
+    let width = |parts: &[(u8, Vec<Span>)]| -> usize {
+        parts.iter().flat_map(|(_, s)| s).map(Span::width).sum::<usize>() + 3 * parts.len().saturating_sub(1)
+    };
+    while width(&parts) > max_w && parts.len() > 1 {
+        let Some(drop) = parts.iter().enumerate().max_by_key(|(_, (p, _))| *p).map(|(i, _)| i) else { break };
+        parts.remove(drop);
+    }
+    let mut spans = Vec::new();
+    for (i, (_, part)) in parts.into_iter().enumerate() {
+        if i > 0 {
+            spans.push(Span::styled(" · ", theme::muted()));
+        }
+        spans.extend(part);
+    }
+    fit_spans(spans, max_w).0
+}
+
+/// The row under the composer: mode, model, effort, context, what left the machine, sandbox; `? for shortcuts`.
+fn render_status_line(frame: &mut Frame, area: Rect, app: &App) {
+    let total_w = area.width as usize;
+    let (icon, mode_name, mode_color) = app.mode.label();
+    let mut parts = vec![
+        (
+            0,
+            vec![Span::styled(
+                format!("{icon} {mode_name}"),
+                Style::default().fg(mode_color).add_modifier(Modifier::BOLD),
+            )],
+        ),
+        (6, vec![Span::styled("shift+tab", theme::muted())]),
+        (1, vec![Span::styled(truncate_display(&app.model, 32), theme::subtext())]),
+    ];
+    let (dot, effort_name, effort_color) = theme::effort_badge(app.effort);
+    parts.push((5, vec![Span::styled(format!("{dot} {effort_name}"), Style::default().fg(effort_color))]));
+    let pct = app.context_pct();
+    if pct > 0 {
+        let color = match pct {
+            85.. => DANGER,
+            60.. => WARN,
+            _ => SUBTEXT,
+        };
+        parts.push((
+            2,
+            vec![Span::styled("ctx ", theme::muted()), Span::styled(theme::ctx_bar(pct), Style::default().fg(color))],
+        ));
+    }
+    // What left this machine stays in view longest after the mode and model.
+    let (badge, left_machine) = crate::egress::badge(&crate::egress::tally());
+    parts.push((3, vec![Span::styled(badge, if left_machine { theme::warn() } else { theme::accent() })]));
+    if app.mode.uses_agent() {
+        parts.push((7, vec![Span::styled(format!("sandbox {}", app.sandbox_summary), theme::muted())]));
+    }
+
+    let help = "? for shortcuts ";
+    let show_help = total_w >= 50;
+    let budget = total_w.saturating_sub(2 + if show_help { help.width() + 2 } else { 0 });
+    let mut spans = vec![Span::raw("  ")];
+    spans.extend(fit_parts(parts, budget));
+    if show_help {
+        let used: usize = spans.iter().map(Span::width).sum();
+        spans.push(Span::raw(" ".repeat(total_w.saturating_sub(used + help.width()))));
+        spans.push(Span::styled(help, theme::muted()));
+    }
+    frame.render_widget(Paragraph::new(Line::from(spans)), area);
 }
 
 fn centered_rect(area: Rect, width_pct: u16, max_w: u16, max_h: u16) -> Rect {
@@ -926,78 +868,73 @@ fn render_status_modal(frame: &mut Frame, area: Rect, app: &App, lair: &Lair) {
     frame.render_widget(Paragraph::new(lines), inner);
 }
 
+/// Keyboard shortcuts, as `(keys, what they do)`.
+const SHORTCUTS: &[(&str, &str)] = &[
+    ("enter", "send, or run a /command"),
+    ("shift+enter", "new line (also alt+enter, ctrl+j)"),
+    ("↑ / ↓", "move in the draft, then prompt history"),
+    ("/  @", "command palette · mention a file"),
+    ("shift+tab", "cycle agent, auto and chat mode"),
+    ("alt+e", "cycle reasoning effort"),
+    ("ctrl+p / ctrl+r", "switch model · resume a chat"),
+    ("ctrl+o", "expand the latest tool output"),
+    ("ctrl+t", "expand or collapse all of them"),
+    ("ctrl+y", "copy the last reply"),
+    ("ctrl+n / ctrl+l", "new chat · redraw the screen"),
+    ("pgup / pgdn", "scroll (or the mouse wheel)"),
+    ("ctrl+end", "jump to the latest line"),
+    ("esc", "interrupt the reply · close"),
+    ("ctrl+c", "clear, interrupt, twice to exit"),
+    ("ctrl+d", "exit when the input is empty"),
+    ("1 2 3 / ↑↓ enter", "answer an approval (also y a n)"),
+];
+
 fn render_help_modal(frame: &mut Frame, area: Rect) {
-    let modal = centered_rect(area, 82, 80, 22);
+    let two_cols = area.width >= 130;
+    let rows = if two_cols { SHORTCUTS.len().max(COMMANDS.len()) } else { SHORTCUTS.len() + COMMANDS.len() + 2 };
+    let modal = centered_rect(area, 90, 116, rows as u16 + 5);
     let block = WidgetBlock::default()
         .borders(Borders::ALL)
         .border_type(BorderType::Rounded)
         .border_style(Style::default().fg(ACCENT_SOFT))
         .style(Style::default().bg(SURFACE))
-        .title(Span::styled(
-            " lair TUI · Shortcuts & Commands ",
-            Style::default().fg(ACCENT_SOFT).add_modifier(Modifier::BOLD),
-        ));
+        .title(Span::styled(" Shortcuts ", Style::default().fg(ACCENT_SOFT).add_modifier(Modifier::BOLD)))
+        .title_bottom(Line::from(Span::styled(" esc to close ", theme::muted())).right_aligned());
     let inner = block.inner(modal);
     frame.render_widget(Clear, modal);
     frame.render_widget(block, modal);
 
-    let cols = Layout::default()
-        .direction(Direction::Horizontal)
-        .constraints([Constraint::Percentage(50), Constraint::Percentage(50)])
-        .split(inner);
-
-    let row = |k: &str, v: &str| {
-        Line::from(vec![
-            Span::styled(format!(" {:<14}", k), theme::bold_accent()),
+    let row = |k: String, v: &str, key_w: usize, w: usize| {
+        let k = truncate_display(&k, key_w);
+        let gap = " ".repeat(key_w.saturating_sub(k.width()) + 1);
+        let spans = vec![
+            Span::raw(" "),
+            Span::styled(k, theme::bold_accent()),
+            Span::raw(gap),
             Span::styled(v.to_owned(), theme::subtext()),
-        ])
+        ];
+        Line::from(fit_spans(spans, w).0)
     };
-
-    let keys = vec![
-        Line::from(Span::styled(" Keybindings", theme::bold_ink())),
-        Line::default(),
-        row("Enter", "Send message / run command"),
-        row("Shift+Enter", "Insert newline (also Ctrl+J)"),
-        row("Shift+Tab", "Cycle Agent / Auto / Chat mode"),
-        row("Alt+E", "Cycle reasoning effort"),
-        row("Ctrl+P", "Switch model (/model)"),
-        row("Ctrl+R", "Resume saved chat (/resume)"),
-        row("Ctrl+T", "Expand / collapse thinking"),
-        row("Ctrl+Y", "Copy last reply (OSC 52)"),
-        row("Ctrl+N", "Start a new conversation"),
-        row("Ctrl+L", "Redraw terminal screen"),
-        row("PgUp / PgDn", "Scroll transcript (or mouse wheel)"),
-        row("Esc", "Stop generation / close modal"),
-        row("Ctrl+D", "Exit when input is empty"),
-    ];
-
-    let cmds = vec![
-        Line::from(Span::styled(" Slash Commands", theme::bold_ink())),
-        Line::default(),
-        row("/model [id]", "Switch local or peer model"),
-        row("/effort [lvl]", "Set none, low, or high thinking"),
-        row("/mode [m]", "Set agent, auto, or chat mode"),
-        row("/new", "Start a fresh conversation"),
-        row("/resume", "Open conversation history"),
-        row("/think", "Toggle thinking & tool outputs"),
-        row("/copy", "Copy last answer to clipboard"),
-        row("/tools", "List workspace & MCP tools"),
-        row("/skills", "Show loaded skills & triggers"),
-        row("/status", "Inspect hardware & loaded models"),
-        row("/verify [cmd]", "Check agent edits; off to stop"),
-        row("/escalate", "Retry last prompt on a bigger model"),
-        row("/machine [n]", "List machines / use one's model"),
-        row("/undo [N]", "Revert the agent's last file edits"),
-        row("/timeline", "List undoable file edits"),
-        row("/prompt", "Inspect what the model last received"),
-        row("/exit", "Quit lair cleanly"),
-        Line::default(),
-        Line::from(Span::styled(" Type @ to autocomplete workspace files.", theme::muted())),
-        Line::from(Span::styled(" Press Esc or Enter to close.", theme::muted())),
-    ];
-
-    frame.render_widget(Paragraph::new(keys), cols[0]);
-    frame.render_widget(Paragraph::new(cmds), cols[1]);
+    let col_w = if two_cols { inner.width as usize / 2 } else { inner.width as usize };
+    let mut keys = vec![Line::from(Span::styled(" Keys", theme::bold_ink())), Line::default()];
+    keys.extend(SHORTCUTS.iter().map(|(k, v)| row((*k).to_owned(), v, 17, col_w)));
+    let mut cmds = vec![Line::from(Span::styled(" Commands", theme::bold_ink())), Line::default()];
+    cmds.extend(COMMANDS.iter().map(|c| {
+        let name = if c.args.is_empty() { format!("/{}", c.name) } else { format!("/{} {}", c.name, c.args) };
+        row(name, c.desc, 22, col_w)
+    }));
+    if two_cols {
+        let cols = Layout::default()
+            .direction(Direction::Horizontal)
+            .constraints([Constraint::Percentage(50), Constraint::Percentage(50)])
+            .split(inner);
+        frame.render_widget(Paragraph::new(keys), cols[0]);
+        frame.render_widget(Paragraph::new(cmds), cols[1]);
+    } else {
+        keys.push(Line::default());
+        keys.extend(cmds);
+        frame.render_widget(Paragraph::new(keys), inner);
+    }
 }
 
 /// The live HUD: where the model runs, memory, GPU layers, speed and peers online, dropping the
@@ -1030,21 +967,7 @@ fn hud_spans(app: &App, max_w: usize) -> Vec<Span<'static>> {
         let noun = if app.peer_count == 1 { "peer" } else { "peers" };
         parts.push((3, vec![Span::styled(format!("⇄ {} {noun}", app.peer_count), theme::accent())]));
     }
-    let width = |parts: &[(u8, Vec<Span>)]| -> usize {
-        parts.iter().flat_map(|(_, s)| s).map(Span::width).sum::<usize>() + 3 * parts.len().saturating_sub(1)
-    };
-    while width(&parts) > max_w {
-        let Some(drop) = parts.iter().enumerate().max_by_key(|(_, (p, _))| *p).map(|(i, _)| i) else { break };
-        parts.remove(drop);
-    }
-    let mut spans = Vec::new();
-    for (i, (_, part)) in parts.into_iter().enumerate() {
-        if i > 0 {
-            spans.push(Span::styled(" · ", theme::muted()));
-        }
-        spans.extend(part);
-    }
-    spans
+    fit_parts(parts, max_w)
 }
 
 /// Characters of a message shown in `/prompt` before its middle is left out.
@@ -1160,6 +1083,8 @@ mod tests {
     use crate::skills::Catalog;
     use crate::store::Store;
 
+    use serde_json::json;
+
     use super::*;
     use crate::tui::state::{Block, Mode};
 
@@ -1197,9 +1122,7 @@ mod tests {
         out
     }
 
-    #[test]
-    fn renders_welcome_transcript_and_modals_across_terminal_sizes() {
-        let lair = dummy_lair();
+    fn sample_app() -> App {
         let models = vec![ModelEntry {
             id: "Qwen2.5-Coder-7B-Q4_K_M".into(),
             loaded: true,
@@ -1229,33 +1152,77 @@ mod tests {
         app.node_name = "atlas".into();
         app.peer_count = 2;
         app.loaded_layers = vec![("Qwen2.5-Coder-7B-Q4_K_M".into(), 20, 28)];
+        app
+    }
 
-        // 1. Welcome state
-        let mut term = Terminal::new(TestBackend::new(100, 28)).unwrap();
-        term.draw(|f| draw(f, &mut app, &lair)).unwrap();
-        let screen = buffer_text(&term);
-        assert!(screen.contains("lair"), "hero header missing");
-        assert!(screen.contains("Qwen2.5-Coder-7B-Q4_K_M"), "model name missing");
-        assert!(screen.contains("high · /effort"), "effort pill missing");
-        assert!(screen.contains("auto mode on"), "footer mode indicator missing");
-        assert!(screen.contains("◆ atlas · RAM 12.0/32.0 GB · 20/28 GPU layers · 48 tok/s · ⇄ 2 peers"), "{screen}");
+    fn render(app: &mut App, lair: &Lair, w: u16, h: u16) -> String {
+        let mut term = Terminal::new(TestBackend::new(w, h)).unwrap();
+        term.draw(|f| draw(f, app, lair)).unwrap();
+        buffer_text(&term)
+    }
 
-        // HUD degrades on narrow terminals: where the model runs and its speed stay.
-        for (w, gone) in [(60, "⇄"), (80, "GPU layers"), (120, "")] {
-            let mut t = Terminal::new(TestBackend::new(w, 24)).unwrap();
-            t.draw(|f| draw(f, &mut app, &lair)).unwrap();
-            let s = buffer_text(&t);
-            assert!(s.contains("◆ atlas") && s.contains("48 tok/s"), "{w} cols:\n{s}");
-            assert!(gone.is_empty() || !s.contains(gone), "{w} cols:\n{s}");
+    fn tool(name: &str, subject: &str, arguments: Value, output: &str) -> Block {
+        Block::Tool {
+            id: "t1".into(),
+            name: name.into(),
+            subject: subject.into(),
+            arguments,
+            state: crate::tui::state::ToolRunState::Done(crate::store::ToolStatus::Ok),
+            output: output.into(),
+        }
+    }
+
+    #[test]
+    fn welcome_header_hud_and_status_line_fit_wide_and_narrow() {
+        let lair = dummy_lair();
+        let mut app = sample_app();
+        let screen = render(&mut app, &lair, 100, 30);
+        for want in [
+            "╭──",
+            &format!("lair v{}", env!("CARGO_PKG_VERSION")),
+            "Qwen2.5-Coder-7B-Q4_K_M on atlas · high effort · ● loaded · 32k ctx",
+            "/tmp/project",
+            "@ mention a file",
+            "shift+tab switches",
+            "◆ atlas · RAM 12.0/32.0 GB · 20/28 GPU layers · 48 tok/s · ⇄ 2 peers",
+            "▸▸ auto mode on · shift+tab · Qwen2.5-Coder-7B-Q4_K_M",
+            "? for shortcuts",
+            "Ask anything",
+        ] {
+            assert!(screen.contains(want), "missing {want:?}:\n{screen}");
         }
 
-        // 2. Slash popup
-        app.input.set("/mod");
-        term.draw(|f| draw(f, &mut app, &lair)).unwrap();
-        assert!(buffer_text(&term).contains("/model"));
-        app.input.clear();
+        // ~60 columns: the header and HUD shrink, the least telling parts go first, nothing overflows.
+        let narrow = render(&mut app, &lair, 60, 24);
+        for want in ["lair v", "on atlas", "◆ atlas", "48 tok/s", "auto mode on", "? for shortcuts", "╰──"] {
+            assert!(narrow.contains(want), "60 cols, missing {want:?}:\n{narrow}");
+        }
+        assert!(!narrow.contains("GPU layers"), "{narrow}");
 
-        // 3. Conversation + models modal + status modal + help modal
+        app.last_tokens = 13_763;
+        assert!(render(&mut app, &lair, 100, 30).contains("ctx ▰▰▰▱▱ 42%"), "context bar missing");
+    }
+
+    #[test]
+    fn welcome_header_scrolls_away_as_the_chat_grows() {
+        let lair = dummy_lair();
+        let mut app = sample_app();
+        app.push_block(Block::User { content: "Write a test".into() });
+        let short = render(&mut app, &lair, 80, 30);
+        assert!(short.contains("lair v") && short.contains("❯ Write a test"), "{short}");
+        for i in 0..20 {
+            app.push_block(Block::User { content: format!("question {i}") });
+        }
+        let long = render(&mut app, &lair, 80, 30);
+        assert!(!long.contains("lair v") && long.contains("question 19"), "{long}");
+        app.scroll_up(1000);
+        assert!(render(&mut app, &lair, 80, 30).contains("lair v"), "scrolling up brings it back");
+    }
+
+    #[test]
+    fn transcript_renders_markdown_replies_and_raised_user_turns() {
+        let lair = dummy_lair();
+        let mut app = sample_app();
         app.push_block(Block::User { content: "Write a test".into() });
         app.push_block(Block::Assistant {
             thinking: "Checking files".into(),
@@ -1264,27 +1231,106 @@ mod tests {
             streaming: false,
             stats: None,
         });
+        let mut term = Terminal::new(TestBackend::new(80, 30)).unwrap();
         term.draw(|f| draw(f, &mut app, &lair)).unwrap();
-        let chat_screen = buffer_text(&term);
-        assert!(chat_screen.contains("Write a test"));
-        assert!(chat_screen.contains("╭─ rust"));
-        assert!(chat_screen.contains("◆ atlas · RAM 12.0/32.0 GB"), "{chat_screen}");
-        for w in [60, 80, 120] {
-            let mut t = Terminal::new(TestBackend::new(w, 24)).unwrap();
-            t.draw(|f| draw(f, &mut app, &lair)).unwrap();
-            assert!(buffer_text(&t).contains("◆ atlas"), "{w} cols");
+        let screen = buffer_text(&term);
+        assert!(screen.contains("● Here is a test:") && screen.contains("╭─ rust"), "{screen}");
+        assert!(screen.contains("▸ Thought for 0.8s"), "{screen}");
+        let buf = term.backend().buffer();
+        let y = (0..buf.area.height).find(|&y| buf[(1, y)].symbol() == "❯").expect("user turn");
+        assert_eq!(buf[(1, y)].bg, theme::RAISED);
+        assert_eq!(buf[(70, y)].bg, theme::RAISED, "the raised band spans the row");
+    }
+
+    #[test]
+    fn tool_calls_collapse_to_a_summary_and_expand() {
+        let lair = dummy_lair();
+        let mut app = sample_app();
+        let output: String = (1..=10).map(|i| format!("line {i}\n")).collect();
+        app.push_block(tool("run_command", "cargo test", json!({"command": "cargo test"}), &output));
+        let collapsed = render(&mut app, &lair, 80, 30);
+        assert!(collapsed.contains("● run_command(cargo test)"), "{collapsed}");
+        assert!(collapsed.contains("⎿  line 1") && collapsed.contains("line 3"), "{collapsed}");
+        assert!(collapsed.contains("… +7 lines (ctrl+t to expand)") && !collapsed.contains("line 9"), "{collapsed}");
+
+        assert!(app.toggle_last_expanded());
+        let expanded = render(&mut app, &lair, 80, 30);
+        assert!(expanded.contains("line 10") && !expanded.contains("+7 lines"), "{expanded}");
+
+        app.push_block(tool("edit_file", "src/a.rs", json!({"find": "old()", "replace": "new()"}), "Edited src/a.rs"));
+        let mut term = Terminal::new(TestBackend::new(60, 30)).unwrap();
+        term.draw(|f| draw(f, &mut app, &lair)).unwrap();
+        let screen = buffer_text(&term);
+        assert!(screen.contains("● edit_file(src/a.rs)") && screen.contains("⎿  Edited src/a.rs"), "{screen}");
+        let buf = term.backend().buffer();
+        let row = |text: &str| screen.lines().position(|l| l.contains(text)).unwrap() as u16;
+        assert_eq!(buf[(8, row("- old()"))].bg, theme::DIFF_DEL_BG);
+        assert_eq!(buf[(8, row("+ new()"))].fg, theme::OK);
+    }
+
+    #[test]
+    fn approval_box_shows_the_exact_command_and_numbered_choices() {
+        let lair = dummy_lair();
+        let mut app = sample_app();
+        app.mode = Mode::Agent;
+        app.begin_turn("run the tests".into());
+        app.apply_turn_event(crate::turn::Out::ToolCall {
+            id: "t9".into(),
+            name: "run_command".into(),
+            label: "Run command".into(),
+            subject: "cargo test --all".into(),
+            arguments: json!({"command": "cargo test --all -- --nocapture"}),
+            needs_approval: true,
+        });
+        for (w, h) in [(100, 30), (60, 24)] {
+            let screen = render(&mut app, &lair, w, h);
+            for want in [
+                "Allow run_command?",
+                "$ cargo test --all -- --nocapture",
+                "❯ 1. Allow once",
+                "2. Allow run_command for this chat",
+                "3. Deny",
+                "Waiting for your approval",
+            ] {
+                assert!(screen.contains(want), "{w} cols, missing {want:?}:\n{screen}");
+            }
         }
-        app.last_tokens = 13_763;
-        term.draw(|f| draw(f, &mut app, &lair)).unwrap();
-        assert!(buffer_text(&term).contains("ctx ▰▰▰▱▱ 42%"), "context bar missing");
+        app.approval_selected = 2;
+        assert!(render(&mut app, &lair, 80, 30).contains("❯ 3. Deny"));
+        // A short terminal keeps the choices and drops the preview.
+        let short = render(&mut app, &lair, 80, 12);
+        assert!(short.contains("1. Allow once") && short.contains("❯ 3. Deny"), "{short}");
+    }
+
+    #[test]
+    fn activity_line_palette_and_modals() {
+        let lair = dummy_lair();
+        let mut app = sample_app();
+        app.begin_turn("hi".into());
+        app.apply_turn_event(crate::turn::Out::Answer { text: "x".repeat(380) });
+        let busy = render(&mut app, &lair, 100, 30);
+        assert!(busy.contains("Working… (0s · ↓ 100 tokens · esc to interrupt)"), "{busy}");
+        app.cancel_active_turn();
+
+        // The `/` palette opens under the composer, in place of the status line.
+        app.input.set("/mod");
+        let screen = render(&mut app, &lair, 80, 30);
+        let lines: Vec<&str> = screen.lines().collect();
+        let bottom = lines.iter().rposition(|l| l.starts_with('╰')).unwrap();
+        let model = lines.iter().position(|l| l.contains("/model [name|auto]")).unwrap();
+        assert!(model > bottom, "{screen}");
+        assert!(!screen.contains("? for shortcuts"));
+        app.input.clear();
 
         app.conv_id = Some("c".into());
         let prompt =
             vec![crate::generation::Msg { role: "user".into(), content: "x\n".repeat(5000), ..Default::default() }];
         lair.remember_prompt("c", crate::turn::Sent { model: "m".into(), prompt, params: Params::default() });
         app.overlay = Some(Overlay::Prompt { scroll: 0 });
-        term.draw(|f| draw(f, &mut app, &lair)).unwrap();
-        assert!(buffer_text(&term).contains("≈3333 tokens"));
+        assert!(render(&mut app, &lair, 100, 28).contains("≈3333 tokens"));
+        app.overlay = Some(Overlay::Help);
+        let help = render(&mut app, &lair, 140, 40);
+        assert!(help.contains("ctrl+o") && help.contains("/best"), "{help}");
 
         for overlay in [
             Overlay::Models { filter: String::new(), selected: 0 },
@@ -1294,13 +1340,10 @@ mod tests {
             Overlay::Prompt { scroll: usize::MAX },
         ] {
             app.overlay = Some(overlay);
-            term.draw(|f| draw(f, &mut app, &lair)).unwrap();
+            render(&mut app, &lair, 60, 20);
         }
 
-        // 4. Tiny terminal gracefully degrades without panicking
         app.overlay = None;
-        let mut tiny = Terminal::new(TestBackend::new(16, 6)).unwrap();
-        tiny.draw(|f| draw(f, &mut app, &lair)).unwrap();
-        assert!(buffer_text(&tiny).contains("Resize terminal"));
+        assert!(render(&mut app, &lair, 16, 6).contains("Resize terminal"));
     }
 }

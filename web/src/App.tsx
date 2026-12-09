@@ -11,12 +11,14 @@ import {
   type ModelInfo,
 } from "./api";
 import { BrandMark } from "./Brand";
-import { Chat } from "./Chat";
+import { Chat, type Mode } from "./Chat";
 import { Sidebar } from "./conversations/Sidebar";
 import { SettingsPanel, type Tab } from "./settings/SettingsPanel";
 import { Gate } from "./Gate";
 import { newSignal, type OrbSignal } from "./Orb";
 import { watchFavicon } from "./favicon";
+import { useStatus } from "./Hud";
+import { pressed, SHORTCUTS } from "./keys";
 import { applyTheme, load, loadTheme, save, type ThemePref } from "./storage";
 import { messages, useLocale } from "./i18n";
 
@@ -155,7 +157,7 @@ type WorkspaceProps = {
   onAuthLost: () => void;
 };
 
-/** The signed-in shell: recessed matte sidebar rail on the left, main instrument workspace on the right. */
+/** The signed-in shell: the sidebar on the window's frame, the conversation in an inset panel beside it. */
 function Workspace({
   api,
   models,
@@ -174,6 +176,9 @@ function Workspace({
   const [visit, setVisit] = useState(0);
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [open, setOpen] = useState(() => innerWidth > 900 && load("sidebar") !== "closed");
+  const [mode, setMode] = useState<Mode>(() => (load("mode") === "code" ? "code" : "chat"));
+  const status = useStatus(api);
+  const search = useRef<HTMLInputElement>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsTab, setSettingsTab] = useState<Tab | undefined>();
   // Bumped when a model download finishes, so the chat lists it.
@@ -189,6 +194,7 @@ function Workspace({
 
   useEffect(refresh, [refresh]);
   useEffect(() => save("sidebar", open ? "open" : "closed"), [open]);
+  useEffect(() => save("mode", mode), [mode]);
   useEffect(() => {
     if (location.hash === "#config") setSettingsOpen(true);
   }, []);
@@ -208,6 +214,42 @@ function Workspace({
     if (innerWidth <= 900) setOpen(false);
   }, []);
 
+  /** Each mode starts on its own new conversation. */
+  const switchMode = useCallback(
+    (m: Mode) => {
+      setMode(m);
+      go(null);
+    },
+    [go],
+  );
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      // The settings dialog has its own keys; the shell's wait behind it.
+      if (e.defaultPrevented || document.querySelector("dialog[open]")) return;
+      const actions: [typeof SHORTCUTS[keyof typeof SHORTCUTS], () => void][] = [
+        [SHORTCUTS.newChat, () => go(null)],
+        [SHORTCUTS.sidebar, () => setOpen((o) => !o)],
+        [SHORTCUTS.chat, () => switchMode("chat")],
+        [SHORTCUTS.code, () => switchMode("code")],
+        [
+          SHORTCUTS.search,
+          () => {
+            setOpen(true);
+            // The sidebar is inert until it opens, so focus waits a frame.
+            requestAnimationFrame(() => search.current?.focus());
+          },
+        ],
+      ];
+      const hit = actions.find(([s]) => pressed(e, s));
+      if (!hit) return;
+      e.preventDefault();
+      hit[1]();
+    };
+    addEventListener("keydown", onKey);
+    return () => removeEventListener("keydown", onKey);
+  }, [go, switchMode]);
+
   const activeTitle = current ? conversations.find((c) => c.id === current)?.title || null : null;
 
   return (
@@ -221,12 +263,15 @@ function Workspace({
         current={current}
         onOpen={go}
         onChanged={refresh}
-        onSettings={() => openSettings()}
-        onModels={() => openSettings("models")}
+        onSettings={openSettings}
         nodeName={nodeName}
         hardware={hardware}
+        status={status}
         theme={theme}
         onCycleTheme={onCycleTheme}
+        mode={mode}
+        onMode={switchMode}
+        searchRef={search}
       />
       <SettingsPanel
         api={api}
@@ -243,6 +288,9 @@ function Workspace({
         defaultEffort={defaultEffort}
         hardware={hardware}
         peerCount={peerCount}
+        mode={mode}
+        onMode={setMode}
+        status={status}
         sidebarOpen={open}
         onToggleSidebar={() => setOpen((o) => !o)}
         chatTitle={activeTitle}

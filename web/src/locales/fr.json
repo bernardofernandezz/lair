@@ -15,13 +15,8 @@
     "failed": "Impossible de répondre : ",
     "lost": "Connexion perdue avec lair. Ce qui a été généré est conservé ; en attente du retour du serveur…",
     "gone": "lair ne répond plus. Vérifiez que le serveur tourne et rechargez la page.",
-    "workspace": "Espace de travail local",
     "openSidebar": "Ouvrir la barre latérale",
-    "models": "Modèles",
     "newChat": "Nouveau chat",
-    "headline": "Votre propre IA, sur votre propre matériel.",
-    "agentHint": "Permet au modèle d'utiliser des outils : fichiers de l'espace de travail, shell, web et vos chats. Les actions risquées demandent votre accord.",
-    "agent": "Agent",
     "chose": "Auto a choisi {model} : {why}.",
     "recalled": "Rappelé depuis {source}",
     "undone": "Modifications de l'agent annulées dans {paths}.",
@@ -48,21 +43,77 @@
       "metal": "Metal",
       "cpu": "CPU"
     },
-    "starters": {
-      "review": {
-        "label": "Relire un fichier de l'espace de travail",
-        "prompt": "Liste les fichiers de l'espace de travail et relis le plus récent pour y chercher des bugs ou des améliorations."
+    "hardwareSummary": "Résumé du matériel",
+    "greeting": {
+      "morning": "Bonjour",
+      "afternoon": "Bon après-midi",
+      "evening": "Bonsoir"
+    },
+    "suggestionsLabel": "Suggestions",
+    "breadcrumb": "Fil d'Ariane",
+    "suggestions": {
+      "summarize": {
+        "label": "Résumer un document",
+        "hint": "Joignez un PDF ou un fichier texte et obtenez l'essentiel.",
+        "prompt": "Résume le document joint en cinq points, puis liste ce qui demande une décision."
+      },
+      "recall": {
+        "label": "Reprendre une discussion",
+        "hint": "Tapez @ pour citer une conversation précédente.",
+        "prompt": "Résume ce que nous avons décidé dans @ "
       },
       "compare": {
-        "label": "Comparer les modèles sur cette GPU",
+        "label": "Comparer les modèles d'ici",
+        "hint": "Quel modèle installé convient au code, et lequel aux réponses rapides.",
         "prompt": "Quel modèle installé sur cette machine est le meilleur pour le code versus les réponses rapides, et pourquoi ?"
+      }
+    }
+  },
+  "code": {
+    "workspace": "Espace de travail",
+    "copyPath": "Copier le chemin",
+    "copied": "Chemin copié",
+    "changes": "Modifications",
+    "clean": "Aucune modification non validée",
+    "edits": "Modifications de l'agent",
+    "noEdits": "Les fichiers que l'agent modifie dans ce fil apparaissent ici, prêts à être annulés.",
+    "show": "Afficher l'espace de travail",
+    "hide": "Masquer l'espace de travail",
+    "newThread": "Nouveau fil",
+    "empty": "Que construisons-nous dans {folder} ?",
+    "emptyNoFolder": "Que construisons-nous ?",
+    "placeholder": "Demandez une modification, un correctif ou une explication, ou tapez @ pour citer une discussion...",
+    "working": "En cours",
+    "workedFor": "A travaillé {time}",
+    "seconds": "{s} s",
+    "minutes": "{m} min {s} s",
+    "suggestions": {
+      "map": {
+        "label": "Cartographier ce projet",
+        "hint": "Un tour des dossiers, des points d'entrée et des modules principaux.",
+        "prompt": "Lis les fichiers de l'espace de travail et explique comment ce projet est structuré : ses points d'entrée, ses modules principaux et leurs liens."
       },
-      "mention": {
-        "label": "Chercher dans les chats avec @",
-        "prompt": "Résume ce que nous avons décidé dans @ "
+      "review": {
+        "label": "Relire les modifications",
+        "hint": "Cherchez les bugs et le code risqué dans les modifications non validées.",
+        "prompt": "Regarde les fichiers modifiés dans l'espace de travail depuis le dernier commit et relis-les pour trouver bugs, code risqué et tests manquants."
+      },
+      "tests": {
+        "label": "Lancer les tests",
+        "hint": "Trouvez comment le projet se teste, lancez-le et corrigez ce qui échoue.",
+        "prompt": "Trouve comment ce projet lance ses tests, lance-les et corrige ce qui échoue."
       }
     },
-    "hardwareSummary": "Résumé du matériel"
+    "diffstat": {
+      "one": "{added} lignes ajoutées et {removed} supprimées dans {n} fichier",
+      "many": "{added} lignes ajoutées et {removed} supprimées dans {n} fichiers",
+      "other": "{added} lignes ajoutées et {removed} supprimées dans {n} fichiers"
+    },
+    "steps": {
+      "one": "{n} étape",
+      "many": "{n} étapes",
+      "other": "{n} étapes"
+    }
   },
   "composer": {
     "remove": "Retirer {name}",
@@ -424,7 +475,6 @@
     "chats": "Chats",
     "newChat": "Nouveau chat",
     "search": "Rechercher des chats",
-    "older": "Plus anciens",
     "newTitle": "Nouveau titre",
     "untitled": "Sans titre",
     "confirmDelete": "Confirmer la suppression de {title}",
@@ -444,7 +494,24 @@
       "vulkan": "Vulkan",
       "metal": "Metal",
       "cpu": "CPU"
-    }
+    },
+    "mode": "Mode",
+    "chat": "Discussion",
+    "code": "Code",
+    "chatHint": "Parler avec un modèle, sans outils",
+    "newThread": "Nouveau fil",
+    "places": "Gérer",
+    "results": "Résultats",
+    "groups": {
+      "today": "Aujourd'hui",
+      "yesterday": "Hier",
+      "week": "7 derniers jours",
+      "older": "Plus anciens"
+    },
+    "emptyCode": "Vos fils de code apparaissent ici.",
+    "inMemory": "{model} en mémoire",
+    "noModel": "Aucun modèle en mémoire",
+    "codeHint": "Permet au modèle d'utiliser des outils : fichiers de l'espace de travail, shell, web et vos chats. Les actions risquées demandent votre accord."
   },
   "skillEditor": {
     "edit": "Modifier « {name} »",

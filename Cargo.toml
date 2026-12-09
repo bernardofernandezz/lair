@@ -34,6 +34,16 @@ getrandom = "0.4.3"
 [target.'cfg(not(windows))'.dependencies]
 llama-cpp-2 = { version = "0.1.161", default-features = false, features = ["openmp"] }
 
+# The `lair app` window. macOS and Windows ship a webview with the OS (WKWebView, WebView2); Linux uses
+# an app-mode browser window instead, so the binary never links GTK/WebKit and runs on headless servers.
+[target.'cfg(any(target_os = "macos", target_os = "windows"))'.dependencies]
+tao = "0.38.0"
+wry = "0.58.2"
+
+# The menu bar macOS needs for Cmd+C/V/X/A/Q/W to reach the window.
+[target.'cfg(target_os = "macos")'.dependencies]
+muda = { version = "0.22.2", default-features = false }
+
 [features]
 cuda = ["llama-cpp-2/cuda"]
 vulkan = ["llama-cpp-2/vulkan"]

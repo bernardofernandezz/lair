@@ -15,13 +15,8 @@
     "failed": "Não foi possível responder: ",
     "lost": "A conexão com o lair caiu. O que já foi gerado está salvo; esperando o servidor voltar…",
     "gone": "O lair não voltou a responder. Confira se o servidor está rodando e recarregue a página.",
-    "workspace": "Espaço Local",
     "openSidebar": "Abrir barra lateral",
-    "models": "Modelos",
     "newChat": "Nova conversa",
-    "headline": "Sua própria IA, no seu próprio hardware.",
-    "agentHint": "Deixa o modelo usar ferramentas: arquivos do workspace, shell, web e suas conversas. Ações arriscadas pedem aprovação.",
-    "agent": "Agente",
     "chose": "O Auto escolheu {model}: {why}.",
     "recalled": "Lembrado de {source}",
     "undone": "Desfeitas as edições do agente em {paths}.",
@@ -48,21 +43,77 @@
       "metal": "Metal",
       "cpu": "CPU"
     },
-    "starters": {
-      "review": {
-        "label": "Revisar um arquivo no workspace",
-        "prompt": "Liste os arquivos do workspace e revise o mais recente em busca de bugs ou melhorias."
+    "hardwareSummary": "Resumo do hardware",
+    "greeting": {
+      "morning": "Bom dia",
+      "afternoon": "Boa tarde",
+      "evening": "Boa noite"
+    },
+    "suggestionsLabel": "Sugestões",
+    "breadcrumb": "Navegação",
+    "suggestions": {
+      "summarize": {
+        "label": "Resumir um documento",
+        "hint": "Anexe um PDF ou arquivo de texto e veja os pontos principais.",
+        "prompt": "Resuma o documento anexado em cinco tópicos e depois liste o que precisa de uma decisão."
+      },
+      "recall": {
+        "label": "Retomar uma conversa",
+        "hint": "Digite @ para trazer uma conversa anterior.",
+        "prompt": "Resuma o que decidimos em @ "
       },
       "compare": {
-        "label": "Comparar modelos nesta GPU",
+        "label": "Comparar os modelos daqui",
+        "hint": "Qual modelo instalado serve para programar e qual serve para respostas rápidas.",
         "prompt": "Qual modelo instalado nesta máquina é melhor para código vs respostas rápidas, e por quê?"
+      }
+    }
+  },
+  "code": {
+    "workspace": "Workspace",
+    "copyPath": "Copiar caminho",
+    "copied": "Caminho copiado",
+    "changes": "Alterações",
+    "clean": "Nenhuma alteração sem commit",
+    "edits": "Edições do agente",
+    "noEdits": "Os arquivos que o agente alterar nesta conversa aparecem aqui, prontos para desfazer.",
+    "show": "Mostrar workspace",
+    "hide": "Ocultar workspace",
+    "newThread": "Nova conversa",
+    "empty": "O que vamos construir em {folder}?",
+    "emptyNoFolder": "O que vamos construir?",
+    "placeholder": "Peça uma mudança, uma correção ou uma explicação, ou digite @ para citar uma conversa...",
+    "working": "Trabalhando",
+    "workedFor": "Trabalhou por {time}",
+    "seconds": "{s}s",
+    "minutes": "{m}min {s}s",
+    "suggestions": {
+      "map": {
+        "label": "Mapear este projeto",
+        "hint": "Um tour pelas pastas, pontos de entrada e módulos principais.",
+        "prompt": "Leia os arquivos do workspace e explique como este projeto está organizado: pontos de entrada, módulos principais e como eles se conectam."
       },
-      "mention": {
-        "label": "Buscar conversas com @",
-        "prompt": "Resuma o que decidimos em @ "
+      "review": {
+        "label": "Revisar as alterações",
+        "hint": "Procure bugs e código arriscado nas edições sem commit.",
+        "prompt": "Veja os arquivos alterados no workspace desde o último commit e revise-os em busca de bugs, código arriscado e testes faltando."
+      },
+      "tests": {
+        "label": "Rodar os testes",
+        "hint": "Descubra como o projeto se testa, rode e corrija o que falhar.",
+        "prompt": "Descubra como este projeto roda os testes, rode-os e corrija o que falhar."
       }
     },
-    "hardwareSummary": "Resumo do hardware"
+    "diffstat": {
+      "one": "{added} linhas adicionadas e {removed} removidas em {n} arquivo",
+      "many": "{added} linhas adicionadas e {removed} removidas em {n} arquivos",
+      "other": "{added} linhas adicionadas e {removed} removidas em {n} arquivos"
+    },
+    "steps": {
+      "one": "{n} passo",
+      "many": "{n} passos",
+      "other": "{n} passos"
+    }
   },
   "composer": {
     "remove": "Remover {name}",
@@ -424,7 +475,6 @@
     "chats": "Conversas",
     "newChat": "Nova conversa",
     "search": "Buscar conversas",
-    "older": "Anteriores",
     "newTitle": "Novo título",
     "untitled": "Sem título",
     "confirmDelete": "Confirmar exclusão de {title}",
@@ -444,7 +494,24 @@
       "vulkan": "Vulkan",
       "metal": "Metal",
       "cpu": "CPU"
-    }
+    },
+    "mode": "Modo",
+    "chat": "Chat",
+    "code": "Código",
+    "chatHint": "Converse com um modelo, sem ferramentas",
+    "newThread": "Nova conversa",
+    "places": "Gerenciar",
+    "results": "Resultados",
+    "groups": {
+      "today": "Hoje",
+      "yesterday": "Ontem",
+      "week": "Últimos 7 dias",
+      "older": "Anteriores"
+    },
+    "emptyCode": "Suas conversas de código aparecem aqui.",
+    "inMemory": "{model} na memória",
+    "noModel": "Nenhum modelo na memória",
+    "codeHint": "Deixa o modelo usar ferramentas: arquivos do workspace, shell, web e suas conversas. Ações arriscadas pedem aprovação."
   },
   "skillEditor": {
     "edit": "Editar “{name}”",

@@ -12,9 +12,11 @@ import {
   type MemoryHit,
   type ModelInfo,
   type Ref,
+  type Status,
   type UploadedFile,
+  type WorkspaceInfo,
 } from "./api";
-import { BrandMark } from "./Brand";
+import { folderOf, WorkspaceCard } from "./agent/WorkspaceCard";
 import { Composer, type Pending } from "./Composer";
 import { ContextMeter, ModelChip } from "./Controls";
 import { Hud } from "./Hud";
@@ -27,6 +29,44 @@ import { addCall, addText, emptyReply, fromStored, setResult, snapshot, type Tur
 import { fmt, messages } from "./i18n";
 
 const T = messages("chat");
+const C = messages("code");
+
+export type Mode = "chat" | "code";
+
+/** The empty state's greeting for the hour it is here. */
+const greeting = (hour = new Date().getHours()) =>
+  hour >= 5 && hour < 12 ? T.greeting.morning : hour >= 12 && hour < 18 ? T.greeting.afternoon : T.greeting.evening;
+
+const ICONS: Record<string, string> = {
+  summarize: "M7 4.5h7l4.5 4.5v10a1.5 1.5 0 0 1-1.5 1.5H7A1.5 1.5 0 0 1 5.5 19V6A1.5 1.5 0 0 1 7 4.5zM9 12h6M9 15.5h4",
+  recall: "M4.5 12a7.5 7.5 0 1 0 2.2-5.3M4.5 4.5v3.5H8M12 8v4.5l3 2",
+  compare: "M4 19.5h16M7 16.5V11M12 16.5V6M17 16.5v-3.5",
+  map: "M9 4.5 3.5 6.5v13L9 17.5l6 2 5.5-2v-13L15 6.5l-6-2zM9 4.5v13M15 6.5v13",
+  review: "M4 12s3-6.5 8-6.5 8 6.5 8 6.5-3 6.5-8 6.5S4 12 4 12zM12 14.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z",
+  tests: "M9.5 4.5h5M10.5 4.5v5L5.5 18a1.5 1.5 0 0 0 1.3 2.2h10.4a1.5 1.5 0 0 0 1.3-2.2l-5-8.5v-5M8 14.5h8",
+};
+
+type Suggestion = { label: string; hint: string; prompt: string };
+
+/** Three starting points under the empty composer; picking one fills the composer, it doesn't send. */
+function Suggestions({ items, onPick }: { items: Record<string, Suggestion>; onPick: (prompt: string) => void }) {
+  return (
+    <div className="suggestions" role="group" aria-label={T.suggestionsLabel}>
+      {Object.keys(items).map((k) => {
+        const s = items[k];
+        return (
+          <button key={k} type="button" className="suggestion" onClick={() => onPick(s.prompt)}>
+            <svg viewBox="0 0 24 24" aria-hidden>
+              <path d={ICONS[k]} />
+            </svg>
+            <span className="suggestion-label">{s.label}</span>
+            <span className="suggestion-hint">{s.hint}</span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
 
 type Props = {
   api: Api;
@@ -36,6 +76,11 @@ type Props = {
   defaultEffort: Effort;
   hardware: Hardware | null;
   peerCount: number;
+  /** Chat talks with a model; code lets it use tools on the workspace (the conversation's `agent` flag). */
+  mode: Mode;
+  /** A saved conversation opened in the other mode. */
+  onMode: (m: Mode) => void;
+  status: Status | null;
   sidebarOpen: boolean;
   onToggleSidebar: () => void;
   chatTitle: string | null;
@@ -64,6 +109,9 @@ export function Chat({
   defaultEffort,
   hardware,
   peerCount,
+  mode,
+  onMode,
+  status,
   sidebarOpen,
   onToggleSidebar,
   chatTitle,
@@ -88,7 +136,9 @@ export function Chat({
     const saved = load("effort");
     return isEffort(saved) ? saved : null;
   });
-  const [agent, setAgent] = useState(false);
+  const agent = mode === "code";
+  const [ws, setWs] = useState<WorkspaceInfo | null>(null);
+  const [cardOpen, setCardOpen] = useState(false);
   const [turns, setTurns] = useState<Turn[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -104,7 +154,11 @@ export function Chat({
   const log = useRef<HTMLDivElement>(null);
   const pinned = useRef(true);
   const alive = useRef(true);
-  useEffect(() => () => void (alive.current = false), []);
+  // Set again on mount: StrictMode runs the cleanup once in development before the real mount.
+  useEffect(() => {
+    alive.current = true;
+    return () => void (alive.current = false);
+  }, []);
 
   const current = models.find((m) => m.id === model) ?? models[0];
   const answered = models.find((m) => m.id === last?.model);
@@ -115,7 +169,11 @@ export function Chat({
   const active = turns.length > 0;
   const refreshEdits = () => {
     if (conv.current) api.checkpoints(conv.current).then((e) => alive.current && setEdits(e), () => {});
+    if (agent) api.workspace().then((w) => alive.current && setWs(w), () => {});
   };
+  useEffect(() => {
+    if (agent) api.workspace().then((w) => alive.current && setWs(w), () => {});
+  }, [api, agent]);
   // Busy: the agent may be about to touch the same files.
   const undoable = new Map(busy ? [] : edits.map((e, i) => [e.call, edits.length - i]));
   const lastPrompt = [...turns].reverse().find((t): t is Extract<Turn, { role: "user" }> => t.role === "user");
@@ -133,7 +191,7 @@ export function Chat({
         setTurns(fromStored(messages));
         if (c.model && initialModels.some((m) => m.id === c.model)) setModel(c.model);
         if (c.effort) setEffort(c.effort);
-        setAgent(c.agent);
+        onMode(c.agent ? "code" : "chat");
         refreshEdits();
       },
       (e) => (e instanceof AuthError ? onAuthLost() : onNew()),
@@ -173,6 +231,7 @@ export function Chat({
     const show = () => setTurns([...before, snapshot(reply)]);
     show();
     let thinkStart = 0;
+    const started = performance.now();
     try {
       if (!conv.current) {
         conv.current = (await api.create({ model: using, effort, agent })).id;
@@ -205,6 +264,7 @@ export function Chat({
               toolStarted(sig, e.data.needs_approval);
               break;
             case "tool_result":
+              reply.workMs = performance.now() - started;
               setResult(reply, e.data);
               toolDone(sig);
               break;
@@ -217,7 +277,8 @@ export function Chat({
             case "done":
               setTokens(e.data.tokens ?? 0);
               if (e.data.model) setLast({ model: e.data.model, tps: e.data.tps ?? 0 });
-              return;
+              reply.workMs = performance.now() - started;
+              break;
           }
           show();
         },
@@ -289,6 +350,10 @@ export function Chat({
     nodes: (n) => fmt(T.nodes, { n }),
   });
 
+  const seedWith = (text: string) => setSeed({ text, nonce: Date.now() });
+  const folder = ws ? folderOf(ws.path) : "";
+  const title = chatTitle || (agent ? C.newThread : T.newChat);
+
   const composer = (
     <Composer
       api={api}
@@ -297,23 +362,13 @@ export function Chat({
       busy={busy}
       seed={seed}
       onSend={send}
+      placeholder={agent ? C.placeholder : undefined}
       vision={!!current.vision}
       fileTypes={fileTypes}
       onType={() => typed(signal.current)}
       onStop={() => abort.current?.abort()}
       tools={
         <>
-          <button
-            type="button"
-            className={`chip agent-toggle${agent ? " is-on" : ""}`}
-            aria-pressed={agent}
-            title={T.agentHint}
-            onClick={() => setAgent((a) => !a)}
-          >
-            <span className={`led${agent ? " is-ok" : ""}`} aria-hidden />
-            <span>{T.agent}</span>
-          </button>
-          <span className="tools-gap" />
           <ContextMeter used={tokens} size={(answered ?? current).ctx ?? 0} />
           <ModelChip
             models={models}
@@ -329,54 +384,68 @@ export function Chat({
     />
   );
 
+  const errorLine = error && (
+    <p className="error" role="alert">
+      {error}
+    </p>
+  );
+
   return (
-    <main className={`chat${active ? "" : " is-empty"}`}>
-      <header className="topbar">
-        <div className="topbar-left">
+    <main className={`chat is-${mode}${active ? "" : " is-empty"}`}>
+      <header className="main-head">
+        <div className="main-head-left">
           {!sidebarOpen && (
             <>
-              <button
-                type="button"
-                className="icon-btn"
-                aria-label={T.openSidebar}
-                title={T.openSidebar}
-                onClick={onToggleSidebar}
-              >
+              <button type="button" className="icon-btn" aria-label={T.openSidebar} title={T.openSidebar} onClick={onToggleSidebar}>
                 <svg viewBox="0 0 24 24" aria-hidden>
                   <rect x="3" y="4" width="18" height="16" rx="2.5" />
                   <path d="M9 4v16" />
                 </svg>
               </button>
-              <button type="button" className="brand-home is-compact" onClick={onNew}>
-                <BrandMark size={20} />
-                <span className="wordmark">lair</span>
+              <button type="button" className="icon-btn" aria-label={T.newChat} title={T.newChat} onClick={onNew}>
+                <svg viewBox="0 0 24 24" aria-hidden>
+                  <path d="M12 5v14M5 12h14" />
+                </svg>
               </button>
-              <span className="topbar-sep" aria-hidden />
             </>
           )}
-          <span className="topbar-title">{active ? chatTitle || T.workspace : T.workspace}</span>
-        </div>
-        <div className="topbar-right">
-          {active && (
-            <button type="button" className="topbar-btn" onClick={onNew}>
-              <svg viewBox="0 0 24 24" aria-hidden>
-                <path d="M12 5v14M5 12h14" />
-              </svg>
-              <span>{T.newChat}</span>
-            </button>
-          )}
-          {onMoreModels && (
-            <button type="button" className="topbar-btn" onClick={onMoreModels}>
-              <svg viewBox="0 0 24 24" aria-hidden>
-                <path d="M12 3L3 8l9 5 9-5-9-5Z" />
-                <path d="M3 13l9 5 9-5" />
-                <path d="M3 18l9 5 9-5" />
-              </svg>
-              <span>{T.models}</span>
-            </button>
+          {(active || agent) && (
+            <nav className="crumbs" aria-label={T.breadcrumb}>
+              {agent && folder && (
+                <>
+                  <span className="crumb" title={ws?.path}>
+                    {folder}
+                  </span>
+                  <span className="crumb-sep" aria-hidden>
+                    /
+                  </span>
+                </>
+              )}
+              <span className="crumb is-current" aria-current="page">
+                {title}
+              </span>
+            </nav>
           )}
         </div>
+        {agent && ws && (
+          <button
+            type="button"
+            className={`icon-btn ws-toggle${cardOpen ? " is-on" : ""}`}
+            aria-expanded={cardOpen}
+            aria-controls="ws-card"
+            aria-label={cardOpen ? C.hide : C.show}
+            title={cardOpen ? C.hide : C.show}
+            onClick={() => setCardOpen((o) => !o)}
+          >
+            <svg viewBox="0 0 24 24" aria-hidden>
+              <rect x="3" y="4" width="18" height="16" rx="2.5" />
+              <path d="M15 4v16" />
+            </svg>
+          </button>
+        )}
       </header>
+
+      {agent && <WorkspaceCard ws={ws} edits={edits} busy={busy} onUndo={undo} open={cardOpen} />}
 
       {active ? (
         <>
@@ -397,6 +466,7 @@ export function Chat({
               undoable={undoable}
               onUndo={undo}
               onOpen={onOpen}
+              grouped={agent}
             />
             {note && <p className="hint turn-note">{note}</p>}
             {route && <p className="hint turn-note">{fmt(T.chose, { model: nameOf(route.id), why: route.why })}</p>}
@@ -405,21 +475,15 @@ export function Chat({
                 {fmt(T.recalled, { source: [...new Set(recalled.map((n) => n.title || n.ref))].join(", ") })}
               </p>
             )}
-            {error && (
-              <p className="error" role="alert">
-                {error}
-              </p>
-            )}
+            {errorLine}
           </div>
           <div className="composer-dock">
             {composer}
             <Hud
-              api={api}
+              st={status}
               model={answered ?? current}
               tps={last?.tps ?? 0}
-              edits={edits}
               busy={busy}
-              onUndo={undo}
               onEscalate={lastPrompt && escalate}
               onPrivacy={onPrivacy}
             />
@@ -427,37 +491,52 @@ export function Chat({
         </>
       ) : (
         <div className="hero">
-          <div className="hero-inner">
-            <Orb signal={signal} />
-            <h1 className="hero-title">{T.headline}</h1>
-            {telemetry.length > 0 && (
-              <p className="telemetry" aria-label={T.hardwareSummary}>
-                {telemetry.map((seg, i) => (
-                  <span key={i} className="telemetry-seg">
-                    {i > 0 && <span className="telemetry-div" aria-hidden>|</span>}
-                    {seg}
-                  </span>
-                ))}
-              </p>
+          <div className="hero-inner" key={mode}>
+            {agent ? (
+              <>
+                <span className="hero-glyph" aria-hidden>
+                  <svg viewBox="0 0 24 24">
+                    <path d="M8.5 8 4.5 12l4 4M15.5 8l4 4-4 4M13.5 5.5l-3 13" />
+                  </svg>
+                </span>
+                <h1 className="hero-title">{folder ? fmt(C.empty, { folder }) : C.emptyNoFolder}</h1>
+                {ws && (
+                  <p className="telemetry" title={ws.path}>
+                    <span className="telemetry-seg">{ws.path}</span>
+                    {ws.branch && (
+                      <span className="telemetry-seg">
+                        <span className="telemetry-div" aria-hidden>
+                          |
+                        </span>
+                        {ws.branch}
+                      </span>
+                    )}
+                  </p>
+                )}
+              </>
+            ) : (
+              <>
+                <Orb signal={signal} />
+                <h1 className="hero-title">{greeting()}</h1>
+                {telemetry.length > 0 && (
+                  <p className="telemetry" aria-label={T.hardwareSummary}>
+                    {telemetry.map((seg, i) => (
+                      <span key={i} className="telemetry-seg">
+                        {i > 0 && (
+                          <span className="telemetry-div" aria-hidden>
+                            |
+                          </span>
+                        )}
+                        {seg}
+                      </span>
+                    ))}
+                  </p>
+                )}
+              </>
             )}
             {composer}
-            <div className="starters" role="group">
-              {[T.starters.review, T.starters.compare, T.starters.mention].map((s) => (
-                <button
-                  key={s.label}
-                  type="button"
-                  className="starter"
-                  onClick={() => setSeed({ text: s.prompt, nonce: Date.now() })}
-                >
-                  {s.label}
-                </button>
-              ))}
-            </div>
-            {error && (
-              <p className="error" role="alert">
-                {error}
-              </p>
-            )}
+            <Suggestions items={agent ? C.suggestions : T.suggestions} onPick={seedWith} />
+            {errorLine}
           </div>
         </div>
       )}

@@ -1,13 +1,26 @@
-import { useEffect, useState } from "react";
-import type { Api, Conversation, Hardware, Hit } from "../api";
+import { useEffect, useState, type RefObject } from "react";
+import type { Api, Conversation, Hardware, Hit, Status } from "../api";
 import { BrandMark } from "../Brand";
+import type { Mode } from "../Chat";
+import { kbd, SHORTCUTS } from "../keys";
+import { bareName } from "../models";
+import type { Tab } from "../settings/SettingsPanel";
 import type { ThemePref } from "../storage";
+import { compactGpu } from "../telemetry";
+import { groupByDay } from "./groups";
 import { useSearch } from "./useSearch";
 import { fmt, messages } from "../i18n";
 
 const T = messages("sidebar");
+const TABS = messages("settings").tabs;
+const H = messages("hud");
 
-const SEVEN_DAYS_SEC = 7 * 24 * 60 * 60;
+/** The settings tabs worth a place in the sidebar, with their icons. */
+const NAV: { tab: Tab; icon: string }[] = [
+  { tab: "models", icon: "M12 3.5 4 8l8 4.5L20 8l-8-4.5zM4 12.5 12 17l8-4.5M4 16.5 12 21l8-4.5" },
+  { tab: "skills", icon: "M12 3.5l2.3 5.2 5.7.6-4.3 3.8 1.2 5.6L12 15.8l-4.9 2.9 1.2-5.6L4 9.3l5.7-.6L12 3.5z" },
+  { tab: "tailnet", icon: "M5.5 6.5h13v8h-13zM3.5 18.5h17M9.5 14.5v4M14.5 14.5v4" },
+];
 
 type Props = {
   api: Api;
@@ -17,12 +30,16 @@ type Props = {
   current: string | null;
   onOpen: (id: string | null) => void;
   onChanged: () => void;
-  onSettings: () => void;
-  onModels: () => void;
+  onSettings: (tab?: Tab) => void;
   nodeName: string;
   hardware: Hardware | null;
+  status: Status | null;
   theme: ThemePref;
   onCycleTheme: () => void;
+  mode: Mode;
+  onMode: (m: Mode) => void;
+  /** Focused by the search shortcut. */
+  searchRef: RefObject<HTMLInputElement | null>;
 };
 
 export function Sidebar({
@@ -34,11 +51,14 @@ export function Sidebar({
   onOpen,
   onChanged,
   onSettings,
-  onModels,
   nodeName,
   hardware,
+  status,
   theme,
   onCycleTheme,
+  mode,
+  onMode,
+  searchRef,
 }: Props) {
   const [q, setQ] = useState("");
   const hits = useSearch(api, q);
@@ -46,18 +66,13 @@ export function Sidebar({
   const [confirming, setConfirming] = useState<string | null>(null);
   useEffect(() => setConfirming(null), [conversations]);
 
+  // Each mode keeps its own history; a search hit whose conversation isn't listed yet stays in.
+  const agent = mode === "code";
+  const byId = new Map(conversations.map((c) => [c.id, c]));
+  const mine = conversations.filter((c) => c.agent === agent);
   const searching = hits !== null;
-  const nowSec = Math.floor(Date.now() / 1000);
-  const recent: Hit[] = searching
-    ? hits
-    : conversations
-        .filter((c) => !c.updated || nowSec - c.updated <= SEVEN_DAYS_SEC)
-        .map((c) => ({ id: c.id, title: c.title, snippet: "" }));
-  const older: Hit[] = searching
-    ? []
-    : conversations
-        .filter((c) => c.updated > 0 && nowSec - c.updated > SEVEN_DAYS_SEC)
-        .map((c) => ({ id: c.id, title: c.title, snippet: "" }));
+  const found = searching ? hits.filter((h) => (byId.get(h.id)?.agent ?? agent) === agent) : [];
+  const groups = searching ? [] : groupByDay(mine, new Date());
 
   async function rename(id: string, title: string) {
     setEditing(null);
@@ -117,17 +132,19 @@ export function Sidebar({
     );
   }
 
-  const backend = hardware ? T.backend[hardware.backend] : null;
-  const hasAny = recent.length > 0 || older.length > 0;
+  const gpu = hardware?.gpus[0];
+  const machine = hardware ? (gpu ? compactGpu(gpu.name) : T.backend[hardware.backend]) : null;
+  const inMemory = status?.loaded[0];
+  const peers = status?.peers ?? 0;
 
   return (
     <aside className="sidebar" aria-label={T.chats} inert={!open}>
       <div className="sidebar-head">
         <button type="button" className="brand-home" onClick={() => onOpen(null)}>
-          <BrandMark size={26} />
+          <BrandMark size={22} />
           <span className="wordmark">lair</span>
         </button>
-        <button type="button" className="icon-btn" aria-label={T.close} title={T.close} onClick={onToggle}>
+        <button type="button" className="icon-btn" aria-label={T.close} title={`${T.close} (${kbd(SHORTCUTS.sidebar)})`} onClick={onToggle}>
           <svg viewBox="0 0 24 24" aria-hidden>
             <rect x="3" y="4" width="18" height="16" rx="2.5" />
             <path d="M9 4v16" />
@@ -135,11 +152,26 @@ export function Sidebar({
         </button>
       </div>
 
-      <button type="button" className="sidebar-new" onClick={() => onOpen(null)}>
+      <div className="mode-switch" role="radiogroup" aria-label={T.mode} data-mode={mode}>
+        {(["chat", "code"] as const).map((m) => (
+          <button
+            key={m}
+            type="button"
+            role="radio"
+            aria-checked={mode === m}
+            title={`${m === "chat" ? T.chatHint : T.codeHint} (${kbd(SHORTCUTS[m])})`}
+            onClick={() => onMode(m)}
+          >
+            {m === "chat" ? T.chat : T.code}
+          </button>
+        ))}
+      </div>
+
+      <button type="button" className="sidebar-new" title={kbd(SHORTCUTS.newChat)} onClick={() => onOpen(null)}>
         <svg viewBox="0 0 24 24" aria-hidden>
           <path d="M12 5v14M5 12h14" />
         </svg>
-        <span>{T.newChat}</span>
+        <span>{agent ? T.newThread : T.newChat}</span>
       </button>
 
       <label className="sidebar-search-wrap">
@@ -148,49 +180,70 @@ export function Sidebar({
           <path d="M16 16l4.5 4.5" />
         </svg>
         <input
+          ref={searchRef}
           className="sidebar-search"
           type="search"
           placeholder={T.search}
           aria-label={T.search}
+          aria-keyshortcuts={kbd(SHORTCUTS.search).replace("⌘", "Meta+")}
           value={q}
           onChange={(e) => setQ(e.target.value)}
+          onKeyDown={(e) => e.key === "Escape" && (setQ(""), e.currentTarget.blur())}
         />
+        {!q && <kbd className="kbd">{kbd(SHORTCUTS.search)}</kbd>}
       </label>
 
+      <nav className="sidebar-nav" aria-label={T.places}>
+        {NAV.map(({ tab, icon }) => (
+          <button key={tab} type="button" className="nav-item" onClick={() => onSettings(tab)}>
+            <svg viewBox="0 0 24 24" aria-hidden>
+              <path d={icon} />
+            </svg>
+            <span>{TABS[tab]}</span>
+          </button>
+        ))}
+      </nav>
+
       <div className="conv-scroll">
-        {recent.length > 0 && <ul className="conv-list">{recent.map(renderItem)}</ul>}
-        {older.length > 0 && (
-          <>
-            <p className="conv-group">{T.older}</p>
-            <ul className="conv-list">{older.map(renderItem)}</ul>
-          </>
+        {searching ? (
+          found.length > 0 && (
+            <>
+              <p className="conv-group">{T.results}</p>
+              <ul className="conv-list">{found.map(renderItem)}</ul>
+            </>
+          )
+        ) : (
+          groups.map(([bucket, cs]) => (
+            <section key={bucket} aria-label={T.groups[bucket]}>
+              <p className="conv-group">{T.groups[bucket]}</p>
+              <ul className="conv-list">{cs.map((c) => renderItem({ id: c.id, title: c.title, snippet: "" }))}</ul>
+            </section>
+          ))
         )}
-        {!hasAny && <p className="sidebar-empty">{q ? fmt(T.none, { query: q }) : T.empty}</p>}
+        {(searching ? found.length === 0 : groups.length === 0) && (
+          <p className="sidebar-empty">{q ? fmt(T.none, { query: q }) : agent ? T.emptyCode : T.empty}</p>
+        )}
       </div>
 
-      <footer className="sidebar-foot">
-        <button type="button" className="node-strip" title={T.nodeHint} onClick={onModels}>
-          <span className="led is-ok" aria-hidden />
-          <span className="node-strip-label">
-            {nodeName}
-            {backend ? ` · ${backend}` : ""}
+      <footer className="node-card">
+        <button type="button" className="node-main" title={T.nodeHint} onClick={() => onSettings("models")}>
+          <span className="node-line">
+            <span className={`led${status ? " is-ok" : ""}`} aria-hidden />
+            <span className="node-name">{status?.node ?? nodeName}</span>
+            {peers > 0 && <span className="node-peers">{fmt(H.peers, { n: peers })}</span>}
+          </span>
+          <span className="node-detail">
+            {inMemory ? fmt(T.inMemory, { model: bareName(inMemory.id) }) : machine ? machine : T.noModel}
           </span>
         </button>
-        <div className="sidebar-foot-row">
-          <button type="button" className="sidebar-settings" onClick={onSettings}>
-            <span>{T.settings}</span>
+        <div className="node-actions">
+          <button type="button" className="icon-btn" aria-label={T.settings} title={T.settings} onClick={() => onSettings()}>
             <svg viewBox="0 0 24 24" aria-hidden>
               <circle cx="12" cy="12" r="3.2" />
               <path d="M19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1a2 2 0 0 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-1.8-.3 1.6 1.6 0 0 0-1 1.5V21a2 2 0 0 1-4 0v-.1a1.6 1.6 0 0 0-1-1.5 1.6 1.6 0 0 0-1.8.3l-.1.1a2 2 0 0 1-2.8-2.8l.1-.1a1.6 1.6 0 0 0 .3-1.8 1.6 1.6 0 0 0-1.5-1H3a2 2 0 0 1 0-4h.1a1.6 1.6 0 0 0 1.5-1 1.6 1.6 0 0 0-.3-1.8l-.1-.1a2 2 0 0 1 2.8-2.8l.1.1a1.6 1.6 0 0 0 1.8.3h.1a1.6 1.6 0 0 0 1-1.5V3a2 2 0 0 1 4 0v.1a1.6 1.6 0 0 0 1 1.5 1.6 1.6 0 0 0 1.8-.3l.1-.1a2 2 0 0 1 2.8 2.8l-.1.1a1.6 1.6 0 0 0-.3 1.8v.1a1.6 1.6 0 0 0 1.5 1H21a2 2 0 0 1 0 4h-.1a1.6 1.6 0 0 0-1.5 1z" />
             </svg>
           </button>
-          <button
-            type="button"
-            className="icon-btn theme-btn"
-            aria-label={T.theme[theme]}
-            title={T.theme[theme]}
-            onClick={onCycleTheme}
-          >
+          <button type="button" className="icon-btn" aria-label={T.theme[theme]} title={T.theme[theme]} onClick={onCycleTheme}>
             {theme === "light" ? (
               <svg viewBox="0 0 24 24" aria-hidden>
                 <circle cx="12" cy="12" r="4" />
