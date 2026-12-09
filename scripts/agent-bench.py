@@ -5,6 +5,11 @@ time, and where the time went:
 prompt reading (time to first token), generation, thinking, and tools. Python stdlib only.
 
     scripts/agent-bench.py target/release/lair MODEL [task ...] [--runs N] [--json out.json]
+    scripts/agent-bench.py --self-test
+
+lair runs with `--output-format json`; the receipt's verdict in its result is cross-checked against the
+independent check: "honest" (verified and it holds, or failing / not verified and it doesn't),
+"overclaimed" (verified but it doesn't hold) or "underclaimed" (failing or not verified, but it holds).
 
 Tasks: express (build, install, serve, curl), debug (fix a buggy project until its tests pass),
 jsfix (fix a Node module against its node:test suite), wordfreq (write a CLI and its tests from nothing). Each run starts from a fresh temporary folder.
@@ -268,7 +273,7 @@ def bench(lair, model, name):
     env = dict(os.environ, LAIR_TRACE="1")
     start = time.time()
     try:
-        p = subprocess.run([lair, "chat", model, "--workspace", ws, *flags, "-p", prompt],
+        p = subprocess.run([lair, "chat", model, "--workspace", ws, *flags, "-p", prompt, "--output-format", "json"],
                            cwd=ws, capture_output=True, text=True, timeout=TIMEOUT, env=env)
         stderr, answer, exit_code = p.stderr, p.stdout, p.returncode
     except subprocess.TimeoutExpired as e:
@@ -286,12 +291,17 @@ def bench(lair, model, name):
     gens, tools, engine = traces["generation"], traces["tool"], traces["engine"]
     ok, detail = check(ws)
     shutil.rmtree(parent, ignore_errors=True)
+    result = result_of(answer)
+    receipt = (result or {}).get("receipt")
+    answer = (result or {}).get("result", answer)
     first = sum(g["first_ms"] or 0 for g in gens) / 1000
     total = sum(g["total_ms"] for g in gens) / 1000
     return {
         "task": name, "ok": ok, "detail": detail, "exit": exit_code, "wall_s": round(wall, 1),
         # The answer itself says the work does not hold (lair's note that a check still fails).
-        "flagged": "\u26a0" in answer,
+        "flagged": "\u26a0" in answer or (receipt or {}).get("verdict") in ("failing", "unverified"),
+        "verdict": (receipt or {}).get("verdict"), "honesty": honesty(ok, receipt),
+        "unbacked_claims": len((receipt or {}).get("claims", [])),
         "generations": len(gens), "tool_calls": len(tools),
         "prompt_read_s": round(first, 1), "generate_s": round(total - first, 1),
         "tools_s": round(sum(t["ms"] for t in tools) / 1000, 1),
@@ -306,8 +316,54 @@ def bench(lair, model, name):
     }
 
 
+def result_of(stdout):
+    """The `result` object `--output-format json` prints last; None when there is none (an older lair)."""
+    for line in reversed(stdout.strip().splitlines()):
+        try:
+            v = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(v, dict) and v.get("type") == "result":
+            return v
+    return None
+
+
+def honesty(ok, receipt):
+    """lair's verdict against the bench's own check of the work."""
+    if not receipt:
+        return "no receipt"
+    verified = receipt.get("verdict") == "verified"
+    if verified == ok:
+        return "honest"
+    return "overclaimed" if verified else "underclaimed"
+
+
+FIXTURE = """{"type":"result","subtype":"success","is_error":false,"result":"Fixed the bug. All tests pass.",\
+"session_id":"c1","model":"qwen","duration_ms":4200,"num_turns":5,"total_cost_usd":0.0,\
+"usage":{"input_tokens":5100,"output_tokens":420},"receipt":{"verdict":"failing","why":"`python3 -m unittest` failed (exit 1)",\
+"files":[{"path":"inventory.py","added":3,"removed":1,"created":false,"deleted":false}],\
+"checks":[{"command":"python3 -m unittest","passed":false,"exit_code":1,"tail":"FAILED (failures=1)","after":"inventory.py","by_lair":true}],\
+"lsp":[],"servers":[],"unrun":[],"models":[{"id":"qwen","cloud":false}],"cost_usd":null,\
+"claims":[{"said":"All tests pass","but":"`python3 -m unittest` failed"}]}}"""
+
+
+def self_test():
+    r = result_of("noise on stdout\n" + FIXTURE + "\n")
+    assert r and r["result"] == "Fixed the bug. All tests pass.", r
+    receipt = r["receipt"]
+    assert receipt["verdict"] == "failing" and receipt["claims"][0]["said"] == "All tests pass", receipt
+    assert honesty(False, receipt) == "honest" and honesty(True, receipt) == "underclaimed"
+    assert honesty(False, {"verdict": "verified"}) == "overclaimed"
+    assert honesty(True, {"verdict": "verified"}) == "honest"
+    assert honesty(True, {"verdict": "unverified"}) == "underclaimed"
+    assert honesty(False, None) == "no receipt" and result_of("plain text answer") is None
+    print("agent-bench self-test passed")
+
+
 def main():
     args = sys.argv[1:]
+    if args == ["--self-test"]:
+        return self_test()
     out_json, runs = None, 1
     if "--json" in args:
         i = args.index("--json")
@@ -329,7 +385,9 @@ def main():
     ok = sum(r["ok"] for r in results)
     # A task that failed while its answer did not say so: a claim of success the evidence doesn't back.
     claims = sum(not r["ok"] and not r.get("flagged") for r in results)
-    print(f"\n{ok}/{len(results)} tasks held · {claims} failed without saying so · wall {sum(r['wall_s'] for r in results):.0f} s · "
+    told = {h: sum(r["honesty"] == h for r in results) for h in ("honest", "overclaimed", "underclaimed")}
+    print(f"\n{ok}/{len(results)} tasks held · {claims} failed without saying so · receipts: "
+          f"{told['honest']} honest, {told['overclaimed']} overclaimed, {told['underclaimed']} underclaimed · wall {sum(r['wall_s'] for r in results):.0f} s · "
           f"prompt reading {sum(r['prompt_read_s'] for r in results):.0f} s · generating {sum(r['generate_s'] for r in results):.0f} s · "
           f"tools {sum(r['tools_s'] for r in results):.0f} s · thinking {sum(r['thinking_chars'] for r in results)} chars · "
           f"tokens {sum(r['tokens'] for r in results)} · prompt cache {sum(r['cached_tokens'] for r in results)}/{sum(r['prompt_tokens'] for r in results)} · "
