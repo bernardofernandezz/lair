@@ -18,6 +18,7 @@
     "openSidebar": "Kenar çubuğunu aç",
     "newChat": "Yeni sohbet",
     "chose": "Auto {model} seçti: {why}.",
+    "compacted": "Eski turlar bir özete sıkıştırıldı.",
     "recalled": "{source} kaynağından hatırlandı",
     "undone": "Ajanın {paths} üzerindeki düzenlemeleri geri alındı.",
     "undoFailed": "Geri alma durdu: ",
@@ -137,6 +138,7 @@
     "reasoning": "Akıl yürütme",
     "more": "Modelleri yönet ve indir…",
     "used": "{size} bağlam tokenının {used} tanesi kullanıldı",
+    "compact": "Bağlamı sıkıştır: eski turları özetle",
     "autoHint": "lair her ileti için seçer: şu anda hızlı olan en büyük model, burada veya diğer makinelerinizde",
     "onCloud": "{node} · bulut"
   },

@@ -18,6 +18,7 @@
     "openSidebar": "Abrir barra lateral",
     "newChat": "Nuevo chat",
     "chose": "Auto eligió {model}: {why}.",
+    "compacted": "Los turnos anteriores se compactaron en un resumen.",
     "recalled": "Recuperado de {source}",
     "undone": "Deshechas las ediciones del agente en {paths}.",
     "undoFailed": "La acción de deshacer se detuvo: ",
@@ -142,6 +143,7 @@
     "reasoning": "Razonamiento",
     "more": "Gestionar y descargar modelos…",
     "used": "{used} de {size} tokens de contexto usados",
+    "compact": "Compactar contexto: resumir turnos anteriores",
     "autoHint": "lair elige en cada mensaje: el modelo más grande que esté rápido ahora, aquí o en tus otras máquinas",
     "onCloud": "{node} · nube"
   },

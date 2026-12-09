@@ -102,6 +102,7 @@ pub static COMMANDS: &[SlashCommand] = &[
     SlashCommand { name: "undo", aliases: &[], args: "[N]", desc: "Revert the agent's last N file edits" },
     SlashCommand { name: "timeline", aliases: &["checkpoints"], args: "", desc: "List undoable file edits" },
     SlashCommand { name: "prompt", aliases: &[], args: "", desc: "Inspect what the model last received" },
+    SlashCommand { name: "compact", aliases: &[], args: "[focus]", desc: "Summarize older turns to free context" },
     SlashCommand { name: "help", aliases: &["?"], args: "", desc: "Keyboard shortcuts & commands" },
     SlashCommand { name: "exit", aliases: &["quit", "q"], args: "", desc: "Exit lair" },
 ];
@@ -508,6 +509,7 @@ impl App {
                         stats: None,
                     });
                 }
+                "summary" => self.push_notice("◇", "older turns compacted into a summary", SUBTEXT),
                 "tool" => {
                     if let Some(t) = &m.tool {
                         self.push_block(Block::Tool {
@@ -553,6 +555,10 @@ impl App {
             }
             Out::Skill(s) => {
                 self.push_notice("✦", format!("skill · {}", s.name), ACCENT_SOFT);
+                TurnEffect::None
+            }
+            Out::Compacted { covered, tokens } => {
+                self.compacted(covered, tokens);
                 TurnEffect::None
             }
             Out::Recalled { notes } => {
@@ -815,6 +821,12 @@ impl App {
         self.auto_follow = true;
         self.scroll = self.last_total_lines.saturating_sub(self.last_viewport_h);
         self.dirty = true;
+    }
+
+    /// Older messages were summarized: says so, and the context meter shows the smaller history.
+    pub fn compacted(&mut self, covered: usize, tokens: usize) {
+        self.push_notice("◇", format!("compacted {covered} older messages into a summary"), SUBTEXT);
+        self.last_tokens = tokens;
     }
 
     /// Context fill percentage (0..=100) for the active conversation.

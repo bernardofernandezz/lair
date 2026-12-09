@@ -80,6 +80,7 @@ enum BgEvent {
         command: String,
         output: String,
     },
+    Compacted(Result<Option<crate::compact::Compacted>, String>),
 }
 
 /// Restores terminal state unconditionally on drop or panic.
@@ -477,6 +478,9 @@ fn handle_bg_event(bg: BgEvent, app: &mut App, lair: &Lair) {
             app.set_toast("Models rescanned", ACCENT);
         }
         BgEvent::Best(ev) => best::handle(ev, app),
+        BgEvent::Compacted(Ok(Some(done))) => app.compacted(done.covered, done.tokens),
+        BgEvent::Compacted(Ok(None)) => app.set_toast("Nothing older than the latest turn to compact", WARN),
+        BgEvent::Compacted(Err(e)) => app.push_block(state::Block::Error { message: format!("compact failed: {e}") }),
         BgEvent::Hardware(hw, loaded) => {
             let layers: Vec<_> = loaded.into_iter().map(|l| (l.id, l.gpu_layers, l.layers)).collect();
             let node = lair.node_name();
@@ -1479,6 +1483,25 @@ fn execute_slash(
         "prompt" => {
             app.overlay = Some(Overlay::Prompt { scroll: 0 });
             app.dirty = true;
+        }
+        "compact" => {
+            if app.is_busy() {
+                app.set_toast("Wait for the current reply or press Esc to stop it", WARN);
+                return;
+            }
+            let Some(conv) = app.conv_id.clone() else {
+                app.set_toast("Nothing to compact yet", WARN);
+                return;
+            };
+            let (l, tx, named, focus) = (lair.clone(), bg_tx.clone(), app.model.clone(), arg.to_owned());
+            tokio::spawn(async move {
+                let done = async {
+                    let model = crate::compact::model_for(&l, Some(&named))?;
+                    crate::compact::compact(&l, &conv, &model, Some(&focus), 0).await
+                };
+                let _ = tx.send(BgEvent::Compacted(done.await.map_err(|e| format!("{e:#}"))));
+            });
+            app.set_toast("Compacting older turns…", ACCENT);
         }
         other if state::CUSTOM.get().is_some_and(|c| c.iter().any(|c| c.name == other)) => {
             submit_prompt(line.trim().to_owned(), app, lair, turn_rx);

@@ -40,6 +40,7 @@ test("fromStored groups the assistant and tool messages after a question into on
     m("assistant", "Vou olhar.", { reasoning: "plano", created: 101 }),
     m("tool", "a.md", { created: 103, tool: { id: "t1", name: "list_dir", arguments: { path: "." }, status: "ok", raw: "[list_dir(path='.')]" } }),
     m("assistant", "Há a.md.", { created: 145 }),
+    m("summary", "The user asked: liste"),
     m("user", "obrigado"),
   ]);
   expect(turns.map((t) => t.role)).toEqual(["user", "assistant", "user"]);
@@ -49,6 +50,14 @@ test("fromStored groups the assistant and tool messages after a question into on
   expect(reply.workMs).toBe(45_000);
   expect(reply.parts.map((p) => p.kind)).toEqual(["text", "tool", "text"]);
   expect(reply.parts[1]).toMatchObject({ kind: "tool", step: { name: "list_dir", status: "ok", output: "a.md" } });
+});
+
+import { contextPercent } from "./Controls";
+
+test("contextPercent is a whole percent of the window, capped at 100", () => {
+  expect(contextPercent(1638, 8192)).toBe(20);
+  expect(contextPercent(9000, 8192)).toBe(100);
+  expect(contextPercent(10, 0)).toBe(0);
 });
 
 import { groupByNode, quantOf } from "./models";

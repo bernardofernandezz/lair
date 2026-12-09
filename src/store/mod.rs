@@ -46,6 +46,9 @@ pub struct Message {
     pub tool: Option<ToolStep>,
     pub refs: Vec<Ref>,
     pub attachments: Vec<Attachment>,
+    /// A `summary` message (see `crate::compact`): the id of the last message it stands in for.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub covers: Option<i64>,
     pub created: i64,
 }
 
@@ -129,15 +132,18 @@ fn tick(db: &Connection) -> rusqlite::Result<i64> {
 /// The `config` row holding the settings the UI saved, as one JSON document.
 const CONFIG_KEY: &str = "runtime";
 
-/// Conversations made before attachments existed have no `attachments` column in `messages`.
+/// Columns `messages` gained after its first release: added to databases made before them.
 fn migrate(db: &Connection) {
-    let has = db
-        .query_row("SELECT count(*) FROM pragma_table_info('messages') WHERE name = 'attachments'", [], |r| {
-            r.get::<_, i64>(0)
-        })
-        .unwrap_or(1);
-    if has == 0 {
-        db.execute_batch("ALTER TABLE messages ADD COLUMN attachments TEXT").expect("adding the attachments column");
+    for (column, kind) in [("attachments", "TEXT"), ("covers", "INTEGER")] {
+        let has = db
+            .query_row("SELECT count(*) FROM pragma_table_info('messages') WHERE name = ?1", [column], |r| {
+                r.get::<_, i64>(0)
+            })
+            .unwrap_or(1);
+        if has == 0 {
+            db.execute_batch(&format!("ALTER TABLE messages ADD COLUMN {column} {kind}"))
+                .unwrap_or_else(|e| panic!("adding the {column} column: {e}"));
+        }
     }
 }
 
@@ -164,6 +170,7 @@ CREATE TABLE IF NOT EXISTS messages (
     tool TEXT,
     refs TEXT,
     attachments TEXT,
+    covers INTEGER,
     created INTEGER NOT NULL
 );
 CREATE TABLE IF NOT EXISTS config (
@@ -279,7 +286,7 @@ impl Store {
         Ok(self
             .messages(id)?
             .iter()
-            .filter(|m| m.role != "tool")
+            .filter(|m| m.role == "user" || m.role == "assistant")
             .map(|m| format!("{}: {}\n", if m.role == "user" { "User" } else { "Assistant" }, m.content))
             .collect())
     }
@@ -308,9 +315,9 @@ impl Store {
         let refs = (!m.refs.is_empty()).then(|| serde_json::to_string(&m.refs)).transpose()?;
         let attachments = (!m.attachments.is_empty()).then(|| serde_json::to_string(&m.attachments)).transpose()?;
         db.execute(
-            "INSERT INTO messages (conv, role, content, reasoning, skill, tool, refs, attachments, created)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
-            params![conv, m.role, m.content, m.reasoning, skill, tool, refs, attachments, t],
+            "INSERT INTO messages (conv, role, content, reasoning, skill, tool, refs, attachments, covers, created)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+            params![conv, m.role, m.content, m.reasoning, skill, tool, refs, attachments, m.covers, t],
         )?;
         let id = db.last_insert_rowid();
         let title = if m.role == "user" { title_from(&m.content) } else { String::new() };
@@ -398,6 +405,7 @@ fn message(r: &Row) -> rusqlite::Result<Message> {
         tool: json(r, "tool")?,
         refs: json(r, "refs")?.unwrap_or_default(),
         attachments: json(r, "attachments")?.unwrap_or_default(),
+        covers: r.get("covers")?,
         created: r.get("created")?,
     })
 }

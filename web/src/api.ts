@@ -65,7 +65,8 @@ export type UploadedFile = { id: string; name: string };
 
 export type StoredMessage = {
   id: number;
-  role: "user" | "assistant" | "tool";
+  /** `summary`: older turns compacted to fit the context; the messages it stands in for are still listed. */
+  role: "user" | "assistant" | "tool" | "summary";
   content: string;
   reasoning: string | null;
   skill: SkillInfo | null;
@@ -202,6 +203,8 @@ export type Settings = {
     sandbox: SandboxStatus;
   };
 };
+/** What a compaction did: messages summarized, and the estimated tokens of the history after it. */
+export type Compacted = { covered: number; tokens: number };
 /** This machine as tailscaled reports it; `null` when tailscaled did not answer. */
 export type TailStatus = { running: boolean; state: string; host: string; dns: string; ips: string[]; url: string | null };
 
@@ -215,6 +218,7 @@ export type TurnEvent =
   | { event: "model"; data: { id: string; why: string } }
   | { event: "routed"; data: { id: string; why: string } }
   | { event: "recalled"; data: { notes: MemoryHit[] } }
+  | { event: "compacted"; data: Compacted }
   | { event: "done"; data: { message: number; finish_reason: "stop" | "length"; tokens?: number; model?: string; tps?: number } };
 
 export class AuthError extends Error {}
@@ -317,6 +321,8 @@ export function client(token: string) {
     checkpoints: (id: string) => get<Edit[]>(`${conv(id)}/checkpoints`),
     /** Reverts the last `n` file edits, newest first; `error` says why it stopped early. */
     undo: (id: string, n: number) => send<{ undone: Edit[]; error: string | null }>("POST", `${conv(id)}/undo`, { n }),
+    /** Summarizes older turns into one stored summary; `compacted` is null when there is nothing older than the latest turn. */
+    compact: (id: string, focus?: string) => send<{ compacted: Compacted | null }>("POST", `${conv(id)}/compact`, { focus }),
     /** The biggest chat model past `model`, here or on a peer; throws when there is none. */
     escalate: (model: string) => get<{ model: string }>(`/lair/v1/escalate?model=${encodeURIComponent(model)}`),
     status: () => get<Status>("/lair/v1/status"),

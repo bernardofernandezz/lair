@@ -269,6 +269,15 @@ pub static SPECS: &[Spec] = &[
         },
     },
     Spec {
+        name: "search_code",
+        label: "Search code",
+        subject: "query",
+        usage: r#"finds the pieces of the project's source code most related to a question or a name, by words and meaning, each with file:line. {"query": "where old messages are trimmed"}"#,
+        needs_approval: false,
+        ready: |c| if c.memory() { Ok(()) } else { Err(crate::memory::OFF) },
+        run: |c, a| Box::pin(async move { crate::memory::search_code(c.lair, req(a, "query")?, 5).await }),
+    },
+    Spec {
         name: "read_conversation",
         label: "Read chat",
         subject: "id",
@@ -328,9 +337,8 @@ pub fn canonical(name: &str) -> &str {
         | "modify_file" => "edit_file",
         "cat" | "view" | "open_file" | "view_file" | "read" | "file_read" | "get_file" => "read_file",
         "ls" | "list_files" | "list_directory" | "tree" | "dir" | "list" => "list_dir",
-        "grep" | "search" | "find" | "rg" | "search_code" | "find_files" | "grep_search" | "codebase_search" => {
-            "search_files"
-        }
+        "grep" | "search" | "find" | "rg" | "find_files" | "grep_search" => "search_files",
+        "codebase_search" | "semantic_search" => "search_code",
         "rm" | "remove_file" => "delete_file",
         "todo_write" | "plan" | "todowrite" => "update_plan",
         _ => name,

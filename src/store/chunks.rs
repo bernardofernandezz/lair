@@ -77,8 +77,8 @@ impl Store {
         Ok(tx.commit()?)
     }
 
-    /// The pieces that share words with `q`, best match first.
-    pub fn chunks_by_words(&self, q: &str, limit: usize) -> Result<Vec<i64>> {
+    /// The pieces that share words with `q`, best match first; only those cut from `source` when given.
+    pub fn chunks_by_words(&self, q: &str, source: Option<&str>, limit: usize) -> Result<Vec<i64>> {
         // Any of the words, not all: the question is a sentence, not a list of keywords.
         let words: Vec<String> = q
             .split(|c: char| !c.is_alphanumeric())
@@ -90,21 +90,33 @@ impl Store {
             return Ok(Vec::new());
         }
         let db = self.db.lock().unwrap();
-        let mut stmt = db.prepare("SELECT rowid FROM chunks_fts WHERE chunks_fts MATCH ?1 ORDER BY rank LIMIT ?2")?;
+        let mut stmt = db.prepare(
+            "SELECT chunks_fts.rowid FROM chunks_fts JOIN chunks ON chunks.id = chunks_fts.rowid
+             WHERE chunks_fts MATCH ?1 AND (?3 IS NULL OR chunks.source = ?3) ORDER BY rank LIMIT ?2",
+        )?;
         let rows = stmt
-            .query_map(params![words.join(" OR "), limit as i64], |r| r.get(0))?
+            .query_map(params![words.join(" OR "), limit as i64, source], |r| r.get(0))?
             .collect::<rusqlite::Result<_>>()?;
         Ok(rows)
     }
 
     /// The pieces closest in meaning to `q` (a vector from `model`, of length 1), each with its
-    /// cosine, closest first; those under `min` are left out.
+    /// cosine, closest first; those under `min`, or not cut from `source` when given, are left out.
     // shortcut: reads every vector on each search. Fine for a person's chats and files (100k pieces is
     // ~half a second); store int8 vectors or add an index (sqlite-vec) past that.
-    pub fn chunks_by_meaning(&self, model: &str, q: &[f32], limit: usize, min: f32) -> Result<Vec<(i64, f32)>> {
+    pub fn chunks_by_meaning(
+        &self,
+        model: &str,
+        q: &[f32],
+        source: Option<&str>,
+        limit: usize,
+        min: f32,
+    ) -> Result<Vec<(i64, f32)>> {
         let db = self.db.lock().unwrap();
-        let mut stmt = db.prepare("SELECT id, vec FROM chunks WHERE model = ?1 AND vec IS NOT NULL")?;
-        let mut rows = stmt.query([model])?;
+        let mut stmt = db.prepare(
+            "SELECT id, vec FROM chunks WHERE model = ?1 AND vec IS NOT NULL AND (?2 IS NULL OR source = ?2)",
+        )?;
+        let mut rows = stmt.query(params![model, source])?;
         let mut found: Vec<(i64, f32)> = Vec::new();
         while let Some(r) = rows.next()? {
             let cos = dot(r.get_ref(1)?.as_blob()?, q);

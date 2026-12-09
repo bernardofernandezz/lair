@@ -216,22 +216,7 @@ pub async fn run(lair: Arc<Lair>) {
 /// What memory holds that relates to `query`, best first, leaving out the conversation `skip` (the
 /// one asking). Words and meaning both count; with no embedding model, words alone.
 pub async fn recall(lair: &Lair, query: &str, skip: Option<&str>, k: usize) -> Result<Vec<Hit>> {
-    if !lair.config().memory() {
-        anyhow::bail!(OFF);
-    }
-    let by_words = lair.store.chunks_by_words(query, EACH)?;
-    let by_meaning = match lair.models.embedder() {
-        Some(model) if !query.trim().is_empty() => {
-            // A failed embedding (the model was just deleted, say) leaves the word search standing.
-            match lair.models.embed(&model, vec![query.to_owned()]).await {
-                Ok((v, _)) => lair.store.chunks_by_meaning(&model, &v[0], EACH, RELATED)?,
-                Err(_) => Vec::new(),
-            }
-        }
-        _ => Vec::new(),
-    };
-    let similar: HashMap<i64, f32> = by_meaning.iter().copied().collect();
-    let ids = rrf(&by_words, &by_meaning.iter().map(|(id, _)| *id).collect::<Vec<_>>());
+    let (ids, similar) = ranked(lair, query, None).await?;
     let mut hits = Vec::new();
     for id in ids {
         let Some(Chunk { source, of, text }) = lair.store.chunk(id)? else { continue };
@@ -246,6 +231,63 @@ pub async fn recall(lair: &Lair, query: &str, skip: Option<&str>, k: usize) -> R
         }
     }
     Ok(hits)
+}
+
+/// The pieces related to `query` (only those cut from `source`, when given), best first, with the
+/// similarity of those found by meaning.
+async fn ranked(lair: &Lair, query: &str, source: Option<&str>) -> Result<(Vec<i64>, HashMap<i64, f32>)> {
+    if !lair.config().memory() {
+        anyhow::bail!(OFF);
+    }
+    let by_words = lair.store.chunks_by_words(query, source, EACH)?;
+    let by_meaning = match lair.models.embedder() {
+        Some(model) if !query.trim().is_empty() => {
+            // A failed embedding (the model was just deleted, say) leaves the word search standing.
+            match lair.models.embed(&model, vec![query.to_owned()]).await {
+                Ok((v, _)) => lair.store.chunks_by_meaning(&model, &v[0], source, EACH, RELATED)?,
+                Err(_) => Vec::new(),
+            }
+        }
+        _ => Vec::new(),
+    };
+    let similar = by_meaning.iter().copied().collect();
+    Ok((rrf(&by_words, &by_meaning.iter().map(|(id, _)| *id).collect::<Vec<_>>()), similar))
+}
+
+/// Characters of each piece of code `search_code` shows.
+const CODE_CHARS: usize = 1100;
+
+/// The pieces of the workspace's source files most related to `query`, by words and meaning, each
+/// headed with where it is (`path:first-last`), for the agent's `search_code`. Memory's own index of
+/// the workspace serves it; nothing is indexed twice.
+pub async fn search_code(lair: &Lair, query: &str, k: usize) -> Result<String> {
+    let (ids, _) = ranked(lair, query, Some(FILE)).await?;
+    let mut out = Vec::new();
+    for id in ids {
+        let Some(Chunk { of, text, .. }) = lair.store.chunk(id)? else { continue };
+        if text.is_empty() || !crate::repomap::is_code(&of) {
+            continue;
+        }
+        let file = std::fs::read_to_string(lair.workspace.join(&of)).unwrap_or_default();
+        let shown: String = text.chars().take(CODE_CHARS).collect();
+        let at = match file.find(&text) {
+            Some(i) => {
+                let first = file[..i].matches('\n').count() + 1;
+                format!("{of}:{first}-{}", first + shown.matches('\n').count())
+            }
+            // Changed since memory read it: the piece may be stale, so say where without a line.
+            None => format!("{of} (changed since it was indexed; read the file)"),
+        };
+        out.push(format!("{at}\n{shown}"));
+        if out.len() == k {
+            break;
+        }
+    }
+    Ok(if out.is_empty() {
+        "no indexed code matches; memory may still be indexing, or try search_files with an exact name".into()
+    } else {
+        out.join("\n\n")
+    })
 }
 
 /// What a chat turn is told without asking: only pieces clearly related in meaning to the question,
@@ -297,6 +339,23 @@ mod tests {
         assert!(joined > text.trim().chars().count(), "pieces overlap");
         let accents = "é".repeat(PIECE * 2 + 10);
         assert!(chunk(&accents).concat().chars().filter(|c| *c == 'é').count() >= PIECE * 2 + 10);
+    }
+
+    #[tokio::test]
+    async fn search_code_finds_indexed_source_with_its_lines() {
+        let lair = crate::server::tests::state(None).lair.clone();
+        let src = "use std::io;\n\n/// Drops the oldest messages.\nfn trim_history(h: &mut Vec<String>) {\n    h.remove(0);\n}\n";
+        std::fs::create_dir_all(lair.workspace.join("src")).unwrap();
+        std::fs::write(lair.workspace.join("src/lib.rs"), src).unwrap();
+        std::fs::write(lair.workspace.join("notes.md"), "trim_history is discussed here").unwrap();
+        sync(&lair).unwrap();
+        let found = search_code(&lair, "trim_history", 5).await.unwrap();
+        assert!(found.starts_with("src/lib.rs:1-6\nuse std::io;"), "{found}");
+        assert!(!found.contains("notes.md"), "only source files: {found}");
+        std::fs::write(lair.workspace.join("src/lib.rs"), "fn other() {}\n").unwrap();
+        let stale = search_code(&lair, "trim_history", 5).await.unwrap();
+        assert!(stale.contains("changed since it was indexed"), "{stale}");
+        assert!(search_code(&lair, "zzzz_nothing", 5).await.unwrap().starts_with("no indexed code"));
     }
 
     #[test]

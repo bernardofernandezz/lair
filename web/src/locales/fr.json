@@ -18,6 +18,7 @@
     "openSidebar": "Ouvrir la barre latérale",
     "newChat": "Nouveau chat",
     "chose": "Auto a choisi {model} : {why}.",
+    "compacted": "Les anciens échanges ont été compactés en un résumé.",
     "recalled": "Rappelé depuis {source}",
     "undone": "Modifications de l'agent annulées dans {paths}.",
     "undoFailed": "L'annulation s'est arrêtée : ",
@@ -142,6 +143,7 @@
     "reasoning": "Raisonnement",
     "more": "Gérer et télécharger des modèles…",
     "used": "{used} jetons de contexte utilisés sur {size}",
+    "compact": "Compacter le contexte : résumer les anciens échanges",
     "autoHint": "lair choisit à chaque message : le plus grand modèle rapide en ce moment, ici ou sur vos autres machines",
     "onCloud": "{node} · cloud"
   },

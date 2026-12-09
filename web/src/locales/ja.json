@@ -18,6 +18,7 @@
     "openSidebar": "サイドバーを開く",
     "newChat": "新しいチャット",
     "chose": "自動選択: {model}（{why}）。",
+    "compacted": "古いやり取りを要約に圧縮しました。",
     "recalled": "{source} から呼び出し",
     "undone": "{paths} へのエージェントの編集を元に戻しました。",
     "undoFailed": "元に戻す処理が停止しました: ",
@@ -132,6 +133,7 @@
     "reasoning": "推論",
     "more": "モデルの管理とダウンロード…",
     "used": "コンテキストトークン {used} / {size} 使用",
+    "compact": "コンテキストを圧縮：古いやり取りを要約",
     "autoHint": "lair がメッセージごとに選択: 今ここか他のマシンで高速に動く最大のモデル",
     "onCloud": "{node} · クラウド"
   },
