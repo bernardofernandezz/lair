@@ -244,6 +244,13 @@ async fn run_inner(lair: &Lair, conv: &str, input: Input, out: &mpsc::UnboundedS
         // With the question, not in the system prompt: it changes between turns (files, git, processes),
         // and anything that changes early in the prompt makes the model re-read everything after it.
         context.push(format!("{}\n", tools::environment(&workspace, &lair.config()).trim_start()));
+        // A sixteenth of the context: 512 tokens on an 8k model, 2048 from 32k up.
+        let budget = (lair.models.ctx(&model) as usize / 16).clamp(512, 2048);
+        let (ws, request) = (workspace.clone(), input.content.clone());
+        if let Ok(Some(map)) = tokio::task::spawn_blocking(move || crate::repomap::render(&ws, &request, budget)).await
+        {
+            context.push(format!("{map}\n"));
+        }
     }
     let build = |messages: &[Message]| {
         let mut history = to_prompt(messages);
