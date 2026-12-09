@@ -213,6 +213,7 @@ async fn attempt(lair: &Arc<Lair>, k: usize, dir: PathBuf, ws: PathBuf, base: St
         model: Some(job.model.clone()),
         effort: Some(job.effort),
         agent: Some(true),
+        ..Default::default()
     })?;
     // A throwaway worktree with nobody watching: every tool runs unasked, like `/mode auto`.
     let mcp = lair.mcp.get().await;

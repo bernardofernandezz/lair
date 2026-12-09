@@ -234,7 +234,9 @@ async fn run_inner(lair: &Lair, conv: &str, input: Input, out: &mpsc::UnboundedS
     if !refs.is_empty() {
         context.push(reference_context(lair, &refs)?);
     }
-    let workspace = input.workspace.unwrap_or_else(|| lair.workspace.clone());
+    let workspace = (input.workspace)
+        .or_else(|| c.workspace.as_ref().map(std::path::PathBuf::from))
+        .unwrap_or_else(|| lair.workspace.clone());
     if c.agent {
         // With the question, not in the system prompt: it changes between turns (files, git, processes),
         // and anything that changes early in the prompt makes the model re-read everything after it.

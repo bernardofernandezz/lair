@@ -23,6 +23,7 @@ mod models;
 mod net;
 mod ollama_store;
 mod peers;
+mod project;
 mod server;
 mod skills;
 mod speed;

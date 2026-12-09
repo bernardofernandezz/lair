@@ -2,9 +2,10 @@
 //! other nodes ask of this one.
 
 use std::convert::Infallible;
+use std::net::SocketAddr;
 use std::sync::Arc;
 
-use axum::extract::{DefaultBodyLimit, Multipart, OriginalUri, Path, Query, Request, State};
+use axum::extract::{ConnectInfo, DefaultBodyLimit, Multipart, OriginalUri, Path, Query, Request, State};
 use axum::http::{StatusCode, header};
 use axum::middleware::{self, Next};
 use axum::response::sse::{KeepAlive, Sse};
@@ -17,7 +18,7 @@ use tokio::sync::mpsc;
 use tokio_stream::StreamExt;
 use tokio_stream::wrappers::UnboundedReceiverStream;
 
-use super::{ApiResult, AppState, bad, missing, settings};
+use super::{ApiError, ApiResult, AppState, bad, missing, settings};
 use crate::agent::Decision;
 use crate::attach;
 use crate::generation::{Msg, Params};
@@ -55,6 +56,11 @@ pub fn routes(state: &Arc<AppState>) -> Router<Arc<AppState>> {
         .route("/conversations/{id}/messages", post(send))
         .route("/conversations/{id}/checkpoints", get(checkpoints))
         .route("/conversations/{id}/undo", post(undo))
+        .route("/conversations/{id}/changes", get(changes))
+        .route("/conversations/{id}/changes/{call}", get(change))
+        .route("/conversations/{id}/reject", post(reject))
+        .route("/conversations/{id}/revert", post(revert))
+        .route("/folder/pick", post(pick_folder))
         .route("/escalate", get(escalate))
         .route("/status", get(status))
         .route("/workspace", get(workspace))
@@ -81,8 +87,42 @@ async fn list(State(s): S) -> ApiResult<Json<Vec<Conversation>>> {
     Ok(Json(s.lair.store.list()?))
 }
 
-async fn create(State(s): S, Json(settings): Json<Settings>) -> ApiResult<Json<Conversation>> {
+async fn create(
+    State(s): S,
+    ConnectInfo(from): ConnectInfo<SocketAddr>,
+    Json(mut settings): Json<Settings>,
+) -> ApiResult<Json<Conversation>> {
+    settings.workspace = settings.workspace.map(|w| local_folder(from, &w)).transpose()?;
     Ok(Json(s.lair.store.create(settings)?))
+}
+
+/// Only someone at this machine picks the folder a conversation's agent works in: a client elsewhere (a
+/// peer, a paired node) could otherwise point the agent's tools at any folder here. `""` is the workspace.
+fn local_folder(from: SocketAddr, raw: &str) -> ApiResult<String> {
+    if !from.ip().to_canonical().is_loopback() {
+        return Err(ApiError(
+            StatusCode::FORBIDDEN,
+            "only this machine can choose the folder the agent works in".into(),
+        ));
+    }
+    if raw.is_empty() {
+        return Ok(String::new());
+    }
+    Ok(crate::project::folder(raw).map_err(bad)?.display().to_string())
+}
+
+/// The system's folder dialog, on this machine's screen, for the desktop app's "Open folder".
+async fn pick_folder(ConnectInfo(from): ConnectInfo<SocketAddr>) -> ApiResult<Json<Value>> {
+    local_folder(from, "")?;
+    let picked = tokio::task::spawn_blocking(crate::project::pick_folder).await.map_err(bad)?;
+    let picked = picked.map_err(|e| ApiError(StatusCode::NOT_IMPLEMENTED, format!("{e:#}")))?;
+    Ok(Json(json!({ "path": picked.map(|p| p.display().to_string()) })))
+}
+
+/// The folder a conversation's agent works in: its own, else the workspace.
+fn folder_of(s: &AppState, conv: &str) -> std::path::PathBuf {
+    let own = s.lair.store.get(conv).ok().flatten().and_then(|c| c.workspace);
+    own.map_or_else(|| s.lair.workspace.clone(), std::path::PathBuf::from)
 }
 
 async fn read(State(s): S, Path(id): Path<String>) -> ApiResult<Json<Value>> {
@@ -91,7 +131,13 @@ async fn read(State(s): S, Path(id): Path<String>) -> ApiResult<Json<Value>> {
     Ok(Json(json!({ "conversation": c, "messages": store.messages(&id)? })))
 }
 
-async fn update(State(s): S, Path(id): Path<String>, Json(settings): Json<Settings>) -> ApiResult<Json<Conversation>> {
+async fn update(
+    State(s): S,
+    ConnectInfo(from): ConnectInfo<SocketAddr>,
+    Path(id): Path<String>,
+    Json(mut settings): Json<Settings>,
+) -> ApiResult<Json<Conversation>> {
+    settings.workspace = settings.workspace.map(|w| local_folder(from, &w)).transpose()?;
     Ok(Json(s.lair.store.update(&id, settings)?.ok_or_else(|| missing("conversation not found"))?))
 }
 
@@ -143,16 +189,21 @@ struct Edit {
     lines: i64,
 }
 
+/// `path` relative to the workspace when inside it.
+fn rel(workspace: &std::path::Path, path: &std::path::Path) -> String {
+    // The jail records canonical paths (`\\?\C:\...` on Windows), so the workspace is tried both ways.
+    (path.strip_prefix(workspace).ok())
+        .or_else(|| path.strip_prefix(workspace.canonicalize().ok()?).ok())
+        .unwrap_or(path)
+        .display()
+        .to_string()
+}
+
 fn edit(workspace: &std::path::Path, c: &crate::checkpoint::Checkpoint) -> Edit {
     Edit {
         call: c.call.clone(),
         tool: c.tool.clone(),
-        // The jail records canonical paths (`\\?\C:\...` on Windows), so the workspace is tried both ways.
-        path: (c.path.strip_prefix(workspace).ok())
-            .or_else(|| c.path.strip_prefix(workspace.canonicalize().ok()?).ok())
-            .unwrap_or(&c.path)
-            .display()
-            .to_string(),
+        path: rel(workspace, &c.path),
         created: c.before.is_none(),
         ago: c.time.elapsed().as_secs(),
         lines: c.lines_delta(),
@@ -161,7 +212,79 @@ fn edit(workspace: &std::path::Path, c: &crate::checkpoint::Checkpoint) -> Edit 
 
 /// The conversation's undoable file edits since lair started, oldest first.
 async fn checkpoints(State(s): S, Path(id): Path<String>) -> Json<Vec<Edit>> {
-    Json(s.lair.checkpoints.list(&id).iter().map(|c| edit(&s.lair.workspace, c)).collect())
+    let ws = folder_of(&s, &id);
+    Json(s.lair.checkpoints.list(&id).iter().map(|c| edit(&ws, c)).collect())
+}
+
+/// Biggest file shown as text in a diff; past it, or with NUL bytes, a file shows as binary.
+const DIFF_BYTES: usize = 2 << 20;
+
+/// A file's bytes as diff text: `None` when absent, `""` with `binary` set when it can't be shown.
+fn diff_text(bytes: Option<&[u8]>) -> (Option<String>, bool) {
+    match bytes {
+        None => (None, false),
+        Some(b) if b.len() > DIFF_BYTES || b.contains(&0) => (Some(String::new()), true),
+        Some(b) => (Some(String::from_utf8_lossy(b).into_owned()), false),
+    }
+}
+
+/// Every file the conversation changed: as it was before the first change, and now.
+async fn changes(State(s): S, Path(id): Path<String>) -> Json<Vec<Value>> {
+    let ws = folder_of(&s, &id);
+    Json(
+        (s.lair.checkpoints.files(&id).into_iter())
+            .map(|(path, before)| {
+                let now = std::fs::read(&path).ok();
+                let (before, b1) = diff_text(before.as_deref());
+                let (after, b2) = diff_text(now.as_deref());
+                json!({ "path": rel(&ws, &path), "before": before, "after": after, "binary": b1 || b2 })
+            })
+            .collect(),
+    )
+}
+
+/// One tool call's change: the file before it and right after it.
+async fn change(State(s): S, Path((id, call)): Path<(String, String)>) -> ApiResult<Json<Value>> {
+    let (c, after) =
+        s.lair.checkpoints.change(&id, &call).ok_or_else(|| missing("no undoable change for that call"))?;
+    let (before, b1) = diff_text(c.before.as_deref());
+    let (after, b2) = diff_text(after.as_deref());
+    let path = rel(&folder_of(&s, &id), &c.path);
+    Ok(Json(
+        json!({ "call": c.call, "tool": c.tool, "path": path, "before": before, "after": after, "binary": b1 || b2 }),
+    ))
+}
+
+#[derive(Deserialize)]
+struct RejectRequest {
+    call: String,
+    /// The hunk's lines (with context) before and after the call, joined by `\n`.
+    before: String,
+    after: String,
+    /// The hunk's first line in the file after the call, 0-based.
+    #[serde(default)]
+    line: usize,
+}
+
+/// Takes back one hunk of a call's change.
+async fn reject(State(s): S, Path(id): Path<String>, Json(r): Json<RejectRequest>) -> ApiResult<StatusCode> {
+    s.lair.checkpoints.reject(&id, &r.call, &r.before, &r.after, r.line).map_err(bad)?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(Deserialize)]
+struct RevertRequest {
+    /// As `changes` listed it.
+    path: String,
+}
+
+/// Puts one file back as it was before the conversation changed it.
+async fn revert(State(s): S, Path(id): Path<String>, Json(r): Json<RevertRequest>) -> ApiResult<StatusCode> {
+    let ws = folder_of(&s, &id);
+    let file = s.lair.checkpoints.files(&id).into_iter().map(|(p, _)| p).find(|p| rel(&ws, p) == r.path);
+    let file = file.ok_or_else(|| missing("this conversation didn't change that file"))?;
+    s.lair.checkpoints.revert_file(&id, &file).map_err(bad)?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 #[derive(Deserialize)]
@@ -178,9 +301,10 @@ fn one() -> usize {
 /// fails stops there: what was undone before it is answered with the error.
 async fn undo(State(s): S, Path(id): Path<String>, Json(r): Json<UndoRequest>) -> Json<Value> {
     let (mut undone, mut error) = (Vec::new(), None);
+    let ws = folder_of(&s, &id);
     while undone.len() < r.n {
         match s.lair.checkpoints.undo(&id) {
-            Ok(Some(c)) => undone.push(edit(&s.lair.workspace, &c)),
+            Ok(Some(c)) => undone.push(edit(&ws, &c)),
             Ok(None) => break,
             Err(e) => {
                 error = Some(format!("{e:#}"));
@@ -218,40 +342,45 @@ async fn status(State(s): S) -> Json<Value> {
         "loaded": s.lair.models.ps(),
         "peers": s.lair.peers.found().len(),
         "verify": s.lair.config().verify,
+        "sandbox": s.lair.config().sandbox(),
         "egress": { "badge": badge, "left": left, "tally": tally },
     }))
 }
 
-/// The agent's workspace for the code view: its path and, when it is in a git checkout, the branch
-/// and how far the files under it are from `HEAD`. Read-only; without git or a repo those are null.
-async fn workspace(State(s): S) -> Json<Value> {
-    let dir = s.lair.workspace.clone();
+#[derive(Deserialize)]
+struct WorkspaceQuery {
+    /// The conversation whose folder to describe.
+    conv: Option<String>,
+    /// A folder picked for a conversation not created yet; only this machine may ask.
+    path: Option<String>,
+}
+
+/// The folder the agent works in, for the code view: the conversation's (or `path`, or the workspace),
+/// and, when it is in a git checkout, the branch and how far the files under it are from `HEAD`, plus
+/// what the empty screen suggests doing there. Read-only; without git or a repo those are null.
+async fn workspace(
+    State(s): S,
+    ConnectInfo(from): ConnectInfo<SocketAddr>,
+    Query(q): Query<WorkspaceQuery>,
+) -> ApiResult<Json<Value>> {
+    let dir = match (&q.path, &q.conv) {
+        (Some(p), _) => std::path::PathBuf::from(local_folder(from, p)?),
+        (None, Some(c)) => folder_of(&s, c),
+        (None, None) => s.lair.workspace.clone(),
+    };
     let path = dir.display().to_string();
-    let git = tokio::task::spawn_blocking(move || git_summary(&dir)).await.ok().flatten();
-    Json(match git {
-        Some((branch, added, removed, files)) => {
-            json!({ "path": path, "branch": branch, "added": added, "removed": removed, "files": files })
-        }
-        None => json!({ "path": path, "branch": null, "added": 0, "removed": 0, "files": 0 }),
-    })
+    let (git, project) =
+        tokio::task::spawn_blocking(move || (git_summary(&dir), crate::project::detect(&dir))).await.map_err(bad)?;
+    let (branch, added, removed, files) = git.map_or((None, 0, 0, 0), |(b, a, r, f)| (Some(b), a, r, f));
+    Ok(Json(json!({
+        "path": path, "branch": branch, "added": added, "removed": removed, "files": files, "project": project,
+    })))
 }
 
 /// Branch (or short commit when detached) and `+added -removed` over `files` changed files.
 // shortcut: untracked files are not counted; add `git ls-files --others` if the card should show them.
 fn git_summary(dir: &std::path::Path) -> Option<(String, u64, u64, u64)> {
-    let run = |args: &[&str]| -> Option<String> {
-        let mut cmd = std::process::Command::new("git");
-        cmd.arg("-C").arg(dir).args(args).stdin(std::process::Stdio::null()).stderr(std::process::Stdio::null());
-        #[cfg(windows)]
-        {
-            use std::os::windows::process::CommandExt;
-            // The desktop app has no console, so each git call would flash one.
-            const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-            cmd.creation_flags(CREATE_NO_WINDOW);
-        }
-        let out = cmd.output().ok()?;
-        out.status.success().then(|| String::from_utf8_lossy(&out.stdout).trim().to_owned())
-    };
+    let run = |args: &[&str]| crate::project::git(dir, args);
     run(&["rev-parse", "--is-inside-work-tree"]).filter(|s| s == "true")?;
     let branch = run(&["branch", "--show-current"])
         .filter(|b| !b.is_empty())

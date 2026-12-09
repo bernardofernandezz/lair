@@ -23,6 +23,8 @@ pub struct Conversation {
     pub model: Option<String>,
     pub effort: Option<Reasoning>,
     pub agent: bool,
+    /// The folder the agent works in for this conversation (Code mode's project); `None`: the workspace.
+    pub workspace: Option<String>,
     pub created: i64,
     pub updated: i64,
 }
@@ -103,6 +105,9 @@ pub struct Settings {
     pub model: Option<String>,
     pub effort: Option<Reasoning>,
     pub agent: Option<bool>,
+    /// An absolute folder already checked by the caller; `""` goes back to the workspace.
+    #[serde(default)]
+    pub workspace: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -138,6 +143,15 @@ fn migrate(db: &Connection) {
         .unwrap_or(1);
     if has == 0 {
         db.execute_batch("ALTER TABLE messages ADD COLUMN attachments TEXT").expect("adding the attachments column");
+    }
+    // Conversations from before Code mode opened any folder have no `workspace` column.
+    let has = db
+        .query_row("SELECT count(*) FROM pragma_table_info('conversations') WHERE name = 'workspace'", [], |r| {
+            r.get::<_, i64>(0)
+        })
+        .unwrap_or(1);
+    if has == 0 {
+        db.execute_batch("ALTER TABLE conversations ADD COLUMN workspace TEXT").expect("adding the workspace column");
     }
 }
 
@@ -256,8 +270,17 @@ impl Store {
         let id: String = db.query_row("SELECT lower(hex(randomblob(8)))", [], |r| r.get(0))?;
         let t = tick(&db)?;
         db.execute(
-            "INSERT INTO conversations (id, title, model, effort, agent, created, updated) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?6)",
-            params![id, s.title.unwrap_or_default(), s.model, s.effort.map(|e| e.to_string()), s.agent.unwrap_or(false), t],
+            "INSERT INTO conversations (id, title, model, effort, agent, workspace, created, updated)
+             VALUES (?1, ?2, ?3, ?4, ?5, nullif(?6, ''), ?7, ?7)",
+            params![
+                id,
+                s.title.unwrap_or_default(),
+                s.model,
+                s.effort.map(|e| e.to_string()),
+                s.agent.unwrap_or(false),
+                s.workspace,
+                t
+            ],
         )?;
         Ok(db.query_row("SELECT * FROM conversations WHERE id = ?1", [&id], conversation)?)
     }
@@ -289,8 +312,9 @@ impl Store {
         let db = self.db.lock().unwrap();
         db.execute(
             "UPDATE conversations SET title = coalesce(?2, title), model = coalesce(?3, model),
-             effort = coalesce(?4, effort), agent = coalesce(?5, agent) WHERE id = ?1",
-            params![id, s.title, s.model, s.effort.map(|e| e.to_string()), s.agent],
+             effort = coalesce(?4, effort), agent = coalesce(?5, agent),
+             workspace = CASE WHEN ?6 IS NULL THEN workspace ELSE nullif(?6, '') END WHERE id = ?1",
+            params![id, s.title, s.model, s.effort.map(|e| e.to_string()), s.agent, s.workspace],
         )?;
         Ok(db.query_row("SELECT * FROM conversations WHERE id = ?1", [id], conversation).optional()?)
     }
@@ -380,6 +404,7 @@ fn conversation(r: &Row) -> rusqlite::Result<Conversation> {
         model: r.get("model")?,
         effort: r.get::<_, Option<String>>("effort")?.and_then(|e| e.parse().ok()),
         agent: r.get("agent")?,
+        workspace: r.get("workspace")?,
         created: r.get("created")?,
         updated: r.get("updated")?,
     })
@@ -430,6 +455,18 @@ mod tests {
             .unwrap();
         assert_eq!((a2.model.as_deref(), a2.agent, a2.title.as_str()), (Some("m"), true, list[1].title.as_str()));
         assert!(s.update("nope", Settings::default()).unwrap().is_none());
+    }
+
+    #[test]
+    fn a_conversation_keeps_its_folder_until_cleared() {
+        let s = Store::memory();
+        let ws = |w: &str| Settings { workspace: Some(w.into()), ..Default::default() };
+        let c = s.create(ws("/src/app")).unwrap();
+        assert_eq!(c.workspace.as_deref(), Some("/src/app"));
+        let c = s.update(&c.id, Settings { title: Some("t".into()), ..Default::default() }).unwrap().unwrap();
+        assert_eq!(c.workspace.as_deref(), Some("/src/app"), "other settings leave it alone");
+        assert_eq!(s.update(&c.id, ws("")).unwrap().unwrap().workspace, None, "empty goes back to the workspace");
+        assert_eq!(s.create(Settings::default()).unwrap().workspace, None);
     }
 
     #[test]

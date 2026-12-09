@@ -281,6 +281,67 @@ async fn the_agents_file_edits_are_listed_and_undone_newest_first() {
 }
 
 #[tokio::test]
+async fn a_conversation_works_in_the_folder_this_machine_picked() {
+    let s = state(None);
+    let project = s.lair.workspace.join("project");
+    std::fs::create_dir_all(&project).unwrap();
+    std::fs::write(project.join("a.txt"), "1\n2\n").unwrap();
+    let dir = project.canonicalize().unwrap().display().to_string();
+
+    let (status, c) =
+        call(&s, "POST", "/lair/v1/conversations", None, Some(json!({ "agent": true, "workspace": dir }))).await;
+    assert_eq!((status, c["workspace"].as_str()), (StatusCode::OK, Some(dir.as_str())), "{c}");
+    let conv = c["id"].as_str().unwrap().to_owned();
+    let bad = json!({ "workspace": "relative/dir" });
+    assert_eq!(
+        call(&s, "PATCH", &format!("/lair/v1/conversations/{conv}"), None, Some(bad)).await.0,
+        StatusCode::BAD_REQUEST
+    );
+    let (_, w) = call(&s, "GET", &format!("/lair/v1/workspace?conv={conv}"), None, None).await;
+    assert_eq!(
+        (w["path"].as_str(), w["project"]["suggestions"].as_array().map(Vec::len)),
+        (Some(dir.as_str()), Some(3)),
+        "{w}"
+    );
+
+    // Another machine can't point the agent anywhere.
+    let req = Request::builder()
+        .method("POST")
+        .uri("/lair/v1/conversations")
+        .header(header::CONTENT_TYPE, "application/json")
+        .body(Body::from(json!({ "workspace": dir }).to_string()))
+        .unwrap();
+    let app = router(s.clone()).layer(MockConnectInfo(SocketAddr::from(([10, 0, 0, 2], 9))));
+    assert_eq!(app.oneshot(req).await.unwrap().status(), StatusCode::FORBIDDEN);
+
+    // Edits there list relative to it, show as a diff, and hunks and files go back.
+    s.lair.checkpoints.record(&conv, "c1", "edit_file", &project, &json!({ "path": "a.txt" }));
+    std::fs::write(project.join("a.txt"), "one\n2\n").unwrap();
+    let (_, ch) = call(&s, "GET", &format!("/lair/v1/conversations/{conv}/changes/c1"), None, None).await;
+    assert_eq!(
+        (ch["path"].as_str(), ch["before"].as_str(), ch["after"].as_str()),
+        (Some("a.txt"), Some("1\n2\n"), Some("one\n2\n"))
+    );
+    let reject = json!({ "call": "c1", "before": "1\n2", "after": "one\n2", "line": 0 });
+    let r = call(&s, "POST", &format!("/lair/v1/conversations/{conv}/reject"), None, Some(reject)).await;
+    assert_eq!(r.0, StatusCode::NO_CONTENT, "{:?}", r.1);
+    assert_eq!(std::fs::read_to_string(project.join("a.txt")).unwrap(), "1\n2\n");
+    let (_, files) = call(&s, "GET", &format!("/lair/v1/conversations/{conv}/changes"), None, None).await;
+    assert_eq!(files[0]["path"], "a.txt");
+    std::fs::write(project.join("a.txt"), "changed").unwrap();
+    let revert = json!({ "path": "a.txt" });
+    assert_eq!(
+        call(&s, "POST", &format!("/lair/v1/conversations/{conv}/revert"), None, Some(revert.clone())).await.0,
+        StatusCode::NO_CONTENT
+    );
+    assert_eq!(std::fs::read_to_string(project.join("a.txt")).unwrap(), "1\n2\n");
+    assert_eq!(
+        call(&s, "POST", &format!("/lair/v1/conversations/{conv}/revert"), None, Some(revert)).await.0,
+        StatusCode::NOT_FOUND
+    );
+}
+
+#[tokio::test]
 async fn the_hud_audit_and_escalate_routes_answer_behind_the_token() {
     let s = state(Some("secret"));
     let t = Some("secret");
