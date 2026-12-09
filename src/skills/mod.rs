@@ -443,6 +443,25 @@ mod tests {
         p
     }
 
+    #[test]
+    fn linked_folders_are_read_in_place_below_lairs_own() {
+        let (claude, own) = (temp("linked"), temp("linked-own"));
+        let skill = |dir: &Path, id: &str, body: &str| {
+            std::fs::create_dir_all(dir.join(id)).unwrap();
+            std::fs::write(dir.join(id).join(SKILL_MD), format!("---\nname: {id}\n---\n{body}\n")).unwrap();
+        };
+        skill(&claude, "pdf-tools", "from claude");
+        skill(&claude, "shared-one", "from claude");
+        skill(&own, "shared-one", "mine");
+        let c = Catalog::load(None, own.clone(), vec![]).linked(vec![claude.clone()]);
+        let got = |id: &str| c.list().iter().find(|s| s.id == id).map(|s| (s.prompt.trim().to_owned(), s.origin));
+        assert_eq!(got("pdf-tools"), Some(("from claude".into(), Origin::Extra)));
+        assert_eq!(got("shared-one"), Some(("mine".into(), Origin::Created)));
+        assert!(Catalog::off().linked(vec![claude.clone()]).list().is_empty());
+        std::fs::remove_dir_all(&claude).unwrap();
+        std::fs::remove_dir_all(&own).unwrap();
+    }
+
     fn user(text: &str) -> Vec<Msg> {
         vec![Msg { role: "user".into(), content: text.into(), ..Default::default() }]
     }
