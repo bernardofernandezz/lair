@@ -110,6 +110,50 @@
     "steps": {
       "one": "{n} step",
       "other": "{n} steps"
+    },
+    "openFolder": "Open a folder",
+    "changeFolder": "Change folder",
+    "tasks": {
+      "review": {
+        "label": "Review the changes",
+        "hint": "Files changed since the last commit: {arg}.",
+        "prompt": "Review the {arg} files changed since the last commit for bugs, risky code and missing tests."
+      },
+      "tests": {
+        "label": "Run {arg}",
+        "hint": "Run the tests and fix whatever fails.",
+        "prompt": "Run {arg}, then fix whatever fails until it passes."
+      },
+      "testsFind": {
+        "label": "Run the tests",
+        "hint": "Find how the project tests itself, run it and fix what fails.",
+        "prompt": "Find how this project runs its tests, run them, and fix whatever fails."
+      },
+      "todos": {
+        "label": "Resolve a TODO",
+        "hint": "The first one is at {arg}.",
+        "prompt": "Look at the TODO or FIXME comment at {arg}, do what it asks, and remove the comment."
+      },
+      "readme": {
+        "label": "Write a README",
+        "hint": "This project has none yet.",
+        "prompt": "Read the project and write a README.md: what it does and how to install, run and test it."
+      },
+      "lint": {
+        "label": "Fix the lint warnings",
+        "hint": "Run {arg} and clean up what it reports.",
+        "prompt": "Run {arg} and fix what it reports."
+      },
+      "map": {
+        "label": "Map this project",
+        "hint": "Get a tour of the folders, entry points and main modules.",
+        "prompt": "Read the files in the workspace and explain how this project is structured: its entry points, main modules and how they connect."
+      },
+      "improve": {
+        "label": "Suggest improvements",
+        "hint": "Three concrete changes worth making next.",
+        "prompt": "Read this project and suggest the three most valuable improvements, each with the files it touches."
+      }
     }
   },
   "composer": {
@@ -175,7 +219,12 @@
     "escalateHint": "Retry the last prompt on the largest model available, here or on a peer",
     "privacy": "What left this machine; open Privacy",
     "undoHintOne": "Reverts this edit",
-    "costHint": "{cloud} on cloud models this session. The {tokens} local tokens would have cost {local} on {ref}."
+    "costHint": "{cloud} on cloud models this session. The {tokens} local tokens would have cost {local} on {ref}.",
+    "context": "ctx {pct}%",
+    "sandbox": "Tools ask before they run; sandbox: {mode}",
+    "ask": "agent · ask",
+    "chat": "chat",
+    "offline": "offline"
   },
   "modelTags": {
     "thinks": "Thinks",
@@ -647,5 +696,31 @@
     "frontier": "Frontier model",
     "routerSaved": "Routing saved.",
     "save": "Save"
+  },
+  "diff": {
+    "same": "No changes.",
+    "keep": "Keep",
+    "reject": "Undo hunk",
+    "kept": "Kept",
+    "rejected": "Undone",
+    "showAll": "Show the whole diff",
+    "fold": "Show less",
+    "binary": "Binary or very large file: no diff shown.",
+    "binaryShort": "binary",
+    "fromCall": "Rebuilt from the tool call: lair restarted since, so this change can't be taken back here.",
+    "changes": "Changed files",
+    "none": "Files this thread changes show up here with their diffs.",
+    "revert": "Revert file",
+    "confirmRevert": "Put {path} back as it was before this thread changed it?"
+  },
+  "folder": {
+    "title": "Open a folder",
+    "browse": "Choose a folder…",
+    "type": "Or type its full path",
+    "typeNoDialog": "Type the folder's full path",
+    "placeholder": "/home/you/project",
+    "open": "Open",
+    "recent": "Recent",
+    "projects": "Projects"
   }
 }

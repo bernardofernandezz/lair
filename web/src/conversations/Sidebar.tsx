@@ -10,10 +10,12 @@ import { compactGpu } from "../telemetry";
 import { groupByDay } from "./groups";
 import { useSearch } from "./useSearch";
 import { fmt, messages } from "../i18n";
+import { folderOf } from "../agent/WorkspaceCard";
 
 const T = messages("sidebar");
 const TABS = messages("settings").tabs;
 const H = messages("hud");
+const F = messages("folder");
 
 /** The settings tabs worth a place in the sidebar, with their icons. */
 const NAV: { tab: Tab; icon: string }[] = [
@@ -40,6 +42,10 @@ type Props = {
   onMode: (m: Mode) => void;
   /** Focused by the search shortcut. */
   searchRef: RefObject<HTMLInputElement | null>;
+  /** Code mode's recent project folders, most recent first; one starts a new thread there. */
+  projects: string[];
+  onProject: (path: string) => void;
+  onOpenFolder: () => void;
 };
 
 export function Sidebar({
@@ -59,6 +65,9 @@ export function Sidebar({
   mode,
   onMode,
   searchRef,
+  projects,
+  onProject,
+  onOpenFolder,
 }: Props) {
   const [q, setQ] = useState("");
   const hits = useSearch(api, q);
@@ -205,6 +214,28 @@ export function Sidebar({
       </nav>
 
       <div className="conv-scroll">
+        {agent && !searching && (
+          <section aria-label={F.projects}>
+            <p className="conv-group conv-group-row">
+              {F.projects}
+              <button type="button" className="icon-btn" aria-label={F.title} title={F.title} onClick={onOpenFolder}>
+                <svg viewBox="0 0 24 24" aria-hidden>
+                  <path d="M12 8v8M8 12h8" />
+                </svg>
+              </button>
+            </p>
+            <ul className="conv-list">
+              {projects.map((p) => (
+                <li key={p}>
+                  <button className="conv" title={p} onClick={() => onProject(p)}>
+                    <span className="conv-title">{folderOf(p)}</span>
+                    <span className="conv-snippet">{p}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
         {searching ? (
           found.length > 0 && (
             <>

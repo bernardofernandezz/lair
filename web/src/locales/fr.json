@@ -115,6 +115,50 @@
       "one": "{n} étape",
       "many": "{n} étapes",
       "other": "{n} étapes"
+    },
+    "openFolder": "Ouvrir un dossier",
+    "changeFolder": "Changer de dossier",
+    "tasks": {
+      "review": {
+        "label": "Relire les changements",
+        "hint": "{arg} fichiers modifiés depuis le dernier commit.",
+        "prompt": "Relis les {arg} fichiers modifiés depuis le dernier commit pour trouver bugs, code risqué et tests manquants."
+      },
+      "tests": {
+        "label": "Lancer {arg}",
+        "hint": "Lance les tests et corrige ce qui échoue.",
+        "prompt": "Lance {arg} et corrige ce qui échoue jusqu'à ce que ça passe."
+      },
+      "testsFind": {
+        "label": "Lancer les tests",
+        "hint": "Trouve comment le projet se teste, lance-le et corrige ce qui échoue.",
+        "prompt": "Trouve comment ce projet lance ses tests, lance-les et corrige ce qui échoue."
+      },
+      "todos": {
+        "label": "Régler un TODO",
+        "hint": "Le premier est à {arg}.",
+        "prompt": "Regarde le commentaire TODO ou FIXME à {arg}, fais ce qu'il demande et retire le commentaire."
+      },
+      "readme": {
+        "label": "Écrire un README",
+        "hint": "Ce projet n'en a pas encore.",
+        "prompt": "Lis le projet et écris un README.md : ce qu'il fait, comment l'installer, le lancer et le tester."
+      },
+      "lint": {
+        "label": "Corriger les avertissements du lint",
+        "hint": "Lance {arg} et nettoie ce qu'il signale.",
+        "prompt": "Lance {arg} et corrige ce qu'il signale."
+      },
+      "map": {
+        "label": "Cartographier ce projet",
+        "hint": "Une visite des dossiers, points d'entrée et modules principaux.",
+        "prompt": "Lis les fichiers du workspace et explique comment ce projet est structuré : ses points d'entrée, ses modules principaux et leurs liens."
+      },
+      "improve": {
+        "label": "Proposer des améliorations",
+        "hint": "Trois changements concrets à faire ensuite.",
+        "prompt": "Lis ce projet et propose les trois améliorations les plus utiles, chacune avec les fichiers concernés."
+      }
     }
   },
   "composer": {
@@ -183,7 +227,12 @@
     "escalateHint": "Relance le dernier prompt sur le plus grand modèle disponible, ici ou sur un pair",
     "privacy": "Ce qui a quitté cette machine ; ouvre Confidentialité",
     "undoHintOne": "Annule cette modification",
-    "costHint": "{cloud} en modèles cloud pendant cette session. Les {tokens} tokens locaux auraient coûté {local} sur {ref}."
+    "costHint": "{cloud} en modèles cloud pendant cette session. Les {tokens} tokens locaux auraient coûté {local} sur {ref}.",
+    "context": "ctx {pct} %",
+    "sandbox": "Les outils demandent avant de s'exécuter ; sandbox : {mode}",
+    "ask": "agent · demande",
+    "chat": "chat",
+    "offline": "hors ligne"
   },
   "modelTags": {
     "thinks": "Réfléchit",
@@ -662,5 +711,31 @@
     "frontier": "Modèle de pointe",
     "routerSaved": "Routage enregistré.",
     "save": "Enregistrer"
+  },
+  "diff": {
+    "same": "Aucun changement.",
+    "keep": "Garder",
+    "reject": "Annuler le bloc",
+    "kept": "Gardé",
+    "rejected": "Annulé",
+    "showAll": "Afficher tout le diff",
+    "fold": "Afficher moins",
+    "binary": "Fichier binaire ou très gros : pas de diff.",
+    "binaryShort": "binaire",
+    "fromCall": "Reconstruit depuis l'appel : lair a redémarré depuis, ce changement ne peut donc pas être annulé ici.",
+    "changes": "Fichiers modifiés",
+    "none": "Les fichiers que ce fil modifie apparaissent ici avec leur diff.",
+    "revert": "Rétablir le fichier",
+    "confirmRevert": "Remettre {path} comme avant ce fil ?"
+  },
+  "folder": {
+    "title": "Ouvrir un dossier",
+    "browse": "Choisir un dossier…",
+    "type": "Ou tapez son chemin complet",
+    "typeNoDialog": "Tapez le chemin complet du dossier",
+    "placeholder": "/home/vous/projet",
+    "open": "Ouvrir",
+    "recent": "Récents",
+    "projects": "Projets"
   }
 }

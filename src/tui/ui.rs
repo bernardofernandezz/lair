@@ -224,6 +224,12 @@ fn welcome_lines(app: &App, w: usize) -> Vec<Line<'static>> {
         row.extend(tip);
         lines.push(boxed(row, w));
     }
+    if !app.project_tips.is_empty() {
+        lines.push(boxed(Vec::new(), w));
+    }
+    for task in &app.project_tips {
+        lines.push(boxed(vec![Span::raw(" "), key("try "), Span::styled(task.clone(), theme::subtext())], w));
+    }
     lines.push(Line::from(Span::styled(format!("╰{}╯", "─".repeat(w - 2)), border)));
     lines
 }
@@ -1188,6 +1194,7 @@ mod tests {
             "/tmp/project",
             "@ mention a file",
             "shift+tab switches",
+            "try map this project",
             "◆ atlas · RAM 12.0/32.0 GB · 20/28 GPU layers · 48 tok/s · ⇄ 2 peers",
             "▸▸ auto mode on · shift+tab · Qwen2.5-Coder-7B-Q4_K_M",
             "? for shortcuts",

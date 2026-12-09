@@ -105,6 +105,50 @@
     },
     "steps": {
       "other": "{n}단계"
+    },
+    "openFolder": "폴더 열기",
+    "changeFolder": "폴더 바꾸기",
+    "tasks": {
+      "review": {
+        "label": "변경 사항 검토",
+        "hint": "마지막 커밋 이후 {arg}개 파일이 바뀌었습니다.",
+        "prompt": "마지막 커밋 이후 바뀐 {arg}개 파일에서 버그, 위험한 코드, 빠진 테스트를 검토해 줘."
+      },
+      "tests": {
+        "label": "{arg} 실행",
+        "hint": "테스트를 실행하고 실패한 것을 고칩니다.",
+        "prompt": "{arg}를 실행하고 통과할 때까지 실패한 것을 고쳐 줘."
+      },
+      "testsFind": {
+        "label": "테스트 실행",
+        "hint": "프로젝트의 테스트 방법을 찾아 실행하고 실패한 것을 고칩니다.",
+        "prompt": "이 프로젝트가 테스트를 어떻게 실행하는지 찾아 실행하고, 실패한 것을 고쳐 줘."
+      },
+      "todos": {
+        "label": "TODO 해결",
+        "hint": "첫 번째는 {arg}에 있습니다.",
+        "prompt": "{arg}의 TODO 또는 FIXME 주석을 보고 요구하는 것을 한 뒤 주석을 지워 줘."
+      },
+      "readme": {
+        "label": "README 작성",
+        "hint": "이 프로젝트에는 아직 없습니다.",
+        "prompt": "프로젝트를 읽고 README.md를 작성해 줘: 무엇을 하는지, 설치·실행·테스트 방법."
+      },
+      "lint": {
+        "label": "lint 경고 고치기",
+        "hint": "{arg}를 실행하고 지적된 것을 정리합니다.",
+        "prompt": "{arg}를 실행하고 지적된 것을 고쳐 줘."
+      },
+      "map": {
+        "label": "프로젝트 파악",
+        "hint": "폴더, 진입점, 주요 모듈을 둘러봅니다.",
+        "prompt": "워크스페이스의 파일을 읽고 이 프로젝트의 구조를 설명해 줘: 진입점, 주요 모듈, 그리고 서로 어떻게 연결되는지."
+      },
+      "improve": {
+        "label": "개선 제안",
+        "hint": "다음에 할 만한 구체적인 변경 세 가지.",
+        "prompt": "이 프로젝트를 읽고 가장 가치 있는 개선 세 가지를, 각각 관련 파일과 함께 제안해 줘."
+      }
     }
   },
   "composer": {
@@ -167,7 +211,12 @@
     "escalateHint": "마지막 프롬프트를 여기 또는 피어에서 사용 가능한 가장 큰 모델로 다시 시도",
     "privacy": "이 컴퓨터를 떠난 것; 개인정보를 엽니다",
     "undoHintOne": "이 편집 되돌리기",
-    "costHint": "이번 세션의 클라우드 모델 비용은 {cloud}입니다. 로컬 토큰 {tokens}개는 {ref}에서 {local}이 들었을 것입니다."
+    "costHint": "이번 세션의 클라우드 모델 비용은 {cloud}입니다. 로컬 토큰 {tokens}개는 {ref}에서 {local}이 들었을 것입니다.",
+    "context": "ctx {pct}%",
+    "sandbox": "도구는 실행 전에 묻습니다; 샌드박스: {mode}",
+    "ask": "에이전트 · 확인",
+    "chat": "채팅",
+    "offline": "오프라인"
   },
   "modelTags": {
     "thinks": "사고",
@@ -632,5 +681,31 @@
     "frontier": "프런티어 모델",
     "routerSaved": "라우팅을 저장했습니다.",
     "save": "저장"
+  },
+  "diff": {
+    "same": "변경 사항이 없습니다.",
+    "keep": "유지",
+    "reject": "이 덩어리 되돌리기",
+    "kept": "유지함",
+    "rejected": "되돌림",
+    "showAll": "전체 diff 보기",
+    "fold": "접기",
+    "binary": "바이너리이거나 너무 큰 파일이라 diff를 표시하지 않습니다.",
+    "binaryShort": "바이너리",
+    "fromCall": "도구 호출에서 재구성했습니다: 그 뒤 lair가 다시 시작되어 여기서 이 변경을 되돌릴 수 없습니다.",
+    "changes": "바뀐 파일",
+    "none": "이 스레드가 바꾼 파일이 diff와 함께 여기에 표시됩니다.",
+    "revert": "파일 되돌리기",
+    "confirmRevert": "{path}를 이 스레드가 바꾸기 전으로 되돌릴까요?"
+  },
+  "folder": {
+    "title": "폴더 열기",
+    "browse": "폴더 선택…",
+    "type": "또는 전체 경로 입력",
+    "typeNoDialog": "폴더의 전체 경로를 입력하세요",
+    "placeholder": "/home/you/project",
+    "open": "열기",
+    "recent": "최근",
+    "projects": "프로젝트"
   }
 }

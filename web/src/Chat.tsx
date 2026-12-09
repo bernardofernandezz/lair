@@ -4,6 +4,7 @@ import {
   AuthError,
   ConnectionLost,
   type Api,
+  type Change,
   type Conversation,
   type Edit,
   type Effort,
@@ -17,6 +18,7 @@ import {
   type WorkspaceInfo,
 } from "./api";
 import { folderOf, WorkspaceCard } from "./agent/WorkspaceCard";
+import { ChangesContext, rejection, type Changes } from "./agent/DiffView";
 import { Composer, type Pending } from "./Composer";
 import { ContextMeter, ModelChip } from "./Controls";
 import { Hud } from "./Hud";
@@ -44,9 +46,27 @@ const ICONS: Record<string, string> = {
   map: "M9 4.5 3.5 6.5v13L9 17.5l6 2 5.5-2v-13L15 6.5l-6-2zM9 4.5v13M15 6.5v13",
   review: "M4 12s3-6.5 8-6.5 8 6.5 8 6.5-3 6.5-8 6.5S4 12 4 12zM12 14.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z",
   tests: "M9.5 4.5h5M10.5 4.5v5L5.5 18a1.5 1.5 0 0 0 1.3 2.2h10.4a1.5 1.5 0 0 0 1.3-2.2l-5-8.5v-5M8 14.5h8",
+  todos: "M9 6.5h10.5M9 12h10.5M9 17.5h10.5M4.5 6.5l1 1 2-2M4.5 12l1 1 2-2M4.5 17.5l1 1 2-2",
+  readme: "M5.5 5A1.5 1.5 0 0 1 7 3.5h7l4.5 4.5v11A1.5 1.5 0 0 1 17 20.5H7A1.5 1.5 0 0 1 5.5 19zM9 12h6M9 15.5h6M9 8.5h2",
+  improve: "M12 3.5v3M12 17.5v3M3.5 12h3M17.5 12h3M6 6l2 2M16 16l2 2M6 18l2-2M16 8l2-2",
 };
+ICONS.lint = ICONS.tests;
+ICONS.testsFind = ICONS.tests;
 
 type Suggestion = { label: string; hint: string; prompt: string };
+
+/** The project's three tasks (`/lair/v1/workspace`) in the UI's language; null until the folder was looked at. */
+function projectTasks(ws: WorkspaceInfo | null): Record<string, Suggestion> | null {
+  const tasks = ws?.project?.suggestions;
+  if (!tasks?.length) return null;
+  const out: Record<string, Suggestion> = {};
+  for (const { key, arg } of tasks) {
+    const k = (key === "tests" && !arg ? "testsFind" : key) as keyof typeof C.tasks;
+    const m = C.tasks[k];
+    if (m) out[k] = { label: fmt(m.label, { arg }), hint: fmt(m.hint, { arg }), prompt: fmt(m.prompt, { arg }) };
+  }
+  return out;
+}
 
 /** Three starting points under the empty composer; picking one fills the composer, it doesn't send. */
 function Suggestions({ items, onPick }: { items: Record<string, Suggestion>; onPick: (prompt: string) => void }) {
@@ -100,6 +120,10 @@ type Props = {
   onMoreModels?: () => void;
   /** Changes when the set of models on disk changed. */
   modelsKey?: number;
+  /** The project folder a new Code conversation opens in; null: lair's workspace. */
+  folder: string | null;
+  /** Asks for another folder (a new conversation only: a saved one keeps its own). */
+  onPickFolder: () => void;
 };
 
 export function Chat({
@@ -126,6 +150,8 @@ export function Chat({
   onPrivacy,
   onMoreModels,
   modelsKey,
+  folder,
+  onPickFolder,
 }: Props) {
   const [models, setModels] = useState(initialModels);
   const [model, setModel] = useState(() => {
@@ -148,6 +174,9 @@ export function Chat({
   const [recalled, setRecalled] = useState<MemoryHit[]>([]);
   const [seed, setSeed] = useState<{ text: string; nonce: number } | null>(null);
   const [edits, setEdits] = useState<Edit[]>([]);
+  const [files, setFiles] = useState<Change[]>([]);
+  // Bumped when files may have changed, so open diffs read again.
+  const [version, setVersion] = useState(0);
   const [note, setNote] = useState<string | null>(null);
   const conv = useRef(conversationId);
   const abort = useRef<AbortController | null>(null);
@@ -167,13 +196,25 @@ export function Chat({
     return m ? displayName(m) : bareName(id);
   };
   const active = turns.length > 0;
-  const refreshEdits = () => {
-    if (conv.current) api.checkpoints(conv.current).then((e) => alive.current && setEdits(e), () => {});
-    if (agent) api.workspace().then((w) => alive.current && setWs(w), () => {});
+  /** The folder card: the conversation's own folder once it exists, else the one picked for it. A picked folder
+   *  that's gone falls back to lair's workspace, saying why. */
+  const refreshWs = () => {
+    if (!agent) return;
+    const keep = (w: WorkspaceInfo) => alive.current && setWs(w);
+    api.workspace(conv.current ? { conv: conv.current } : { path: folder }).then(keep, (e) => {
+      if (e instanceof AuthError) return;
+      setError((e as Error).message);
+      api.workspace().then(keep, () => {});
+    });
   };
-  useEffect(() => {
-    if (agent) api.workspace().then((w) => alive.current && setWs(w), () => {});
-  }, [api, agent]);
+  const refreshEdits = () => {
+    const id = conv.current;
+    if (id) api.checkpoints(id).then((e) => alive.current && setEdits(e), () => {});
+    if (id && agent) api.changes(id).then((f) => alive.current && setFiles(f), () => {});
+    setVersion((v) => v + 1);
+    refreshWs();
+  };
+  useEffect(refreshWs, [api, agent, folder]);
   // Busy: the agent may be about to touch the same files.
   const undoable = new Map(busy ? [] : edits.map((e, i) => [e.call, edits.length - i]));
   const lastPrompt = [...turns].reverse().find((t): t is Extract<Turn, { role: "user" }> => t.role === "user");
@@ -234,7 +275,7 @@ export function Chat({
     const started = performance.now();
     try {
       if (!conv.current) {
-        conv.current = (await api.create({ model: using, effort, agent })).id;
+        conv.current = (await api.create({ model: using, effort, agent, workspace: agent && folder ? folder : undefined })).id;
         onCreated(conv.current);
       }
       const attachments: UploadedFile[] = [];
@@ -337,6 +378,26 @@ export function Chat({
     }
   }
 
+  /** Puts a file back as it was before this chat changed it. */
+  async function revert(path: string) {
+    if (!conv.current) return;
+    await api.revert(conv.current, path);
+    refreshEdits();
+  }
+
+  /** How tool cards read and take back this chat's changes. */
+  const changes: Changes | null = agent
+    ? {
+        load: (call) => (conv.current ? api.change(conv.current, call) : Promise.reject(new Error("no conversation"))),
+        reject: async (call, h) => {
+          if (!conv.current) return;
+          await api.reject(conv.current, rejection(call, h));
+          refreshEdits();
+        },
+        version,
+      }
+    : null;
+
   /** `/escalate`: the last prompt again, on the biggest model there is, here or on a peer. */
   async function escalate() {
     if (!lastPrompt || busy) return;
@@ -376,7 +437,11 @@ export function Chat({
   });
 
   const seedWith = (text: string) => setSeed({ text, nonce: Date.now() });
-  const folder = ws ? folderOf(ws.path) : "";
+  const folderName = ws ? folderOf(ws.path) : "";
+  // Only a conversation not created yet can move to another folder.
+  const canPick = agent && !conv.current && !busy;
+  const tasks = agent ? projectTasks(ws) : null;
+  const ctxSize = (answered ?? current).ctx ?? 0;
   const title = chatTitle || (agent ? C.newThread : T.newChat);
 
   const composer = (
@@ -436,11 +501,17 @@ export function Chat({
           )}
           {(active || agent) && (
             <nav className="crumbs" aria-label={T.breadcrumb}>
-              {agent && folder && (
+              {agent && folderName && (
                 <>
-                  <span className="crumb" title={ws?.path}>
-                    {folder}
-                  </span>
+                  {canPick ? (
+                    <button type="button" className="crumb crumb-btn" title={`${ws?.path}\n${C.changeFolder}`} onClick={onPickFolder}>
+                      {folderName}
+                    </button>
+                  ) : (
+                    <span className="crumb" title={ws?.path}>
+                      {folderName}
+                    </span>
+                  )}
                   <span className="crumb-sep" aria-hidden>
                     /
                   </span>
@@ -470,10 +541,13 @@ export function Chat({
         )}
       </header>
 
-      {agent && <WorkspaceCard ws={ws} edits={edits} busy={busy} onUndo={undo} open={cardOpen} />}
+      {agent && (
+        <WorkspaceCard ws={ws} edits={edits} busy={busy} onUndo={undo} files={files} onRevert={revert} open={cardOpen} />
+      )}
 
       {active ? (
         <>
+          <ChangesContext.Provider value={changes}>
           <div
             className="log"
             ref={log}
@@ -502,6 +576,7 @@ export function Chat({
             )}
             {errorLine}
           </div>
+          </ChangesContext.Provider>
           <div className="composer-dock">
             {composer}
             <Hud
@@ -509,6 +584,8 @@ export function Chat({
               model={answered ?? current}
               tps={last?.tps ?? 0}
               busy={busy}
+              agent={agent}
+              context={ctxSize ? (tokens / ctxSize) * 100 : 0}
               onEscalate={lastPrompt && escalate}
               onPrivacy={onPrivacy}
             />
@@ -524,7 +601,7 @@ export function Chat({
                     <path d="M8.5 8 4.5 12l4 4M15.5 8l4 4-4 4M13.5 5.5l-3 13" />
                   </svg>
                 </span>
-                <h1 className="hero-title">{folder ? fmt(C.empty, { folder }) : C.emptyNoFolder}</h1>
+                <h1 className="hero-title">{folderName ? fmt(C.empty, { folder: folderName }) : C.emptyNoFolder}</h1>
                 {ws && (
                   <p className="telemetry" title={ws.path}>
                     <span className="telemetry-seg">{ws.path}</span>
@@ -535,6 +612,11 @@ export function Chat({
                         </span>
                         {ws.branch}
                       </span>
+                    )}
+                    {canPick && (
+                      <button type="button" className="ghost hero-folder" onClick={onPickFolder}>
+                        {folder ? C.changeFolder : C.openFolder}
+                      </button>
                     )}
                   </p>
                 )}
@@ -560,7 +642,7 @@ export function Chat({
               </>
             )}
             {composer}
-            <Suggestions items={agent ? C.suggestions : T.suggestions} onPick={seedWith} />
+            <Suggestions items={tasks ?? (agent ? C.suggestions : T.suggestions)} onPick={seedWith} />
             {errorLine}
           </div>
         </div>

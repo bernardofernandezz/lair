@@ -364,6 +364,8 @@ pub struct App {
     pub system: Option<String>,
     pub workspace_short: String,
     pub git_branch: Option<String>,
+    /// Three tasks the welcome box offers for this folder ([`crate::project`]).
+    pub project_tips: Vec<String>,
     pub hw: Hardware,
     pub models_cache: Vec<ModelEntry>,
     pub loaded_ctx: u32,
@@ -422,6 +424,7 @@ impl App {
     ) -> Self {
         let workspace_short = theme::shorten_home(&workspace);
         let git_branch = theme::detect_git_branch(&workspace);
+        let project_tips = crate::project::detect(&workspace).suggestions.iter().map(|s| s.line()).collect();
         let loaded_ctx = models_cache.iter().find(|m| m.id == model).map_or(8192, |m| m.ctx.max(8192));
         Self {
             conv_id,
@@ -432,6 +435,7 @@ impl App {
             system,
             workspace_short,
             git_branch,
+            project_tips,
             hw,
             models_cache,
             loaded_ctx,

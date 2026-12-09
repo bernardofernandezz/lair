@@ -204,7 +204,9 @@ async fn run_inner(lair: &Lair, conv: &str, mut input: Input, out: &mpsc::Unboun
     if input.content.trim().is_empty() && input.attachments.is_empty() {
         bail!("message must not be empty");
     }
-    let workspace = input.workspace.take().unwrap_or_else(|| lair.workspace.clone());
+    // A Code-mode conversation keeps the folder it was opened on.
+    let saved = lair.store.get(conv)?.and_then(|c| c.workspace).map(std::path::PathBuf::from);
+    let workspace = input.workspace.take().or(saved).unwrap_or_else(|| lair.workspace.clone());
     // `/review 42`: a custom slash command's prompt is what the model reads and what is saved.
     if let Some(cmd) = crate::commands::expand(&workspace, &input.content) {
         input.content = cmd.prompt;

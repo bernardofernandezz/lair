@@ -110,6 +110,50 @@
     "steps": {
       "one": "{n} Schritt",
       "other": "{n} Schritte"
+    },
+    "openFolder": "Ordner öffnen",
+    "changeFolder": "Ordner wechseln",
+    "tasks": {
+      "review": {
+        "label": "Änderungen prüfen",
+        "hint": "{arg} Dateien seit dem letzten Commit geändert.",
+        "prompt": "Prüfe die {arg} seit dem letzten Commit geänderten Dateien auf Fehler, riskanten Code und fehlende Tests."
+      },
+      "tests": {
+        "label": "{arg} ausführen",
+        "hint": "Tests ausführen und Fehlschläge beheben.",
+        "prompt": "Führe {arg} aus und behebe, was fehlschlägt, bis es durchläuft."
+      },
+      "testsFind": {
+        "label": "Tests ausführen",
+        "hint": "Herausfinden, wie das Projekt getestet wird, ausführen und Fehler beheben.",
+        "prompt": "Finde heraus, wie dieses Projekt seine Tests ausführt, führe sie aus und behebe, was fehlschlägt."
+      },
+      "todos": {
+        "label": "Ein TODO erledigen",
+        "hint": "Das erste steht in {arg}.",
+        "prompt": "Sieh dir den TODO- oder FIXME-Kommentar in {arg} an, erledige ihn und entferne den Kommentar."
+      },
+      "readme": {
+        "label": "README schreiben",
+        "hint": "Dieses Projekt hat noch keins.",
+        "prompt": "Lies das Projekt und schreibe eine README.md: was es tut und wie man es installiert, startet und testet."
+      },
+      "lint": {
+        "label": "Lint-Warnungen beheben",
+        "hint": "{arg} ausführen und Gemeldetes bereinigen.",
+        "prompt": "Führe {arg} aus und behebe, was es meldet."
+      },
+      "map": {
+        "label": "Projekt erkunden",
+        "hint": "Ein Rundgang durch Ordner, Einstiegspunkte und Hauptmodule.",
+        "prompt": "Lies die Dateien im Workspace und erkläre, wie dieses Projekt aufgebaut ist: Einstiegspunkte, Hauptmodule und wie sie zusammenhängen."
+      },
+      "improve": {
+        "label": "Verbesserungen vorschlagen",
+        "hint": "Drei konkrete Änderungen, die sich lohnen.",
+        "prompt": "Lies dieses Projekt und schlage die drei wertvollsten Verbesserungen vor, jeweils mit den betroffenen Dateien."
+      }
     }
   },
   "composer": {
@@ -175,7 +219,12 @@
     "escalateHint": "Wiederholt den letzten Prompt mit dem größten verfügbaren Modell, hier oder auf einem Peer",
     "privacy": "Was diese Maschine verlassen hat; öffnet Datenschutz",
     "undoHintOne": "Macht diese Bearbeitung rückgängig",
-    "costHint": "{cloud} für Cloud-Modelle in dieser Sitzung. Die {tokens} lokalen Tokens hätten auf {ref} {local} gekostet."
+    "costHint": "{cloud} für Cloud-Modelle in dieser Sitzung. Die {tokens} lokalen Tokens hätten auf {ref} {local} gekostet.",
+    "context": "ctx {pct} %",
+    "sandbox": "Werkzeuge fragen vor dem Ausführen; Sandbox: {mode}",
+    "ask": "Agent · fragt",
+    "chat": "Chat",
+    "offline": "offline"
   },
   "modelTags": {
     "thinks": "Denkt",
@@ -647,5 +696,31 @@
     "frontier": "Spitzenmodell",
     "routerSaved": "Routing gespeichert.",
     "save": "Speichern"
+  },
+  "diff": {
+    "same": "Keine Änderungen.",
+    "keep": "Behalten",
+    "reject": "Abschnitt zurücknehmen",
+    "kept": "Behalten",
+    "rejected": "Zurückgenommen",
+    "showAll": "Ganzen Diff zeigen",
+    "fold": "Weniger zeigen",
+    "binary": "Binäre oder sehr große Datei: kein Diff.",
+    "binaryShort": "binär",
+    "fromCall": "Aus dem Aufruf rekonstruiert: lair wurde seitdem neu gestartet, daher lässt sich diese Änderung hier nicht zurücknehmen.",
+    "changes": "Geänderte Dateien",
+    "none": "Dateien, die dieser Thread ändert, erscheinen hier mit ihrem Diff.",
+    "revert": "Datei zurücksetzen",
+    "confirmRevert": "{path} auf den Stand vor diesem Thread zurücksetzen?"
+  },
+  "folder": {
+    "title": "Ordner öffnen",
+    "browse": "Ordner auswählen…",
+    "type": "Oder den vollständigen Pfad eingeben",
+    "typeNoDialog": "Vollständigen Pfad des Ordners eingeben",
+    "placeholder": "/home/du/projekt",
+    "open": "Öffnen",
+    "recent": "Zuletzt",
+    "projects": "Projekte"
   }
 }

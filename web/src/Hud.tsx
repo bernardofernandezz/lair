@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import type { Api, Cost, ModelInfo, Status } from "./api";
 import { fmt, messages } from "./i18n";
-import { speedLabel } from "./models";
+import { displayName, speedLabel } from "./models";
 
 const T = messages("hud");
 
@@ -33,14 +33,18 @@ type Props = {
   /** Speed of the last reply; 0 before one. */
   tps: number;
   busy: boolean;
+  /** Code mode: tools ask before they run, inside the sandbox. */
+  agent: boolean;
+  /** Share of the context window the last reply used, 0–100; 0 before one. */
+  context: number;
   /** Absent when there is nothing to retry. */
   onEscalate?: () => void;
   onPrivacy: () => void;
 };
 
-/** The live strip under the composer: where the model runs, memory, GPU layers, speed, peers and the egress
- *  meter. Parts that say least drop first on narrow screens. */
-export function Hud({ st, model, tps, busy, onEscalate, onPrivacy }: Props) {
+/** The status line under the composer: model@machine, memory, GPU layers, speed, context used, peers, approval
+ *  mode, cost and offline state when known, and the egress meter. Parts that say least drop first on narrow screens. */
+export function Hud({ st, model, tps, busy, agent, context, onEscalate, onPrivacy }: Props) {
   if (!st) return null;
   const peer = model?.node;
   // Memory and layers are this machine's, so only shown when the model runs here.
@@ -48,16 +52,22 @@ export function Hud({ st, model, tps, busy, onEscalate, onPrivacy }: Props) {
   const speed = speedLabel(tps || model?.tps, tps > 0 || model?.measured);
   return (
     <div className="hud" role="status" aria-label={T.hud}>
-      <span className="hud-seg">{peer ? `${model?.cloud ? "☁" : "⇢"} ${peer}` : `◆ ${st.node}`}</span>
+      <span className="hud-seg hud-model" title={model ? `${model.id}@${peer ?? st.node}` : undefined}>
+        {model ? `${model.cloud ? "☁ " : ""}${displayName(model)}@${peer ?? st.node}` : `◆ ${st.node}`}
+      </span>
       {!peer && st.memory && <span className="hud-seg is-low">{st.memory}</span>}
       {loaded && <span className="hud-seg is-low">{fmt(T.layers, { gpu: loaded.gpu_layers, total: loaded.layers })}</span>}
       {speed && <span className="hud-seg">{speed}</span>}
+      {(st.context ?? context) > 0 && <span className="hud-seg">{fmt(T.context, { pct: Math.round(st.context ?? context) })}</span>}
       {st.peers > 0 && <span className="hud-seg is-low">⇄ {fmt(T.peers, { n: st.peers })}</span>}
       {st.verify && (
         <span className="hud-seg is-low" title={fmt(T.verifyHint, { cmd: st.verify })}>
           ✓ {T.verify}
         </span>
       )}
+      <span className="hud-seg is-low" title={agent && st.sandbox ? fmt(T.sandbox, { mode: st.sandbox }) : undefined}>
+        {agent ? T.ask : T.chat}
+      </span>
       {st.cost && st.cost.cloud_tokens > 0 && (
         <span className="hud-seg" title={costHint(st.cost)}>
           {dollars(st.cost.cloud_usd)}

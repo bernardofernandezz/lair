@@ -46,6 +46,8 @@ export type Conversation = {
   model: string | null;
   effort: Effort | null;
   agent: boolean;
+  /** The project folder Code mode opened for it; null: lair's workspace. */
+  workspace: string | null;
   created: number;
   updated: number;
 };
@@ -136,10 +138,25 @@ export type Egress = {
 /** This session's tokens: cloud ones at their prices, local ones at what they would have cost on `reference`. */
 export type Cost = { cloud_usd: number; cloud_tokens: number; local_tokens: number; local_usd: number; reference: string };
 /** The HUD: this node, its memory use (`VRAM 5.0/8.0 GB`), the models in its memory and the peers online. */
-export type Status = { node: string; memory: string | null; loaded: LoadedModel[]; peers: number; verify: string | null; egress: Egress; cost?: Cost };
+export type Status = {
+  node: string;
+  memory: string | null;
+  loaded: LoadedModel[];
+  peers: number;
+  verify: string | null;
+  egress: Egress;
+  sandbox?: SandboxMode;
+  /** Slots other parts of lair fill: share of the context window used (0–100), and spend so far. Shown when present. */
+  context?: number;
+  cost?: Cost;
+};
 /** `GET /lair/v1/workspace`: the agent's folder; `branch` is null outside a git checkout, and the counts are
  *  the lines added and removed over `files` changed files since the last commit. */
-export type WorkspaceInfo = { path: string; branch: string | null; added: number; removed: number; files: number };
+export type WorkspaceInfo = { path: string; branch: string | null; added: number; removed: number; files: number; project?: Project };
+/** What the empty Code screen knows about the folder: three tasks to offer (`key` picks the wording, `arg` fills it). */
+export type Project = { readme: boolean; test: string | null; todos: number; dirty: number; suggestions: { key: string; arg: string }[] };
+/** A file before and after a change; null: absent. `binary` files carry no text. */
+export type Change = { path: string; before: string | null; after: string | null; binary: boolean; call?: string; tool?: string };
 /** One tool the agent ran, from `<data>/audit.jsonl`; `at` is Unix seconds. */
 export type AuditEntry = { at: number; conv: string; tool: string; subject: string; arguments: unknown; status: ToolStatus; sandbox?: string };
 
@@ -312,7 +329,7 @@ export function client(token: string) {
     session: () => send<void>("POST", "/v1/session"),
     conversations: () => get<Conversation[]>("/lair/v1/conversations"),
     search: (q: string) => get<Hit[]>(`/lair/v1/conversations/search?q=${encodeURIComponent(q)}`),
-    create: (c: Partial<Pick<Conversation, "model" | "effort" | "agent">>) => send<Conversation>("POST", "/lair/v1/conversations", c),
+    create: (c: Partial<Pick<Conversation, "model" | "effort" | "agent" | "workspace">>) => send<Conversation>("POST", "/lair/v1/conversations", c),
     read: (id: string) => get<{ conversation: Conversation; messages: StoredMessage[] }>(conv(id)),
     update: (id: string, c: Partial<Pick<Conversation, "title" | "model" | "effort" | "agent">>) =>
       send<Conversation>("PATCH", conv(id), c),
@@ -326,7 +343,21 @@ export function client(token: string) {
     /** The biggest chat model past `model`, here or on a peer; throws when there is none. */
     escalate: (model: string) => get<{ model: string }>(`/lair/v1/escalate?model=${encodeURIComponent(model)}`),
     status: () => get<Status>("/lair/v1/status"),
-    workspace: () => get<WorkspaceInfo>("/lair/v1/workspace"),
+    /** A conversation's folder, a folder picked for a new one (`path`), or lair's workspace. */
+    workspace: (q: { conv?: string | null; path?: string | null } = {}) =>
+      get<WorkspaceInfo>(
+        q.conv ? `/lair/v1/workspace?conv=${encodeURIComponent(q.conv)}` : q.path ? `/lair/v1/workspace?path=${encodeURIComponent(q.path)}` : "/lair/v1/workspace",
+      ),
+    /** The system's folder dialog; `path` is null when cancelled. Throws when this system has none. */
+    pickFolder: () => send<{ path: string | null }>("POST", "/lair/v1/folder/pick"),
+    /** One tool call's change; throws once lair restarted and no longer has it. */
+    change: (id: string, call: string) => get<Change>(`${conv(id)}/changes/${encodeURIComponent(call)}`),
+    /** Every file this conversation changed, before its first change and now. */
+    changes: (id: string) => get<Change[]>(`${conv(id)}/changes`),
+    /** Takes back one hunk of a call's change: its lines with context, before and after, joined by `\n`. */
+    reject: (id: string, r: { call: string; before: string; after: string; line: number }) => send<void>("POST", `${conv(id)}/reject`, r),
+    /** Puts a file back as it was before this conversation changed it. */
+    revert: (id: string, path: string) => send<void>("POST", `${conv(id)}/revert`, { path }),
     /** The newest `n` tool calls the agent made, newest first; `path` is null when the log is off. */
     audit: (n = 50) => get<{ path: string | null; entries: AuditEntry[] }>(`/lair/v1/audit?n=${n}`),
     /** Answers a tool call that is waiting for the user. */

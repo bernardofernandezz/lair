@@ -29,6 +29,7 @@ mod models;
 mod net;
 mod ollama_store;
 mod peers;
+mod project;
 mod repomap;
 mod server;
 mod skills;
@@ -157,6 +158,8 @@ enum Cmd {
     App {
         #[command(flatten)]
         serve: ServeArgs,
+        /// A project folder to open in Code mode; started from a terminal inside a git checkout, that folder
+        path: Option<PathBuf>,
     },
     /// Install, remove or check lair as a background user service
     Service {
@@ -564,11 +567,17 @@ fn bare_command(stdin_tty: bool, stdout_tty: bool) -> &'static str {
 /// `lair app` on macOS and Windows: the OS webview in a native window on the main thread, while the
 /// server (if this process starts it) runs on the runtime's worker threads.
 #[cfg(any(target_os = "macos", target_os = "windows"))]
-fn run_app(rt: tokio::runtime::Runtime, serve: ServeArgs, data: Option<PathBuf>, token: Option<String>) -> Result<()> {
+fn run_app(
+    rt: tokio::runtime::Runtime,
+    serve: ServeArgs,
+    data: Option<PathBuf>,
+    token: Option<String>,
+    folder: Option<PathBuf>,
+) -> Result<()> {
     #[cfg(target_os = "windows")]
     desktop::hide_own_console();
     let (host, port) = (serve.host.clone(), serve.port);
-    let url = desktop::ui_url(&host, port);
+    let url = desktop::app_url(&host, port, folder.as_deref());
     let webview_data = config::data_dir(data.clone())?.join("webview");
     // A running service is left alone: the window only shows it.
     let started = !rt.block_on(desktop::is_listening(&host, port));
@@ -611,10 +620,16 @@ fn run_app(rt: tokio::runtime::Runtime, serve: ServeArgs, data: Option<PathBuf>,
 
 /// `lair app` elsewhere: a Chromium-family `--app=` window (or the default browser) on the local UI.
 #[cfg(not(any(target_os = "macos", target_os = "windows")))]
-fn run_app(rt: tokio::runtime::Runtime, serve: ServeArgs, data: Option<PathBuf>, token: Option<String>) -> Result<()> {
+fn run_app(
+    rt: tokio::runtime::Runtime,
+    serve: ServeArgs,
+    data: Option<PathBuf>,
+    token: Option<String>,
+    folder: Option<PathBuf>,
+) -> Result<()> {
     rt.block_on(async {
         let (host, port) = (serve.host.clone(), serve.port);
-        let url = desktop::ui_url(&host, port);
+        let url = desktop::app_url(&host, port, folder.as_deref());
         if desktop::is_listening(&host, port).await {
             desktop::open_app_window(&url)?;
             println!("lair is already running at {url}");
@@ -715,7 +730,11 @@ fn main() -> Result<()> {
     let rt = tokio::runtime::Runtime::new()?;
     match cmd {
         // The desktop window needs the main thread (macOS requires it), so the app path drives the runtime itself.
-        Cmd::App { serve } => run_app(rt, serve, data, token),
+        Cmd::App { serve, path } => {
+            let folder =
+                project::launch_folder(path.as_deref(), &std::env::current_dir()?, std::io::stdin().is_terminal())?;
+            run_app(rt, serve, data, token, folder)
+        }
         cmd => rt.block_on(run(cmd, data, token)),
     }
 }
@@ -900,11 +919,12 @@ mod tests {
 
         assert!(Cli::try_parse_from(["lair", "serve", "--sandbox", "bogus"]).is_err());
 
-        let Cli { cmd: Some(Cmd::App { serve }), .. } = Cli::try_parse_from(["lair", "app", "--port", "9090"]).unwrap()
+        let Cli { cmd: Some(Cmd::App { serve, path }), .. } =
+            Cli::try_parse_from(["lair", "app", "--port", "9090", "../proj"]).unwrap()
         else {
             unreachable!()
         };
-        assert_eq!((serve.host.as_str(), serve.port), ("127.0.0.1", 9090));
+        assert_eq!((serve.host.as_str(), serve.port, path), ("127.0.0.1", 9090, Some(PathBuf::from("../proj"))));
 
         let Cli { cmd: Some(Cmd::Service { action: ServiceCmd::Install { host, port } }), data, .. } =
             Cli::try_parse_from(["lair", "service", "install", "--port", "11434", "--data", "/tmp/lair-data"]).unwrap()

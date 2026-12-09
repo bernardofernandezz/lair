@@ -115,6 +115,50 @@
       "one": "{n} paso",
       "many": "{n} pasos",
       "other": "{n} pasos"
+    },
+    "openFolder": "Abrir una carpeta",
+    "changeFolder": "Cambiar de carpeta",
+    "tasks": {
+      "review": {
+        "label": "Revisar los cambios",
+        "hint": "{arg} archivos cambiaron desde el último commit.",
+        "prompt": "Revisa los {arg} archivos cambiados desde el último commit en busca de errores, código arriesgado y pruebas que falten."
+      },
+      "tests": {
+        "label": "Ejecutar {arg}",
+        "hint": "Ejecuta las pruebas y arregla lo que falle.",
+        "prompt": "Ejecuta {arg} y arregla lo que falle hasta que pase."
+      },
+      "testsFind": {
+        "label": "Ejecutar las pruebas",
+        "hint": "Averigua cómo se prueba el proyecto, ejecútalo y arregla lo que falle.",
+        "prompt": "Averigua cómo ejecuta este proyecto sus pruebas, ejecútalas y arregla lo que falle."
+      },
+      "todos": {
+        "label": "Resolver un TODO",
+        "hint": "El primero está en {arg}.",
+        "prompt": "Mira el comentario TODO o FIXME en {arg}, haz lo que pide y quita el comentario."
+      },
+      "readme": {
+        "label": "Escribir un README",
+        "hint": "Este proyecto aún no tiene.",
+        "prompt": "Lee el proyecto y escribe un README.md: qué hace y cómo instalarlo, ejecutarlo y probarlo."
+      },
+      "lint": {
+        "label": "Arreglar los avisos del lint",
+        "hint": "Ejecuta {arg} y limpia lo que señale.",
+        "prompt": "Ejecuta {arg} y arregla lo que señale."
+      },
+      "map": {
+        "label": "Mapear este proyecto",
+        "hint": "Un recorrido por carpetas, puntos de entrada y módulos principales.",
+        "prompt": "Lee los archivos del workspace y explica cómo está estructurado este proyecto: sus puntos de entrada, módulos principales y cómo se conectan."
+      },
+      "improve": {
+        "label": "Sugerir mejoras",
+        "hint": "Tres cambios concretos que vale la pena hacer.",
+        "prompt": "Lee este proyecto y sugiere las tres mejoras más valiosas, cada una con los archivos que toca."
+      }
     }
   },
   "composer": {
@@ -183,7 +227,12 @@
     "escalateHint": "Reintenta el último mensaje en el modelo más grande disponible, aquí o en un par",
     "privacy": "Lo que salió de esta máquina; abre Privacidad",
     "undoHintOne": "Revierte esta edición",
-    "costHint": "{cloud} en modelos en la nube en esta sesión. Los {tokens} tokens locales habrían costado {local} en {ref}."
+    "costHint": "{cloud} en modelos en la nube en esta sesión. Los {tokens} tokens locales habrían costado {local} en {ref}.",
+    "context": "ctx {pct}%",
+    "sandbox": "Las herramientas preguntan antes de ejecutarse; sandbox: {mode}",
+    "ask": "agente · pregunta",
+    "chat": "chat",
+    "offline": "sin conexión"
   },
   "modelTags": {
     "thinks": "Piensa",
@@ -662,5 +711,31 @@
     "frontier": "Modelo de frontera",
     "routerSaved": "Enrutamiento guardado.",
     "save": "Guardar"
+  },
+  "diff": {
+    "same": "Sin cambios.",
+    "keep": "Conservar",
+    "reject": "Deshacer bloque",
+    "kept": "Conservado",
+    "rejected": "Deshecho",
+    "showAll": "Mostrar todo el diff",
+    "fold": "Mostrar menos",
+    "binary": "Archivo binario o muy grande: sin diff.",
+    "binaryShort": "binario",
+    "fromCall": "Reconstruido desde la llamada: lair se reinició desde entonces, así que este cambio no se puede deshacer aquí.",
+    "changes": "Archivos cambiados",
+    "none": "Los archivos que cambie este hilo aparecen aquí con sus diffs.",
+    "revert": "Revertir archivo",
+    "confirmRevert": "¿Devolver {path} a como estaba antes de este hilo?"
+  },
+  "folder": {
+    "title": "Abrir una carpeta",
+    "browse": "Elegir una carpeta…",
+    "type": "O escribe su ruta completa",
+    "typeNoDialog": "Escribe la ruta completa de la carpeta",
+    "placeholder": "/home/tu/proyecto",
+    "open": "Abrir",
+    "recent": "Recientes",
+    "projects": "Proyectos"
   }
 }
