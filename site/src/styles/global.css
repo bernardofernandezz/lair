@@ -11,7 +11,8 @@
   font-display: swap;
 }
 
-/* Cool graphite neutrals, one indigo accent, a gold 3D primary button. Dark is the default. */
+/* Cool graphite neutrals, one indigo accent, a gold 3D primary button (site only). Dark is the default.
+   Canonical tokens: docs/brand.md. */
 :root {
   --bg: #08090a;
   --fg: #f7f8f8;
@@ -33,7 +34,6 @@
   --pro: #fad03e;
   --pro-fg: #2e1e01;
   --pro-base: #b88a06;
-  --brand: #e05a2b;
   --grain: 0.03;
   --lift: 0 48px 96px -48px rgb(0 0 0 / 0.95);
   --card-shadow: inset 0 1px 0 rgb(255 255 255 / 0.06), var(--lift);
@@ -57,8 +57,11 @@
   --r-md: 10px;
   --r-lg: 12px;
   --r-xl: 18px;
+  /* 1 or -1: which way "forward" points, for nudges and arrows. */
+  --fwd: 1;
   color-scheme: dark;
 }
+[dir="rtl"] { --fwd: -1; }
 :root[data-theme="light"] {
   --bg: #fdfdfe;
   --fg: #131417;
@@ -74,8 +77,7 @@
   --accent: #4f5bc4;
   --accent-soft: #5e6ad21f;
   --ok: #056847;
-  --warn: #b77a10;
-  --brand: #c9491e;
+  --warn: #875a08;
   --grain: 0.02;
   --lift: 0 32px 64px -32px rgb(19 20 23 / 0.25);
   --card-shadow: 0 0 0 1px rgb(19 20 23 / 0.06), var(--lift);
@@ -101,6 +103,13 @@ body::after {
 }
 a { color: inherit; text-decoration: none; }
 code, pre { font-family: var(--mono); }
+/* Code, commands and terminals read left to right in every language. */
+code, pre, .term-box { direction: ltr; unicode-bidi: isolate; }
+[dir="rtl"] .fwd { display: inline-block; scale: -1 1; }
+/* Tracking and tight leading are tuned for Latin; Arabic letters must join, Devanagari needs room above and below. */
+:lang(ar) body * { letter-spacing: 0 !important; }
+:lang(hi) .display, :lang(ar) .display { line-height: 1.25; }
+:lang(ja) .display { word-break: auto-phrase; }
 ::selection { background: var(--accent-soft); }
 :focus-visible { outline: 2px solid var(--ring); outline-offset: 3px; border-radius: var(--r-sm); }
 .wrap { width: min(var(--wrap), 100% - 40px); margin-inline: auto; }
@@ -227,14 +236,14 @@ p code, dd code, .lead code {
 /* Two columns split by a hairline, each with a display-md heading. */
 .split { display: grid; grid-template-columns: 1fr 1fr; margin-top: 72px; border-top: 1px solid var(--border-strong); }
 .split > * { padding: 40px 0 0; min-width: 0; }
-.split > :first-child { padding-right: 40px; }
-.split > :last-child { padding-left: 40px; border-left: 1px solid var(--border); }
+.split > :first-child { padding-inline-end: 40px; }
+.split > :last-child { padding-inline-start: 40px; border-inline-start: 1px solid var(--border); }
 .split h3 { margin: 0; font-size: var(--d-md); line-height: 1.04; letter-spacing: -0.03em; font-weight: 600; }
 .split .sub { margin: 10px 0 0; color: var(--fg-2); font-size: var(--t-body); }
 @media (max-width: 1000px) {
   .split { grid-template-columns: 1fr; }
-  .split > :first-child { padding-right: 0; padding-bottom: 40px; }
-  .split > :last-child { padding-left: 0; border-left: 0; border-top: 1px solid var(--border); }
+  .split > :first-child { padding-inline-end: 0; padding-bottom: 40px; }
+  .split > :last-child { padding-inline-start: 0; border-inline-start: 0; border-top: 1px solid var(--border); }
 }
 
 /* Scroll reveal, CSS only. Browsers without view timelines just show the content. */

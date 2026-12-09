@@ -1,0 +1,586 @@
+{
+  "api": {
+    "badToken": "このトークンではこのサーバーに接続できません。",
+    "lost": "接続が切れました",
+    "answered": "サーバーが {status} で応答しました。"
+  },
+  "app": {
+    "offline": "lair サーバーが応答していません",
+    "offlineHint1": "このマシンで ",
+    "offlineHint2": " が動いているか確認して、もう一度お試しください。",
+    "retry": "再接続",
+    "expired": "トークンが使えなくなりました。もう一度サインインしてください。"
+  },
+  "chat": {
+    "failed": "回答できませんでした: ",
+    "lost": "lair との接続が切れました。生成済みの内容は保存されています。サーバーの復帰を待っています…",
+    "gone": "lair が応答しなくなりました。サーバーが動いているか確認して、ページを再読み込みしてください。",
+    "openSidebar": "サイドバーを開く",
+    "newChat": "新しいチャット",
+    "chose": "自動選択: {model}（{why}）。",
+    "recalled": "{source} から呼び出し",
+    "undone": "{paths} へのエージェントの編集を元に戻しました。",
+    "undoFailed": "元に戻す処理が停止しました: ",
+    "noBigger": "{model} より大きいチャットモデルはありません。",
+    "localModels": {
+      "other": "{n} 個のローカルモデル"
+    },
+    "nodes": {
+      "other": "{n} 台の tailnet ノード"
+    },
+    "threads": {
+      "other": "{n} 件のスレッド"
+    },
+    "backend": {
+      "cuda": "CUDA",
+      "vulkan": "Vulkan",
+      "metal": "Metal",
+      "cpu": "CPU"
+    },
+    "hardwareSummary": "ハードウェアの概要",
+    "greeting": {
+      "morning": "おはようございます",
+      "afternoon": "こんにちは",
+      "evening": "こんばんは"
+    },
+    "suggestionsLabel": "提案",
+    "breadcrumb": "現在地",
+    "suggestions": {
+      "summarize": {
+        "label": "ドキュメントを要約",
+        "hint": "PDF やテキストファイルを添付して要点をつかみます。",
+        "prompt": "添付したドキュメントを5つの箇条書きで要約し、決める必要があることを挙げてください。"
+      },
+      "recall": {
+        "label": "過去のチャットを再開",
+        "hint": "@ を入力して以前の会話を呼び出します。",
+        "prompt": "@ で決めたことをまとめてください "
+      },
+      "compare": {
+        "label": "このマシンのモデルを比較",
+        "hint": "コーディング向きと素早い回答向きのインストール済みモデル。",
+        "prompt": "このマシンにインストールされているモデルのうち、コーディングと素早い回答にそれぞれ最適なのはどれですか。理由も教えてください。"
+      }
+    }
+  },
+  "code": {
+    "workspace": "ワークスペース",
+    "copyPath": "パスをコピー",
+    "copied": "パスをコピーしました",
+    "changes": "変更",
+    "clean": "未コミットの変更はありません",
+    "edits": "エージェントの編集",
+    "noEdits": "このスレッドでエージェントが変更したファイルはここに表示され、元に戻せます。",
+    "show": "ワークスペースを表示",
+    "hide": "ワークスペースを隠す",
+    "newThread": "新しいスレッド",
+    "empty": "{folder} で何を作りましょう？",
+    "emptyNoFolder": "何を作りましょう？",
+    "placeholder": "変更、修正、説明を頼むか、@ でチャットを引用...",
+    "working": "作業中",
+    "workedFor": "{time} 作業しました",
+    "seconds": "{s}秒",
+    "minutes": "{m}分{s}秒",
+    "suggestions": {
+      "map": {
+        "label": "プロジェクトを把握",
+        "hint": "フォルダー、エントリーポイント、主なモジュールを案内します。",
+        "prompt": "ワークスペースのファイルを読み、このプロジェクトの構成を説明してください：エントリーポイント、主なモジュール、それらのつながり。"
+      },
+      "review": {
+        "label": "変更をレビュー",
+        "hint": "未コミットの編集からバグや危険なコードを探します。",
+        "prompt": "前回のコミット以降にワークスペースで変更されたファイルを見て、バグ、危険なコード、不足しているテストをレビューしてください。"
+      },
+      "tests": {
+        "label": "テストを実行",
+        "hint": "テスト方法を見つけて実行し、失敗を直します。",
+        "prompt": "このプロジェクトのテストの実行方法を見つけて実行し、失敗したものを修正してください。"
+      }
+    },
+    "diffstat": {
+      "other": "{n} ファイルで {added} 行追加、{removed} 行削除"
+    },
+    "steps": {
+      "other": "{n} ステップ"
+    }
+  },
+  "composer": {
+    "remove": "{name} を削除",
+    "imagesDropped": "このモデルは画像を認識できません。画像はメッセージから取り除かれました。",
+    "noVision": "このモデルは画像を認識できません。視覚モデル（.gguf の隣に mmproj があるもの）を選んでください。",
+    "accepted": "テキスト文書、コード、.pdf、画像に対応しています。",
+    "tooMany": "1 メッセージあたり最大 {n} 個の添付ファイル。",
+    "drop": "ファイルをドロップして添付",
+    "cite": "チャットを引用",
+    "placeholder": "何でも聞く、ファイルをドロップ、@ でチャットを引用...",
+    "message": "メッセージ",
+    "attach": "ファイルを添付",
+    "attachVision": "文書または画像を添付（ここに貼り付け / ドラッグも可）",
+    "attachDoc": "文書を添付: テキスト、コード、.pdf（ここにドラッグも可）",
+    "stop": "回答を停止",
+    "send": "送信"
+  },
+  "controls": {
+    "model": "モデル",
+    "reasoningOf": ", 推論 {mode}",
+    "modelAndReasoning": "モデルと推論",
+    "on": "{node} 上",
+    "here": "このマシン",
+    "reasoning": "推論",
+    "more": "モデルの管理とダウンロード…",
+    "used": "コンテキストトークン {used} / {size} 使用",
+    "autoHint": "lair がメッセージごとに選択: 今ここか他のマシンで高速に動く最大のモデル"
+  },
+  "gate": {
+    "ask": "アクセストークンが必要です",
+    "sub": "続行するには、この lair サーバーに設定されたトークンを入力してください。",
+    "placeholder": "アクセストークンを貼り付け",
+    "enter": "サインイン",
+    "hint1": "lair 起動時に ",
+    "hint2": " または ",
+    "hint3": " で設定します。"
+  },
+  "hud": {
+    "hud": "このチャットの実行場所",
+    "layers": "{gpu}/{total} GPU レイヤー",
+    "peers": {
+      "other": "{n} 台のピア"
+    },
+    "verify": "検証",
+    "verifyHint": "エージェントがファイルを変更した後に実行: {cmd}",
+    "edits": {
+      "other": "{n} 件の編集"
+    },
+    "timeline": "このチャットでエージェントが行ったファイル編集（新しい順）",
+    "undoTo": "ここまで元に戻す",
+    "undoHint": {
+      "other": "この編集と、その後ろの {n} 件を元に戻します"
+    },
+    "cantUndo": "run_command が行ったことは元に戻せません。",
+    "escalate": "より大きなモデル",
+    "escalateHint": "最後のプロンプトを、ここかピアで利用可能な最大のモデルで再試行",
+    "privacy": "このマシンから出たもの。プライバシーを開く",
+    "undoHintOne": "この編集を元に戻す"
+  },
+  "modelTags": {
+    "thinks": "思考",
+    "vision": "ビジョン",
+    "loaded": "メモリ内",
+    "embeds": "埋め込み"
+  },
+  "models": {
+    "modes": {
+      "none": {
+        "label": "オフ",
+        "hint": "すぐに回答、思考なし"
+      },
+      "low": {
+        "label": "軽め",
+        "hint": "回答前に少し考える"
+      },
+      "high": {
+        "label": "深い",
+        "hint": "必要なだけ考える"
+      }
+    },
+    "auto": "自動",
+    "speed": "{speed} tok/s",
+    "measured": "このマシンで計測",
+    "estimated": "このマシンで計測した他のモデルからの推定"
+  },
+  "modelsTab": {
+    "machine": "マシン",
+    "thisMachine": "このマシン",
+    "downloads": "ダウンロード",
+    "downloadCount": "{n} 回ダウンロード",
+    "fit": {
+      "fits": {
+        "label": "収まる",
+        "hint": "GPU（GPU がなければ RAM）で全体が動作します。"
+      },
+      "tight": {
+        "label": "ぎりぎり",
+        "hint": "一部のレイヤーを CPU で動かします: 動作はしますが遅くなります。"
+      },
+      "no": {
+        "label": "収まらない",
+        "hint": "このマシンのメモリより大きいです。"
+      }
+    },
+    "noGpu": "GPU が見つかりません",
+    "vram": " VRAM",
+    "ram": " RAM",
+    "reading": "ハードウェアを読み取り中…",
+    "free": "{total} 中 {free} 空き",
+    "cores": {
+      "other": "{n} スレッド"
+    },
+    "runsOn": {
+      "cuda": "CUDA で動作",
+      "vulkan": "Vulkan で動作",
+      "metal": "Metal で動作",
+      "cpu": "CPU で動作"
+    },
+    "wsl": "WSL 内では lair は CPU で動作します: GPU は低速なエミュレーション経由でしか使えません。",
+    "ready": "完了: モデル一覧に追加されました。",
+    "of": "{done} / {total}",
+    "downloading": "{file} をダウンロード中",
+    "verifying": "公開ハッシュとダウンロードを照合中…",
+    "resume": "続行",
+    "resumeHint": "ダウンロード済みの部分は保持され、そこから続行します。",
+    "cancel": "キャンセル",
+    "dismiss": "閉じる",
+    "recommended": "おすすめ",
+    "forThis": "このマシンに最適、Hugging Face より",
+    "forThisHint": "Hugging Face で話題になっているものと lair が推奨するものを、このマシンに照らして評価します。最良の選択は、信頼できる提供元による、ここで全体が高速に動作し、4 ビット以上の最大モデルです。",
+    "asking": "Hugging Face に問い合わせ中…",
+    "hfDown": "現在 Hugging Face に接続できませんでした。",
+    "best": "最良の選択",
+    "noFit": "収まらない",
+    "why": {
+      "fits": "このマシンで全体が動作",
+      "tight": "一部を CPU で動作",
+      "fast": "ここで高速",
+      "slow": "ここでは低速",
+      "trusted": "信頼できる提供元",
+      "trending": "話題",
+      "gated": "Hugging Face トークンが必要",
+      "low_quant": "強く圧縮済み"
+    },
+    "search": "Hugging Face を検索",
+    "searchPlaceholder": "例: qwen3, llama, mistral, gemma",
+    "searchLabel": "Hugging Face で GGUF モデルを検索",
+    "searchHint": "対象は .gguf ファイルがあるリポジトリのみ。ゲート付きやプライベートなリポジトリには Hugging Face トークンが必要です（全般タブ）。",
+    "nothing": "見つかりませんでした。",
+    "installed": "インストール済み",
+    "download": "ダウンロード",
+    "listing": "ファイルを一覧中…",
+    "noFiles": "このリポジトリに .gguf モデルはありません。",
+    "parts": {
+      "other": "{n} パーツ"
+    },
+    "onDisk": "このマシン上",
+    "none": "モデルがまだありません。下から選んでください。",
+    "inMemory": "メモリ内",
+    "loadedAs": "{layers} レイヤー中 {gpu} が GPU、コンテキスト {ctx}",
+    "unload": "アンロード",
+    "unloadHint": "メモリを解放します。チャットで使うと再び読み込まれます。",
+    "remove": "削除",
+    "confirmRemove": "このマシンから {model} を削除しますか？ファイルはディスクから削除されます。",
+    "freed": "削除しました。{size} 解放。"
+  },
+  "pairing": {
+    "title": "ローカルネットワーク",
+    "lanOn": "検出はオンです: このネットワーク上の lair ノードが下に表示されます。ペアリングするまで信頼されません。",
+    "lanOff1": "検出はオフです。次のフラグを付けて再起動してください: ",
+    "lanOff2": " を付けると、このネットワーク上の lair ノードが見つかります。アドレスを指定してペアリングすることもできます。",
+    "seen": "このネットワークで検出",
+    "noneSeen": "このネットワークでは、まだ他の lair ノードが応答していません。",
+    "paired": "ペアリング済み",
+    "pairWith": "ペアリング先",
+    "noPaired": "このマシンとペアリングされたマシンはありません。",
+    "showCode": "このマシンをペアリング",
+    "newCode": "新しいコード",
+    "codeHint": "{left} 以内に、このマシンの名前 {name} とともに、もう一方のマシンで入力してください。1 回のみ有効です。",
+    "expired": "コードの有効期限が切れました。新しいものを要求してください。",
+    "node": "マシン",
+    "nodeHint": "このネットワーク上での名前、または host:port。",
+    "code": "コード",
+    "pair": "ペアリング",
+    "pairedWith": "{name} とペアリング済み。そのモデルは model@{name} として表示されます。",
+    "forget": "忘れる",
+    "confirmForget": "{name} を忘れますか？再度ペアリングするまで、このマシンを使えなくなります。",
+    "forgot": "{name} を忘れました。"
+  },
+  "scene": {
+    "webgl": "WebGL を起動できませんでした: "
+  },
+  "sceneCard": {
+    "scene": "3D シーン",
+    "pause": "一時停止",
+    "spin": "回転",
+    "reset": "リセット",
+    "copied": "JSON をコピーしました。",
+    "copyFailed": "コピーできませんでした。",
+    "copy": "JSON をコピー",
+    "exportFailed": "エクスポートできませんでした: ",
+    "glb": "ダウンロード .glb",
+    "exit": "終了",
+    "full": "全画面",
+    "building": "シーンを構築中…",
+    "failed": "シーンを構築できませんでした: ",
+    "limit": "このチャットのインタラクティブシーンは最大 {n} 個です。これは JSON のまま残ります。3D で表示するには新しいシーンを要求してください。",
+    "unavailable": "モデルを利用できません — ",
+    "json": "JSON を表示"
+  },
+  "settings": {
+    "tabs": {
+      "general": "全般",
+      "models": "モデル",
+      "tailnet": "マシン",
+      "skills": "スキル",
+      "privacy": "プライバシー",
+      "system": "システム"
+    },
+    "verify": "検証コマンド",
+    "verifyHint": "エージェントモードでは、エージェントがファイルを変更した後にワークスペースで実行されます（例: cargo check や npm test）。失敗すると修正のためモデルに戻され、最大 3 回まで繰り返します。空欄で無効になります。",
+    "egress": "このマシンから出たもの",
+    "egressHint": "lair 起動以降。自分の tailnet マシンはローカル扱いです。",
+    "nothingLeft": "lair 起動以降、このマシンからは何も出ていません。",
+    "dest": {
+      "hub": "Hugging Face",
+      "web": "ウェブ（検索、ページ）",
+      "peers": "あなたの tailnet マシン",
+      "update": "更新チェック",
+      "skills": "スキルのダウンロード"
+    },
+    "requests": {
+      "other": "{n} 件のリクエスト"
+    },
+    "received": "{size} 受信",
+    "audit": "エージェント監査ログ",
+    "auditHint": "エージェントが実行したすべてのツール。チャットが消えた後も保持されます: ",
+    "auditOff": "このプロセスでは監査ログはオフです。",
+    "auditEmpty": "エージェントはまだツールを実行していません。",
+    "chat": "チャット",
+    "settings": "設定",
+    "close": "閉じる",
+    "intro": "変更はすぐに適用され、次回以降の起動でも保持されます。コマンドラインで指定したものは、そのフラグなしでサーバーを再起動したときにのみ変わります。",
+    "flagNote": "コマンドラインで指定されています。フラグなしでサーバーが再起動するまで有効です。",
+    "indexSaved": "スキルインデックスを保存しました。",
+    "index": "スキルインデックス",
+    "indexHint": "閲覧・インストールするスキルを列挙した JSON へのリンク。空欄ならインデックスなし。",
+    "save": "保存",
+    "generalSaved": "一般設定を保存しました。",
+    "searxng": "ウェブ検索（SearXNG）",
+    "searxngHint": "JSON で応答するよう設定された SearXNG インスタンスへのリンク。ない場合、エージェントはウェブ検索できません。",
+    "reasoning": "既定の推論",
+    "reasoningHint": "チャットで推論レベルを選ばないときに使われます。",
+    "sandbox": "エージェントのコマンドサンドボックス",
+    "sandboxHint": "エージェントが実行するシェルコマンドを、ネットワークアクセスなしでワークスペースに隔離します。",
+    "sandboxModes": {
+      "auto": {
+        "label": "自動",
+        "hint": "利用可能なら OS のサンドボックスを使う"
+      },
+      "strict": {
+        "label": "厳格",
+        "hint": "OS のサンドボックスを必須にし、ない場合はコマンドを拒否する"
+      },
+      "off": {
+        "label": "オフ",
+        "hint": "ユーザーとしてコマンドを直接実行する"
+      }
+    },
+    "sandboxActive": "有効 · {backend}",
+    "sandboxInactive": "無効",
+    "hfToken": "Hugging Face トークン",
+    "hfTokenHint": "ゲート付きまたはプライベートなモデル用。Hugging Face（または HF_ENDPOINT ミラー）にのみ送信され、保存後は再表示されません。",
+    "hfTokenSet": "トークンが保存されています。置き換えるには新しいものを入力してください",
+    "hfTokenClear": "トークンを削除",
+    "hfTokenCleared": "Hugging Face トークンを削除しました。",
+    "memory": "メモリ",
+    "memoryOn": "チャットとワークスペースのファイルを記憶する",
+    "memoryHint": "lair はこのマシン上で、あなたのチャットとエージェントのワークスペース内の文書をインデックス化します。エージェントはそれらを検索でき、埋め込みモデルがあれば、質問に明確に関連する箇所がチャットに提示されます。何もこのマシンから出ません。",
+    "memorySaved": "メモリ設定を保存しました。",
+    "memoryCount": {
+      "other": "{n} 個の箇所をインデックス化、{e} 個が意味で検索可能"
+    },
+    "memoryModel": "埋め込みモデル: {model}",
+    "memoryNoModel": "埋め込みモデルがまだありません: メモリは単語だけで箇所を探します。",
+    "memoryGet": "埋め込みモデルをダウンロード（0.4 GB）",
+    "memoryGetting": "ダウンロード中。進行状況はモデルタブで確認できます。",
+    "memoryClear": "すべて忘れる",
+    "memoryConfirm": "メモリが保持しているものをすべて忘れますか？チャットとファイルは残り、最初から再インデックス化されます。",
+    "memoryCleared": "メモリを消去しました。",
+    "connected": "tailnet に接続済み",
+    "needsLogin": "ログインが必要",
+    "stopped": "停止",
+    "noTailscale": "Tailscale が見つかりません",
+    "copied": "コピーしました",
+    "copy": "コピー",
+    "localOnly1": "この lair は ",
+    "localOnly2": ", そのため他のデバイスはまだそのアドレスに到達できません。次を付けて再起動すると開きます: ",
+    "localOnly3": " （または tailnet IP）。",
+    "openAnywhere": "tailnet 内の任意のデバイスでそのアドレスを開くと、この lair を使えます。",
+    "run1": "このマシンで ",
+    "run2": " を実行し、このタブを開き直してください。",
+    "noSocket": "tailscaled のソケットはありますが、応答しませんでした。実行中ですか？",
+    "install1": "Tailscale（tailscale.com/download）をインストールし、 ",
+    "install2": " を実行して、マシンを参加させモデルを共有しましょう。",
+    "tailSaved": "tailnet 設定を保存しました。",
+    "trust": "tailnet のマシンを信頼する",
+    "trustOn": "tailnet 経由で来るものはトークンなしで入れます。オフにすると全員にトークンを求めます。",
+    "trustOff": "サーバーがトークン（--token）を使う場合のみ意味があります。現在はオープンです。",
+    "nodeName": "このノードの名前",
+    "nodeNameHint": "検出時にもう一方のノードからどう見えるか、UI がそのモデルをどう名付けるか。",
+    "peers": "手動ピア",
+    "peersHint": "1 行に 1 つのアドレスを host:port 形式で。Tailscale 外のマシンもここに置けます。",
+    "flagPeers": "コマンドラインからも: ",
+    "discovered": "検出されたノード",
+    "noneDiscovered": "lair として応答した他の tailnet ノードはありません。",
+    "noModels": "モデルなし",
+    "nModels": {
+      "other": "{n} モデル: {list}"
+    },
+    "server": "このサーバー",
+    "version": "バージョン",
+    "token": "アクセストークン",
+    "on": "オン",
+    "off": "オフ（ローカルネットワーク）",
+    "workspace": "エージェントのワークスペース",
+    "models": "モデル",
+    "thinks": "推論する",
+    "vision": "画像を見る",
+    "loaded": "メモリ内",
+    "noGguf": "このマシンに .gguf モデルが見つかりません。",
+    "visionHint1": "画像を添付するには、視覚モデル（Qwen2.5-VL、Gemma 3、SmolVLM…）を使い、その ",
+    "visionHint2": " ファイルをモデルと同じフォルダに置いてください。",
+    "flags1": "ポート、コンテキスト、GPU は lair を起動するコマンドで決まります。残りは ",
+    "flags2": " を参照してください。",
+    "language": "言語",
+    "languageSystem": "システムの既定",
+    "languageHint": "すぐに適用され、このブラウザに保存されます。"
+  },
+  "sidebar": {
+    "rename": "{title} の名前を変更",
+    "close": "サイドバーを折りたたむ",
+    "chats": "チャット",
+    "newChat": "新しいチャット",
+    "search": "チャットを検索",
+    "newTitle": "新しいタイトル",
+    "untitled": "無題",
+    "confirmDelete": "{title} の削除を確認",
+    "delete": "{title} を削除",
+    "deleteQ": "削除しますか？",
+    "none": "「{query}」に一致するものはありません。",
+    "empty": "ローカルのチャットがここに表示されます。",
+    "settings": "設定",
+    "nodeHint": "このマシンのハードウェアとモデル",
+    "theme": {
+      "system": "テーマ: システム（ダークに切り替え）",
+      "dark": "テーマ: ダーク（ライトに切り替え）",
+      "light": "テーマ: ライト（システムに切り替え）"
+    },
+    "backend": {
+      "cuda": "CUDA",
+      "vulkan": "Vulkan",
+      "metal": "Metal",
+      "cpu": "CPU"
+    },
+    "mode": "モード",
+    "chat": "チャット",
+    "code": "コード",
+    "chatHint": "モデルと会話（ツールなし）",
+    "newThread": "新しいスレッド",
+    "places": "管理",
+    "results": "結果",
+    "groups": {
+      "today": "今日",
+      "yesterday": "昨日",
+      "week": "過去7日間",
+      "older": "過去"
+    },
+    "emptyCode": "コーディングのスレッドはここに表示されます。",
+    "inMemory": "{model} がメモリ上にあります",
+    "noModel": "メモリ上のモデルはありません",
+    "codeHint": "モデルがツールを使えるようにします: ワークスペースのファイル、シェル、ウェブ、チャット。危険な操作の前には確認を求めます。"
+  },
+  "skillEditor": {
+    "edit": "「{name}」を編集",
+    "newSkill": "新しいスキル",
+    "builtinHint": "保存すると組み込み版を置き換える自分のコピーができます。コピーを削除すると元の組み込み版が戻ります。",
+    "name": "名前",
+    "description": "説明",
+    "descPlaceholder": "何をするかの一文",
+    "when": "トリガーワード（カンマ区切り。空欄ならスキル名）",
+    "whenPlaceholder": "pirate, arr",
+    "instructions": "モデルへの指示",
+    "editBtn": "編集",
+    "preview": "プレビュー",
+    "empty": "*まだ指示がありません。*",
+    "saving": "保存中…",
+    "save": "保存",
+    "cancel": "キャンセル"
+  },
+  "skills": {
+    "triggers": "トリガー: {words}",
+    "origin": {
+      "builtin": "組み込み",
+      "extra": "追加フォルダ",
+      "created": "ここで作成",
+      "installed": "インストール済み"
+    },
+    "turnOff": "オフにする",
+    "turnOn": "オンにする",
+    "edit": "編集",
+    "delete": "削除",
+    "none": "スキルがまだありません。.zip をインポートするか、リンクからインストールするか、ここで作成してください。",
+    "newSkill": "新しいスキル",
+    "zip": "このコンピュータから .zip をインポート",
+    "sending": "アップロード中…",
+    "choose": "ファイルを選択…",
+    "import": "インポート",
+    "zipHint": "SKILL.md（または skill.json と prompt.md）を含む .zip ファイル。",
+    "imported": "「{name}」を zip からインポートしました。",
+    "indexFailed": "インデックスを読み取れませんでした: ",
+    "installed": "「{name}」をインストールしました。",
+    "fromUrl": "リンクからインストール",
+    "urlPlaceholder": "https://github.com/you/skills/tree/main/my-skill",
+    "installing": "インストール中…",
+    "install": "インストール",
+    "update": "更新",
+    "urlHint": "受け付ける形式: .zip、GitHub のフォルダ、または SKILL.md を含むフォルダへのリンク。読み取るのは SKILL.md のみで、スクリプトは実行されません。",
+    "noIndex1": "スキルの一覧を閲覧するには、上でインデックスを設定するか、lair を次のフラグで起動してください: ",
+    "noIndex2": "。",
+    "emptyIndex": "インデックスにはスキルがありません。"
+  },
+  "toolCard": {
+    "pending": "あなたの確認待ち",
+    "running": "実行中",
+    "ok": "完了",
+    "error": "失敗",
+    "denied": "拒否",
+    "awaiting": "承認待ちの操作",
+    "allow": "許可",
+    "always": "このチャットでは常に",
+    "deny": "拒否",
+    "less": "折りたたむ",
+    "all": "すべて表示",
+    "undo": {
+      "other": "この編集と後の {n} 件を取り消す"
+    },
+    "undoOne": "この編集を取り消す"
+  },
+  "tools": {
+    "list_dir": "フォルダを一覧",
+    "read_file": "ファイルを読む",
+    "write_file": "ファイルを書く",
+    "edit_file": "ファイルを編集",
+    "delete_file": "ファイルを削除",
+    "run_command": "コマンドを実行",
+    "web_search": "ウェブを検索",
+    "fetch_url": "ページを開く",
+    "search_conversations": "チャットを検索",
+    "search_memory": "メモリを検索",
+    "read_conversation": "チャットを読む",
+    "list_skills": "スキルを一覧",
+    "save_skill": "スキルを保存",
+    "update_plan": "計画",
+    "verify": "検証"
+  },
+  "turns": {
+    "attached": "文書をメッセージに添付しました",
+    "loading": "読み込み中 ",
+    "preparing": "回答を準備中",
+    "skill": "使用中のスキル",
+    "sources": "出典",
+    "thinking": "思考中",
+    "thought": "{s} 秒考えました",
+    "reasoning": "推論",
+    "copy": "コピー",
+    "copied": "コピーしました",
+    "code": "コード"
+  }
+}

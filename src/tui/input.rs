@@ -5,6 +5,9 @@ use unicode_width::UnicodeWidthChar;
 
 /// Max stored prompt history entries per session.
 const MAX_HISTORY: usize = 200;
+/// A paste with at least this many lines (or `PASTE_CHARS` characters) shows as one `[Pasted N lines]` token.
+const PASTE_LINES: usize = 4;
+const PASTE_CHARS: usize = 800;
 
 #[derive(Debug, Default)]
 pub struct InputBox {
@@ -16,6 +19,8 @@ pub struct InputBox {
     history_idx: Option<usize>,
     /// Draft saved when the user begins navigating up through `history`.
     draft: String,
+    /// Collapsed pastes: `(token in text, pasted content)`, expanded again on submit.
+    pastes: Vec<(String, String)>,
 }
 
 impl InputBox {
@@ -33,6 +38,7 @@ impl InputBox {
         self.cursor = 0;
         self.history_idx = None;
         self.draft.clear();
+        self.pastes.clear();
     }
 
     pub fn set(&mut self, value: impl Into<String>) {
@@ -43,7 +49,10 @@ impl InputBox {
 
     /// Takes the submitted text, records it in history (deduplicating consecutive repeats), and resets.
     pub fn submit(&mut self) -> String {
-        let out = std::mem::take(&mut self.text);
+        let mut out = std::mem::take(&mut self.text);
+        for (token, content) in self.pastes.drain(..) {
+            out = out.replacen(&token, &content, 1);
+        }
         self.cursor = 0;
         self.history_idx = None;
         self.draft.clear();
@@ -72,6 +81,26 @@ impl InputBox {
         let normalized = s.replace("\r\n", "\n").replace('\r', "\n");
         self.text.insert_str(self.cursor, &normalized);
         self.cursor += normalized.len();
+    }
+
+    /// Inserts a bracketed paste; a long one goes in as a single `[Pasted N lines]` token.
+    pub fn insert_paste(&mut self, s: &str) {
+        let normalized = s.replace("\r\n", "\n").replace('\r', "\n");
+        let lines = normalized.trim_end_matches('\n').lines().count();
+        if lines < PASTE_LINES && normalized.chars().count() < PASTE_CHARS {
+            return self.insert_str(&normalized);
+        }
+        let base = if lines > 1 {
+            format!("[Pasted {lines} lines")
+        } else {
+            format!("[Pasted {} chars", normalized.chars().count())
+        };
+        let token = match self.pastes.len() {
+            0 => format!("{base}]"),
+            n => format!("{base} #{}]", n + 1),
+        };
+        self.insert_str(&token);
+        self.pastes.push((token, normalized));
     }
 
     pub fn backspace(&mut self) -> bool {
@@ -414,6 +443,22 @@ mod tests {
         input.replace_before_cursor(start, "@src/main.rs ");
         assert_eq!(input.text(), "review @src/main.rs ");
         assert_eq!(input.mention_query(), None);
+    }
+
+    #[test]
+    fn long_pastes_collapse_to_a_token_and_expand_on_submit() {
+        let mut input = InputBox::default();
+        input.insert_str("see ");
+        input.insert_paste("a\nb\nc\nd\ne\n");
+        assert_eq!(input.text(), "see [Pasted 5 lines]");
+        input.insert_paste("short");
+        input.insert_paste(&"x".repeat(900));
+        assert_eq!(input.text(), "see [Pasted 5 lines]short[Pasted 900 chars #2]");
+        assert_eq!(input.submit(), format!("see a\nb\nc\nd\ne\nshort{}", "x".repeat(900)));
+        input.insert_paste("1\n2\n3\n4");
+        input.clear();
+        input.insert_str("[Pasted 4 lines]");
+        assert_eq!(input.submit(), "[Pasted 4 lines]", "a cleared paste is gone");
     }
 
     #[test]

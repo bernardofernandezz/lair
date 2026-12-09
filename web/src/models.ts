@@ -1,33 +1,19 @@
 // How models are described on screen: their names, sizes, speeds and what they can do.
 import { AUTO, modelName, type Effort, type ModelInfo } from "./api";
-import { lang, pick } from "./i18n";
+import { bytes, fmt, messages, num } from "./i18n";
 
-const T = pick({
-  en: {
-    modes: [
-      { value: "none" as Effort, label: "Off", hint: "Answers right away, no thinking" },
-      { value: "low" as Effort, label: "Light", hint: "Thinks a little before answering" },
-      { value: "high" as Effort, label: "Deep", hint: "Thinks as long as it needs" },
-    ],
-    auto: "Auto",
-    speed: (t: string) => `${t} tok/s`,
-    measured: "Measured on this machine",
-    estimated: "Estimated from other models measured on this machine",
-  },
-  pt: {
-    modes: [
-      { value: "none" as Effort, label: "Desligado", hint: "Responde direto, sem pensar" },
-      { value: "low" as Effort, label: "Leve", hint: "Pensa um pouco antes de responder" },
-      { value: "high" as Effort, label: "Profundo", hint: "Pensa o quanto precisar" },
-    ],
-    auto: "Auto",
-    speed: (t: string) => `${t} tok/s`,
-    measured: "Medido nesta máquina",
-    estimated: "Estimado a partir de outros modelos medidos nesta máquina",
-  },
-});
+const T = messages("models");
 
-export const MODES: { value: Effort; label: string; hint: string }[] = T.modes;
+/** The reasoning levels; label and hint read the current language each time. */
+export const MODES = (["none", "low", "high"] as const).map((value: Effort & keyof typeof T.modes) => ({
+  value: value as Effort,
+  get label() {
+    return T.modes[value].label;
+  },
+  get hint() {
+    return T.modes[value].hint;
+  },
+}));
 
 export const isEffort = (v: string): v is Effort => MODES.some((m) => m.value === v);
 
@@ -39,7 +25,7 @@ export const quantOf = (id: string) => id.match(QUANT)?.[1].toUpperCase() ?? nul
 
 /** Tokens per second as a tag's text: `~23 tok/s` when estimated, `23 tok/s` when measured; null when unknown. */
 export const speedLabel = (tps: number | undefined, measured?: boolean) =>
-  tps && tps > 0 ? `${measured ? "" : "~"}${T.speed(num(tps, tps < 10 ? 1 : 0))}` : null;
+  tps && tps > 0 ? `${measured ? "" : "~"}${fmt(T.speed, { speed: num(tps, tps < 10 ? 1 : 0) })}` : null;
 export const speedHint = (measured?: boolean) => (measured ? T.measured : T.estimated);
 
 /** What a model is called on screen: its own name without the quantization, or "Auto". */
@@ -51,7 +37,7 @@ export const bareName = (name: string) => {
   return q ? name.replace(new RegExp(`[-_.]${q}$`, "i"), "") : name;
 };
 
-export const gb = (bytes: number) => `${num(bytes / 1e9, bytes < 10e9 ? 1 : 0)} GB`;
+export const gb = (n: number) => bytes(n, "gigabyte");
 
 /** Local models first, then each peer's, keeping their order. */
 export function groupByNode(models: ModelInfo[]): [string | null, ModelInfo[]][] {
@@ -67,6 +53,4 @@ export const quantLabel = (name: string, quant?: string) => quant || quantOf(nam
 export const thousands = (n: number) =>
   n < 1000 ? `${n}` : `${num(n / 1000, n < 10_000 ? 1 : 0)}k`;
 
-/** A number as the UI's language writes it (`4.5` or `4,5`), with up to `digits` decimals. */
-export const num = (n: number, digits = 0) =>
-  n.toLocaleString(lang, { minimumFractionDigits: digits, maximumFractionDigits: digits });
+export { num };

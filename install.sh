@@ -1,7 +1,7 @@
 #!/bin/sh
 # Installs lair into ~/.local/bin (no root needed):
 #   curl -fsSL https://raw.githubusercontent.com/bernardofernandezz/lair/main/install.sh | sh
-# LAIR_INSTALL_DIR changes where it goes; LAIR_VARIANT=cpu|vulkan skips GPU detection on Linux.
+# LAIR_INSTALL_DIR changes where it goes; LAIR_VARIANT=cuda|vulkan|cpu skips GPU detection on Linux.
 # Native Windows has its own installer, install.ps1.
 set -eu
 
@@ -13,7 +13,10 @@ case "$(uname -s)-$(uname -m)" in
   Linux-aarch64 | Linux-arm64) asset=lair-linux-arm64-cpu ;;
   Linux-x86_64)
     variant=${LAIR_VARIANT:-}
-    if [ -z "$variant" ] && grep -qi microsoft /proc/sys/kernel/osrelease 2>/dev/null; then
+    if [ -z "$variant" ] && command -v nvidia-smi >/dev/null 2>&1; then
+      # An NVIDIA driver is here (in WSL too, which passes CUDA through): the CUDA build is the fastest.
+      variant=cuda
+    elif [ -z "$variant" ] && grep -qi microsoft /proc/sys/kernel/osrelease 2>/dev/null; then
       # Vulkan inside WSL is emulated and slower than the CPU; the real GPU is reached from Windows itself.
       variant=cpu
       echo "WSL detected: installing the CPU build. To use your GPU, install lair on Windows itself (install.ps1)"
@@ -73,10 +76,10 @@ case ":$PATH:" in
   *) echo "Add it to your PATH: export PATH=\"$dir:\$PATH\"" ;;
 esac
 echo
-echo "  lair serve            web UI and API on http://localhost:8080 (downloads a starter model the first time)"
-echo "  lair app              start lair and open it as a desktop app"
-echo "  lair run              chat in the terminal"
+echo "  lair                  chat in the terminal (downloads a starter model the first time)"
+echo "  lair app              open the desktop app"
+echo "  lair serve            headless API server for integrations on http://localhost:8080"
 echo "  lair pull <model>     download a model (Hugging Face, Ollama name, or .gguf URL)"
 echo "  lair list             show your models"
-echo "  lair service install  start lair automatically in the background"
+echo "  lair service install  start lair at login (adds lair to the app menu on Linux)"
 echo "  lair update           switch to the latest release"

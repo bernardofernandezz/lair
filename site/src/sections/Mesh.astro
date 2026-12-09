@@ -1,33 +1,36 @@
 ---
 import Section from "../components/Section.astro";
 import Rows from "../components/Rows.astro";
-import { MESH_NODES, MESH_ROWS } from "../data/site";
+import { MESH_NODES } from "../data/site";
+import { locale } from "../i18n";
+const { t } = locale(Astro.currentLocale);
+const m = t.mesh;
 ---
-<Section id="mesh" eyebrow="Mesh" title="All your machines, one AI">
-  <Fragment slot="lede">Nodes on your Tailscale network find each other and trust requests through <code>tailscale whois</code>. Pick <code>model@machine</code>, or let <code>auto</code> route each message.</Fragment>
-  <div class="board surface reveal" role="group" aria-label="Example tailnet with three lair nodes">
+<Section id="mesh" eyebrow={m.eyebrow} title={m.title}>
+  <Fragment slot="lede" set:html={m.lede} />
+  <div class="board surface reveal" role="group" aria-label={m.board}>
     <div class="route">
       <span class="chip"><b>"model"</b>: "auto"</span>
-      <span class="line" aria-hidden="true"></span>
-      <span class="why">biggest fast model across your machines, weighing what's loaded and how busy each node is. Images go to a local vision model.</span>
+      <span class="line fwd" aria-hidden="true"></span>
+      <span class="why">{m.why}</span>
     </div>
     <div class="nodes">
-      {MESH_NODES.map((n) => (
+      {MESH_NODES.map((n, i) => (
         <div class:list={["node", { picked: n.picked }]}>
-          {n.picked && <span class="badge">auto picked this</span>}
+          {n.picked && <span class="badge">{m.picked}</span>}
           <div class="head">
             <span class="name"><span class="led" aria-hidden="true"></span>{n.name}</span>
             <span class="be">{n.backend}</span>
           </div>
-          <dl>{n.specs.map(([k, v]) => <div><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
-          <div class="model">{n.model} <span>· {n.detail}</span></div>
+          <dl>{m.nodes[i].specs.map(([k, v]) => <div><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
+          <div class="model">{n.model} <span>· {m.nodes[i].detail}</span></div>
         </div>
       ))}
     </div>
   </div>
   <div class="split flush">
-    <Rows rows={MESH_ROWS[0]} flush />
-    <Rows rows={MESH_ROWS[1]} flush />
+    <Rows rows={m.rows[0]} flush />
+    <Rows rows={m.rows[1]} flush />
   </div>
 </Section>
 
@@ -43,7 +46,7 @@ import { MESH_NODES, MESH_ROWS } from "../data/site";
   :global([data-theme="light"]) .node { background: var(--card-2); }
   .picked { box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--accent) 55%, transparent), 0 0 0 4px var(--accent-soft), 0 24px 48px -24px color-mix(in oklab, var(--accent) 50%, transparent); }
   .badge {
-    position: absolute; top: -10px; right: 18px; padding: 0 8px; border-radius: 999px;
+    position: absolute; top: -10px; inset-inline-end: 18px; padding: 0 8px; border-radius: 999px;
     font: 500 10px/20px var(--mono); letter-spacing: 0.06em; color: #fff; background: var(--ring);
   }
   .head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
@@ -53,7 +56,7 @@ import { MESH_NODES, MESH_ROWS } from "../data/site";
   dl { margin: 22px 0 0; display: grid; gap: 10px; }
   dl div { display: flex; justify-content: space-between; gap: 12px; font-size: var(--t-small); }
   dt { color: var(--muted-fg); }
-  dd { margin: 0; font: var(--t-meta)/1.6 var(--mono); text-align: right; color: var(--fg-2); }
+  dd { margin: 0; font: var(--t-meta)/1.6 var(--mono); text-align: end; color: var(--fg-2); }
   .model { margin-top: 22px; padding: 11px 13px; border-radius: 9px; background: var(--muted); font: var(--t-meta)/1.5 var(--mono); }
   .model span { color: var(--muted-fg); }
   .picked .model { background: var(--accent-soft); }

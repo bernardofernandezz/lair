@@ -30,6 +30,45 @@
 - **`lair chat -p "task"`:** runs one agent task without a screen (answer on stdout, steps on stderr), for scripts and CI.
 - **`scripts/agent-bench.py`:** real agent tasks (an Express API, a Python and a Node bug hunt, a CLI with tests) checked independently of what the agent says.
 
+### Two surfaces: desktop app and terminal
+
+- Bare `lair` picks for you: the terminal chat (TUI) when it runs in a terminal, the desktop app when an app launcher starts it.
+- `lair app` is a real window on macOS and Windows, drawn by the system webview (WKWebView, WebView2): no browser tab, no white flash while it loads, links to other sites open in your browser, and an Edit menu on macOS so copy and paste work. If lair is already running it only shows the window; if it started lair, closing the window stops it. On Linux it stays an app-mode window of Chrome, Chromium, Edge or Brave, so the binary still needs no GTK or WebKit and runs headless; without one of them it opens the default browser and says so.
+- `install.ps1` and the Scoop manifest add **lair** to the Windows Start menu, opening `lair app`.
+- New desktop layout: a sidebar with a **Chat / Code** switch, search, history grouped by day and the machine card, and the conversation in an inset panel. Chat opens on the orb with suggestions; Code shows `folder / thread`, folds each turn's steps under "Worked for Xs" and keeps a workspace card with the branch, `+/-` changes and the agent's edits to undo (`GET /lair/v1/workspace`).
+- The TUI was redone in the same spirit: a welcome box that scrolls away, `● tool(args)` lines with `⎿` results (`ctrl+o` expands the latest), numbered approvals (`1` `2` `3`, arrows, Enter), a rounded input that collapses long pastes to `[Pasted N lines]`, a status line with mode, model, context and sandbox, and `?` for shortcuts. `NO_COLOR` is honoured, and `LAIR_THEME=light|dark` (or a light `COLORFGBG`) picks the palette.
+- `lair serve --open` is gone, and so is the PWA: `lair serve` is the headless API server for integrations, and `lair app` is how you open the UI.
+
+### Install anywhere
+
+- `HF_ENDPOINT` / `--hf-endpoint` sends all Hugging Face traffic through a mirror (e.g. `https://hf-mirror.com`); `HF_TOKEN` goes only to that endpoint.
+- Native CUDA builds for Linux and Windows x86_64. `install.sh` and `install.ps1` pick them when `nvidia-smi` is present (WSL included); `lair update` keeps the build you have; `LAIR_VARIANT=cuda|vulkan|cpu` chooses.
+- Windows release binaries carry the C runtime and no longer use OpenMP, so they shouldn't need the Visual C++ Redistributable.
+- The first run shows the model and its size before downloading and asks at a terminal (`--yes` skips the question). Machines with 8 GB of RAM or less and no GPU start with a model of up to 2 GB (fallback: Qwen3 1.7B).
+- Releases commit a Scoop bucket (`scoop bucket add lair https://github.com/bernardofernandezz/lair`) and can submit to Winget and the AUR once `WINGET_TOKEN` and `AUR_SSH_PRIVATE_KEY` are set.
+
+### Mesh without Tailscale
+
+- `lair serve --lan` finds other lair nodes on the local network over mDNS. `lair pair` pairs two nodes with a one-time code; their models then show up as `model@machine` and in `auto`. Nothing found on the LAN is trusted until paired, and with `--lan` other machines need the token, a pairing or tailnet trust. `lair pair --forget <node>` revokes a node. **Settings → Machines** does the same from the web UI: it shows the nodes seen on the LAN, issues a code with its countdown, pairs with a seen or typed node and forgets one; `GET /lair/v1/pair` lists the state without ever returning a secret.
+- Tailnet discovery on Windows: lair talks to tailscaled's named pipe, so peers and `whois` trust work like on Linux and macOS.
+
+### Web UI
+
+- Parity with the TUI: set the verify command in Settings and see each verify run as a step; undo the agent's file edits from a tool card or the edit timeline; retry the last prompt on the biggest model available, here or on a peer.
+- Live HUD under the composer: where the model runs, VRAM/RAM, GPU layers, tok/s, peers online and the egress meter.
+- Privacy tab in Settings: what left this machine by destination, the command sandbox status, and the agent's audit log.
+- Easier to use on phones: 44px touch targets, no zoom on iOS when tapping a field, settings fit a 360px screen, sidebar as a drawer.
+- The web UI speaks 13 languages — English, Portuguese, Spanish, French, German, Chinese, Japanese, Korean, Hindi, Arabic (right to left), Russian, Indonesian and Turkish — picked in Settings → General or from the browser and switched without a reload. Each catalog is tested against English for keys, placeholders, plural forms and the spaces messages are joined with.
+- New API routes: `GET /lair/v1/status`, `/lair/v1/audit`, `/lair/v1/escalate`, `/lair/v1/conversations/{id}/checkpoints`, `POST /lair/v1/conversations/{id}/undo`.
+
+### One product
+
+- Web UI, TUI and landing page share one brand: graphite neutrals, one indigo accent and the same emblem (tokens in `docs/brand.md`). The TUI header shows the emblem instead of the pearl mascot.
+- `lair chat` is the single terminal command; `run` and `tui` still work as aliases.
+- Skills can be standard `SKILL.md` folders (Agent Skills format); a skill without `when` activates on its name when the name is specific (two words, or one of 6+ letters). `skill.json` + `prompt.md` still load.
+- Removed the unmaintained macOS, Windows and Linux tray helpers; `lair app` and `lair service` are the desktop story.
+- The landing page is published to GitHub Pages at https://bernardofernandezz.github.io/lair/ in the same 13 languages, each at its own URL with hreflang, canonical links and right-to-left Arabic, plus a hint when the browser prefers another language.
+
 ## 1.0.0
 
 First major release. lair now reads your hardware, picks and tunes the right GGUF models automatically, shares them across your Tailscale machines, speaks OpenAI, Ollama, and Anthropic APIs on one port, runs an OS-sandboxed MCP-capable agent with local semantic memory, and integrates smoothly into desktop workflows.

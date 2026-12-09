@@ -22,7 +22,7 @@ Why I built it: every time I set up local models on a new laptop, desktop, or Li
 
 What it does:
 
-- Single binary, built on llama.cpp: embedded React UI, terminal chat (`lair run`), agent mode with explicit approval cards, MCP servers (`mcp.json` hot-reloaded), local SQLite memory (FTS5 + local embeddings via bge-m3), and three HTTP APIs on port 8080.
+- Single binary, built on llama.cpp: embedded React UI, terminal chat (`lair chat`), agent mode with explicit approval cards, MCP servers (`mcp.json` hot-reloaded), local SQLite memory (FTS5 + local embeddings via bge-m3), and three HTTP APIs on port 8080.
 - Hardware auto-pick and MoE speed estimation: on startup it reads CPU, RAM, and GPU memory (Metal, Vulkan, CUDA, or CPU), checks trending + curated GGUF repos on Hugging Face, and ranks what actually fits. Once any model runs, it measures memory bandwidth (`s/tok = bytes_read * (f / K_gpu + (1 - f) / K_cpu)`) and estimates tokens/s for models you haven't downloaded yet — scaling MoE models like Qwen3-30B-A3B by their active expert share rather than total file size.
 - Per-model tuning and multi-model pool: each model gets its own GPU layer offload and context size (8k–32k) fitted to free memory at load time. Multiple models stay resident concurrently and evict LRU when memory gets tight.
 - Tailscale multi-machine mesh: nodes on the same tailnet discover each other via the local `tailscaled` socket and trust requests via `tailscale whois` (no cloud coordinator). Remote models appear as `model@machine`, and `model: "auto"` routes each request to the biggest model that is fast right now across your machines, accounting for active load. History, files, and agent tools stay on the local node.
@@ -62,7 +62,7 @@ I built it because I got tired of babysitting `n_gpu_layers`, context sizes, and
   - OpenAI: `/v1/chat/completions`, `/v1/completions`, `/v1/embeddings`, `/v1/models`, `response_format` (`json_object` / `json_schema` grammar-constrained), `reasoning_effort`, `tools`, `stream_options.include_usage`, `timings`.
   - Ollama: `/api/chat`, `/api/generate`, `/api/embed`, `/api/embeddings`, `/api/tags`, `/api/show`, `/api/ps`, `/api/pull`, `/api/delete`. Run `lair serve --port 11434` to drop it into existing Ollama setups.
   - Anthropic: `/v1/messages` and `/v1/messages/count_tokens` so Claude Code runs locally (`ANTHROPIC_BASE_URL=http://localhost:8080 ANTHROPIC_API_KEY=local claude`, `--ctx 32768` recommended).
-- **Web UI + terminal chat + local memory + agent mode:** Browser UI is embedded in the binary; SQLite stores chats + workspace chunks with FTS5 and optional local `bge-m3` embeddings; agent mode supports workspace tools, approval cards, and hot-reloaded `mcp.json` servers.
+- **Desktop app + terminal chat + local memory + agent mode:** the desktop UI is embedded in the binary and opens in a native window (`lair app`); SQLite stores chats + workspace chunks with FTS5 and optional local `bge-m3` embeddings; agent mode supports workspace tools, approval cards, and hot-reloaded `mcp.json` servers.
 
 ### Backends & install
 

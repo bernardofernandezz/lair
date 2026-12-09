@@ -1,34 +1,11 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type FocusEvent, type KeyboardEvent } from "react";
 import { AUTO, modelName, type Effort, type ModelInfo } from "./api";
-import { pick } from "./i18n";
+import { fmt, messages } from "./i18n";
 import { ModelTags } from "./ModelTags";
 import { bareName, displayName, groupByNode, MODES, thousands } from "./models";
 import { computePickerLayout, type PickerLayout } from "./pickerLayout";
 
-const T = pick({
-  en: {
-    model: "Model",
-    reasoningOf: (m: string) => `, reasoning ${m}`,
-    modelAndReasoning: "Model and reasoning",
-    on: (n: string) => `On ${n}`,
-    here: "This machine",
-    reasoning: "Reasoning",
-    more: "Manage & download models…",
-    used: (u: string, s: string) => `${u} of ${s} context tokens used`,
-    autoHint: "lair picks per message: the biggest model that is fast right now, here or on your other machines",
-  },
-  pt: {
-    model: "Modelo",
-    reasoningOf: (m: string) => `, raciocínio ${m}`,
-    modelAndReasoning: "Modelo e raciocínio",
-    on: (n: string) => `Em ${n}`,
-    here: "Esta máquina",
-    reasoning: "Raciocínio",
-    more: "Gerenciar e baixar modelos…",
-    used: (u: string, s: string) => `${u} de ${s} tokens de contexto usados`,
-    autoHint: "o lair escolhe a cada mensagem: o maior modelo que está rápido agora, aqui ou nas suas outras máquinas",
-  },
-});
+const T = messages("controls");
 
 type Props = {
   models: ModelInfo[];
@@ -40,7 +17,7 @@ type Props = {
   onMore?: () => void;
 };
 
-/** One chip for the model and its reasoning: "Qwen3 30B-A3B · Deep". */
+/** One chip for the model and its reasoning: "Qwen3 30B-A3B Deep". */
 export function ModelChip({ models, value, onChange, effort, onEffort, disabled, onMore }: Props) {
   const current = models.find((m) => m.id === value);
   const groups = groupByNode(models);
@@ -125,18 +102,13 @@ export function ModelChip({ models, value, onChange, effort, onEffort, disabled,
         className="chip model-chip"
         aria-haspopup="dialog"
         aria-expanded={open}
-        aria-label={`${T.model}: ${name}${current?.thinks && mode ? T.reasoningOf(mode.label) : ""}`}
+        aria-label={`${T.model}: ${name}${current?.thinks && mode ? fmt(T.reasoningOf, { mode: mode.label }) : ""}`}
         disabled={disabled}
         onClick={() => setOpen((o) => !o)}
       >
         <span className="chip-label">{name}</span>
         {current?.thinks && mode && (
-          <span className="chip-mode">
-            <span className="chip-dot" aria-hidden>
-              ·
-            </span>
-            {mode.label}
-          </span>
+          <span className="chip-mode">{mode.label}</span>
         )}
         <svg viewBox="0 0 24 24" aria-hidden>
           <path d="M7 10l5 5 5-5" />
@@ -153,7 +125,7 @@ export function ModelChip({ models, value, onChange, effort, onEffort, disabled,
             {groups.map(([node, ms]) => [
               groups.length > 1 && (
                 <li key={`h-${node}`} role="presentation" className="group-head">
-                  {node ? T.on(node) : T.here}
+                  {node ? fmt(T.on, { node }) : T.here}
                 </li>
               ),
               ...ms.map((m) => {
@@ -221,7 +193,7 @@ function ReasoningControl({ value, onChange }: { value: Effort; onChange: (e: Ef
 export function ContextMeter({ used, size }: { used: number; size: number }) {
   if (!used || !size) return null;
   const share = Math.min(1, used / size);
-  const label = T.used(thousands(used), thousands(size));
+  const label = fmt(T.used, { used: thousands(used), size: thousands(size) });
   return (
     <span className={`context-meter${share > 0.8 ? " is-full" : ""}`} role="img" aria-label={label} title={label}>
       <svg viewBox="0 0 20 20" aria-hidden>

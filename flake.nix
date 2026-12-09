@@ -1,5 +1,5 @@
 {
-  description = "Your own AI on your own hardware: local GGUF models, web chat, agent and APIs";
+  description = "Your own AI on your own hardware: local GGUF models, desktop app, agent and APIs";
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixpkgs-unstable";
@@ -64,7 +64,7 @@
           '';
 
           meta = with pkgs.lib; {
-            description = "Your own AI on your own hardware: local GGUF models, web chat, agent and APIs";
+            description = "Your own AI on your own hardware: local GGUF models, desktop app, agent and APIs";
             homepage = "https://github.com/bernardofernandezz/lair";
             license = licenses.mit;
             mainProgram = "lair";

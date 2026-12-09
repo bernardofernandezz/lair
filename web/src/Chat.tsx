@@ -5,75 +5,68 @@ import {
   ConnectionLost,
   type Api,
   type Conversation,
+  type Edit,
   type Effort,
   type FileTypes,
   type Hardware,
   type MemoryHit,
   type ModelInfo,
   type Ref,
+  type Status,
   type UploadedFile,
+  type WorkspaceInfo,
 } from "./api";
-import { BrandMark } from "./Brand";
+import { folderOf, WorkspaceCard } from "./agent/WorkspaceCard";
 import { Composer, type Pending } from "./Composer";
 import { ContextMeter, ModelChip } from "./Controls";
-import { bareName, displayName, isEffort, speedLabel } from "./models";
+import { Hud } from "./Hud";
+import { bareName, displayName, isEffort } from "./models";
 import { failed, Orb, recovered, settle, token, toolDone, toolStarted, typed, type OrbSignal } from "./Orb";
 import { load, save } from "./storage";
 import { buildTelemetry } from "./telemetry";
 import { Turns } from "./Turns";
 import { addCall, addText, emptyReply, fromStored, setResult, snapshot, type Turn } from "./parts";
-import { pick } from "./i18n";
+import { fmt, messages } from "./i18n";
 
-const T = pick({
-  en: {
-    failed: "Couldn't answer: ",
-    lost: "Lost the connection to lair. What was generated is saved; waiting for the server to come back…",
-    gone: "lair stopped answering. Check that the server is running and reload the page.",
-    workspace: "Local Workspace",
-    openSidebar: "Open sidebar",
-    models: "Models",
-    newChat: "New chat",
-    headline: "Your own AI, on your own metal.",
-    agentHint: "Lets the model use tools: workspace files, the shell, the web and your chats. Risky actions ask you first.",
-    agent: "Agent",
-    chose: (m: string, why: string) => `Auto chose ${m}: ${why}.`,
-    recalled: (n: string) => `Recalled from ${n}`,
-    speedOf: (m: string) => `Speed of the last reply, by ${m}`,
-    localModels: (n: number) => `${n} local ${n === 1 ? "model" : "models"}`,
-    nodes: (n: number) => `${n} tailnet ${n === 1 ? "node" : "nodes"}`,
-    threads: (n: number) => `${n} ${n === 1 ? "thread" : "threads"}`,
-    backend: { cuda: "CUDA", vulkan: "Vulkan", metal: "Metal", cpu: "CPU" },
-    starters: [
-      { label: "Review a file in workspace", prompt: "List the workspace files and review the most recent one for bugs or improvements." },
-      { label: "Compare models on this GPU", prompt: "Which model installed on this machine is best for coding vs quick answers, and why?" },
-      { label: "Search past chats with @", prompt: "Summarize what we decided in @ " },
-    ],
-  },
-  pt: {
-    failed: "Não foi possível responder: ",
-    lost: "A conexão com o lair caiu. O que já foi gerado está salvo; esperando o servidor voltar…",
-    gone: "O lair não voltou a responder. Confira se o servidor está rodando e recarregue a página.",
-    workspace: "Espaço Local",
-    openSidebar: "Abrir barra lateral",
-    models: "Modelos",
-    newChat: "Nova conversa",
-    headline: "Sua própria IA, no seu próprio hardware.",
-    agentHint: "Deixa o modelo usar ferramentas: arquivos do workspace, shell, web e suas conversas. Ações arriscadas pedem aprovação.",
-    agent: "Agente",
-    chose: (m: string, why: string) => `O Auto escolheu ${m}: ${why}.`,
-    recalled: (n: string) => `Lembrado de ${n}`,
-    speedOf: (m: string) => `Velocidade da última resposta, por ${m}`,
-    localModels: (n: number) => `${n} ${n === 1 ? "modelo local" : "modelos locais"}`,
-    nodes: (n: number) => `${n} ${n === 1 ? "nó tailnet" : "nós tailnet"}`,
-    threads: (n: number) => `${n} ${n === 1 ? "thread" : "threads"}`,
-    backend: { cuda: "CUDA", vulkan: "Vulkan", metal: "Metal", cpu: "CPU" },
-    starters: [
-      { label: "Revisar um arquivo no workspace", prompt: "Liste os arquivos do workspace e revise o mais recente em busca de bugs ou melhorias." },
-      { label: "Comparar modelos nesta GPU", prompt: "Qual modelo instalado nesta máquina é melhor para código vs respostas rápidas, e por quê?" },
-      { label: "Buscar conversas com @", prompt: "Resuma o que decidimos em @ " },
-    ],
-  },
-});
+const T = messages("chat");
+const C = messages("code");
+
+export type Mode = "chat" | "code";
+
+/** The empty state's greeting for the hour it is here. */
+const greeting = (hour = new Date().getHours()) =>
+  hour >= 5 && hour < 12 ? T.greeting.morning : hour >= 12 && hour < 18 ? T.greeting.afternoon : T.greeting.evening;
+
+const ICONS: Record<string, string> = {
+  summarize: "M7 4.5h7l4.5 4.5v10a1.5 1.5 0 0 1-1.5 1.5H7A1.5 1.5 0 0 1 5.5 19V6A1.5 1.5 0 0 1 7 4.5zM9 12h6M9 15.5h4",
+  recall: "M4.5 12a7.5 7.5 0 1 0 2.2-5.3M4.5 4.5v3.5H8M12 8v4.5l3 2",
+  compare: "M4 19.5h16M7 16.5V11M12 16.5V6M17 16.5v-3.5",
+  map: "M9 4.5 3.5 6.5v13L9 17.5l6 2 5.5-2v-13L15 6.5l-6-2zM9 4.5v13M15 6.5v13",
+  review: "M4 12s3-6.5 8-6.5 8 6.5 8 6.5-3 6.5-8 6.5S4 12 4 12zM12 14.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z",
+  tests: "M9.5 4.5h5M10.5 4.5v5L5.5 18a1.5 1.5 0 0 0 1.3 2.2h10.4a1.5 1.5 0 0 0 1.3-2.2l-5-8.5v-5M8 14.5h8",
+};
+
+type Suggestion = { label: string; hint: string; prompt: string };
+
+/** Three starting points under the empty composer; picking one fills the composer, it doesn't send. */
+function Suggestions({ items, onPick }: { items: Record<string, Suggestion>; onPick: (prompt: string) => void }) {
+  return (
+    <div className="suggestions" role="group" aria-label={T.suggestionsLabel}>
+      {Object.keys(items).map((k) => {
+        const s = items[k];
+        return (
+          <button key={k} type="button" className="suggestion" onClick={() => onPick(s.prompt)}>
+            <svg viewBox="0 0 24 24" aria-hidden>
+              <path d={ICONS[k]} />
+            </svg>
+            <span className="suggestion-label">{s.label}</span>
+            <span className="suggestion-hint">{s.hint}</span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
 
 type Props = {
   api: Api;
@@ -83,6 +76,11 @@ type Props = {
   defaultEffort: Effort;
   hardware: Hardware | null;
   peerCount: number;
+  /** Chat talks with a model; code lets it use tools on the workspace (the conversation's `agent` flag). */
+  mode: Mode;
+  /** A saved conversation opened in the other mode. */
+  onMode: (m: Mode) => void;
+  status: Status | null;
   sidebarOpen: boolean;
   onToggleSidebar: () => void;
   chatTitle: string | null;
@@ -96,6 +94,8 @@ type Props = {
   onTurnEnd: () => void;
   onNew: () => void;
   onAuthLost: () => void;
+  /** Opens the privacy settings: what left this machine and what the agent did. */
+  onPrivacy: () => void;
   /** Opens the place to download more models. */
   onMoreModels?: () => void;
   /** Changes when the set of models on disk changed. */
@@ -109,6 +109,9 @@ export function Chat({
   defaultEffort,
   hardware,
   peerCount,
+  mode,
+  onMode,
+  status,
   sidebarOpen,
   onToggleSidebar,
   chatTitle,
@@ -120,6 +123,7 @@ export function Chat({
   onTurnEnd,
   onNew,
   onAuthLost,
+  onPrivacy,
   onMoreModels,
   modelsKey,
 }: Props) {
@@ -132,7 +136,9 @@ export function Chat({
     const saved = load("effort");
     return isEffort(saved) ? saved : null;
   });
-  const [agent, setAgent] = useState(false);
+  const agent = mode === "code";
+  const [ws, setWs] = useState<WorkspaceInfo | null>(null);
+  const [cardOpen, setCardOpen] = useState(false);
   const [turns, setTurns] = useState<Turn[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -141,12 +147,18 @@ export function Chat({
   const [route, setRoute] = useState<{ id: string; why: string } | null>(null);
   const [recalled, setRecalled] = useState<MemoryHit[]>([]);
   const [seed, setSeed] = useState<{ text: string; nonce: number } | null>(null);
+  const [edits, setEdits] = useState<Edit[]>([]);
+  const [note, setNote] = useState<string | null>(null);
   const conv = useRef(conversationId);
   const abort = useRef<AbortController | null>(null);
   const log = useRef<HTMLDivElement>(null);
   const pinned = useRef(true);
   const alive = useRef(true);
-  useEffect(() => () => void (alive.current = false), []);
+  // Set again on mount: StrictMode runs the cleanup once in development before the real mount.
+  useEffect(() => {
+    alive.current = true;
+    return () => void (alive.current = false);
+  }, []);
 
   const current = models.find((m) => m.id === model) ?? models[0];
   const answered = models.find((m) => m.id === last?.model);
@@ -154,8 +166,17 @@ export function Chat({
     const m = models.find((m) => m.id === id);
     return m ? displayName(m) : bareName(id);
   };
-  const lastSpeed = last && speedLabel(last.tps, true);
   const active = turns.length > 0;
+  const refreshEdits = () => {
+    if (conv.current) api.checkpoints(conv.current).then((e) => alive.current && setEdits(e), () => {});
+    if (agent) api.workspace().then((w) => alive.current && setWs(w), () => {});
+  };
+  useEffect(() => {
+    if (agent) api.workspace().then((w) => alive.current && setWs(w), () => {});
+  }, [api, agent]);
+  // Busy: the agent may be about to touch the same files.
+  const undoable = new Map(busy ? [] : edits.map((e, i) => [e.call, edits.length - i]));
+  const lastPrompt = [...turns].reverse().find((t): t is Extract<Turn, { role: "user" }> => t.role === "user");
   useEffect(() => () => abort.current?.abort(), []);
   useEffect(() => save("model", model), [model]);
   useEffect(() => {
@@ -170,7 +191,8 @@ export function Chat({
         setTurns(fromStored(messages));
         if (c.model && initialModels.some((m) => m.id === c.model)) setModel(c.model);
         if (c.effort) setEffort(c.effort);
-        setAgent(c.agent);
+        onMode(c.agent ? "code" : "chat");
+        refreshEdits();
       },
       (e) => (e instanceof AuthError ? onAuthLost() : onNew()),
     );
@@ -181,7 +203,7 @@ export function Chat({
     if (el && pinned.current) el.scrollTop = el.scrollHeight;
   }, [turns]);
 
-  async function send(text: string, refs: Ref[], files: Pending[]) {
+  async function send(text: string, refs: Ref[], files: Pending[], using = model) {
     if (busy) return;
     const ctl = new AbortController();
     abort.current = ctl;
@@ -189,6 +211,7 @@ export function Chat({
     setError(null);
     setRoute(null);
     setRecalled([]);
+    setNote(null);
     recovered(signal.current);
     setBusy(true);
     const before: Turn[] = [
@@ -208,9 +231,10 @@ export function Chat({
     const show = () => setTurns([...before, snapshot(reply)]);
     show();
     let thinkStart = 0;
+    const started = performance.now();
     try {
       if (!conv.current) {
-        conv.current = (await api.create({ model, effort, agent })).id;
+        conv.current = (await api.create({ model: using, effort, agent })).id;
         onCreated(conv.current);
       }
       const attachments: UploadedFile[] = [];
@@ -218,7 +242,7 @@ export function Chat({
       const sig = signal.current;
       await api.turn(
         conv.current,
-        { content: text, refs: refs.map((r) => r.id), model, effort: effort ?? undefined, agent, attachments },
+        { content: text, refs: refs.map((r) => r.id), model: using, effort: effort ?? undefined, agent, attachments },
         ctl.signal,
         (e) => {
           switch (e.event) {
@@ -240,6 +264,7 @@ export function Chat({
               toolStarted(sig, e.data.needs_approval);
               break;
             case "tool_result":
+              reply.workMs = performance.now() - started;
               setResult(reply, e.data);
               toolDone(sig);
               break;
@@ -252,7 +277,8 @@ export function Chat({
             case "done":
               setTokens(e.data.tokens ?? 0);
               if (e.data.model) setLast({ model: e.data.model, tps: e.data.tps ?? 0 });
-              return;
+              reply.workMs = performance.now() - started;
+              break;
           }
           show();
         },
@@ -268,7 +294,34 @@ export function Chat({
       setBusy(false);
       abort.current = null;
       onTurnEnd();
+      refreshEdits();
       api.models().then(setModels, () => {});
+    }
+  }
+
+  /** `/undo N`: reverts the agent's last `n` file edits in this chat, newest first. */
+  async function undo(n: number) {
+    if (!conv.current || busy || n < 1) return;
+    try {
+      const r = await api.undo(conv.current, n);
+      setNote(r.undone.length ? fmt(T.undone, { paths: [...new Set(r.undone.map((e) => e.path))].join(", ") }) : null);
+      setError(r.error && T.undoFailed + r.error);
+    } catch (e) {
+      setError(T.undoFailed + (e as Error).message);
+    }
+    refreshEdits();
+  }
+
+  /** `/escalate`: the last prompt again, on the biggest model there is, here or on a peer. */
+  async function escalate() {
+    if (!lastPrompt || busy) return;
+    try {
+      const { model: bigger } = await api.escalate(model);
+      setModel(bigger);
+      await send(lastPrompt.content, lastPrompt.refs ?? [], [], bigger);
+    } catch (e) {
+      if (e instanceof AuthError) return onAuthLost();
+      setError(fmt(T.noBigger, { model: nameOf(model) }));
     }
   }
 
@@ -290,7 +343,16 @@ export function Chat({
     if (alive.current) setError(T.gone);
   }
 
-  const telemetry = buildTelemetry(hardware, models, peerCount, T);
+  const telemetry = buildTelemetry(hardware, models, peerCount, {
+    backend: T.backend,
+    threads: (n) => fmt(T.threads, { n }),
+    localModels: (n) => fmt(T.localModels, { n }),
+    nodes: (n) => fmt(T.nodes, { n }),
+  });
+
+  const seedWith = (text: string) => setSeed({ text, nonce: Date.now() });
+  const folder = ws ? folderOf(ws.path) : "";
+  const title = chatTitle || (agent ? C.newThread : T.newChat);
 
   const composer = (
     <Composer
@@ -300,28 +362,13 @@ export function Chat({
       busy={busy}
       seed={seed}
       onSend={send}
+      placeholder={agent ? C.placeholder : undefined}
       vision={!!current.vision}
       fileTypes={fileTypes}
       onType={() => typed(signal.current)}
       onStop={() => abort.current?.abort()}
       tools={
         <>
-          <button
-            type="button"
-            className={`chip agent-toggle${agent ? " is-on" : ""}`}
-            aria-pressed={agent}
-            title={T.agentHint}
-            onClick={() => setAgent((a) => !a)}
-          >
-            <span className={`led${agent ? " is-ok" : ""}`} aria-hidden />
-            <span>{T.agent}</span>
-          </button>
-          <span className="tools-gap" />
-          {last && lastSpeed && (
-            <span className="tag is-mono" title={T.speedOf(nameOf(last.model))}>
-              {lastSpeed}
-            </span>
-          )}
           <ContextMeter used={tokens} size={(answered ?? current).ctx ?? 0} />
           <ModelChip
             models={models}
@@ -337,54 +384,68 @@ export function Chat({
     />
   );
 
+  const errorLine = error && (
+    <p className="error" role="alert">
+      {error}
+    </p>
+  );
+
   return (
-    <main className={`chat${active ? "" : " is-empty"}`}>
-      <header className="topbar">
-        <div className="topbar-left">
+    <main className={`chat is-${mode}${active ? "" : " is-empty"}`}>
+      <header className="main-head">
+        <div className="main-head-left">
           {!sidebarOpen && (
             <>
-              <button
-                type="button"
-                className="icon-btn"
-                aria-label={T.openSidebar}
-                title={T.openSidebar}
-                onClick={onToggleSidebar}
-              >
+              <button type="button" className="icon-btn" aria-label={T.openSidebar} title={T.openSidebar} onClick={onToggleSidebar}>
                 <svg viewBox="0 0 24 24" aria-hidden>
                   <rect x="3" y="4" width="18" height="16" rx="2.5" />
                   <path d="M9 4v16" />
                 </svg>
               </button>
-              <button type="button" className="brand-home is-compact" onClick={onNew}>
-                <BrandMark size={20} />
-                <span className="wordmark">lair</span>
+              <button type="button" className="icon-btn" aria-label={T.newChat} title={T.newChat} onClick={onNew}>
+                <svg viewBox="0 0 24 24" aria-hidden>
+                  <path d="M12 5v14M5 12h14" />
+                </svg>
               </button>
-              <span className="topbar-sep" aria-hidden />
             </>
           )}
-          <span className="topbar-title">{active ? chatTitle || T.workspace : T.workspace}</span>
-        </div>
-        <div className="topbar-right">
-          {active && (
-            <button type="button" className="topbar-btn" onClick={onNew}>
-              <svg viewBox="0 0 24 24" aria-hidden>
-                <path d="M12 5v14M5 12h14" />
-              </svg>
-              <span>{T.newChat}</span>
-            </button>
-          )}
-          {onMoreModels && (
-            <button type="button" className="topbar-btn" onClick={onMoreModels}>
-              <svg viewBox="0 0 24 24" aria-hidden>
-                <path d="M12 3L3 8l9 5 9-5-9-5Z" />
-                <path d="M3 13l9 5 9-5" />
-                <path d="M3 18l9 5 9-5" />
-              </svg>
-              <span>{T.models}</span>
-            </button>
+          {(active || agent) && (
+            <nav className="crumbs" aria-label={T.breadcrumb}>
+              {agent && folder && (
+                <>
+                  <span className="crumb" title={ws?.path}>
+                    {folder}
+                  </span>
+                  <span className="crumb-sep" aria-hidden>
+                    /
+                  </span>
+                </>
+              )}
+              <span className="crumb is-current" aria-current="page">
+                {title}
+              </span>
+            </nav>
           )}
         </div>
+        {agent && ws && (
+          <button
+            type="button"
+            className={`icon-btn ws-toggle${cardOpen ? " is-on" : ""}`}
+            aria-expanded={cardOpen}
+            aria-controls="ws-card"
+            aria-label={cardOpen ? C.hide : C.show}
+            title={cardOpen ? C.hide : C.show}
+            onClick={() => setCardOpen((o) => !o)}
+          >
+            <svg viewBox="0 0 24 24" aria-hidden>
+              <rect x="3" y="4" width="18" height="16" rx="2.5" />
+              <path d="M15 4v16" />
+            </svg>
+          </button>
+        )}
       </header>
+
+      {agent && <WorkspaceCard ws={ws} edits={edits} busy={busy} onUndo={undo} open={cardOpen} />}
 
       {active ? (
         <>
@@ -402,55 +463,80 @@ export function Chat({
               loading={!current.loaded && current.id !== AUTO && current.id}
               fileUrl={api.fileUrl}
               onDecide={(id, allow, always) => api.approve(id, { allow, always }).catch((e) => setError((e as Error).message))}
+              undoable={undoable}
+              onUndo={undo}
               onOpen={onOpen}
+              grouped={agent}
             />
-            {route && <p className="hint turn-note">{T.chose(nameOf(route.id), route.why)}</p>}
+            {note && <p className="hint turn-note">{note}</p>}
+            {route && <p className="hint turn-note">{fmt(T.chose, { model: nameOf(route.id), why: route.why })}</p>}
             {recalled.length > 0 && (
               <p className="hint turn-note" title={recalled.map((n) => n.text).join("\n\n")}>
-                {T.recalled([...new Set(recalled.map((n) => n.title || n.ref))].join(", "))}
+                {fmt(T.recalled, { source: [...new Set(recalled.map((n) => n.title || n.ref))].join(", ") })}
               </p>
             )}
-            {error && (
-              <p className="error" role="alert">
-                {error}
-              </p>
-            )}
+            {errorLine}
           </div>
-          <div className="composer-dock">{composer}</div>
+          <div className="composer-dock">
+            {composer}
+            <Hud
+              st={status}
+              model={answered ?? current}
+              tps={last?.tps ?? 0}
+              busy={busy}
+              onEscalate={lastPrompt && escalate}
+              onPrivacy={onPrivacy}
+            />
+          </div>
         </>
       ) : (
         <div className="hero">
-          <div className="hero-inner">
-            <Orb signal={signal} />
-            <h1 className="hero-title">{T.headline}</h1>
-            {telemetry.length > 0 && (
-              <p className="telemetry" aria-label="Hardware summary">
-                {telemetry.map((seg, i) => (
-                  <span key={i} className="telemetry-seg">
-                    {i > 0 && <span className="telemetry-div" aria-hidden>|</span>}
-                    {seg}
-                  </span>
-                ))}
-              </p>
+          <div className="hero-inner" key={mode}>
+            {agent ? (
+              <>
+                <span className="hero-glyph" aria-hidden>
+                  <svg viewBox="0 0 24 24">
+                    <path d="M8.5 8 4.5 12l4 4M15.5 8l4 4-4 4M13.5 5.5l-3 13" />
+                  </svg>
+                </span>
+                <h1 className="hero-title">{folder ? fmt(C.empty, { folder }) : C.emptyNoFolder}</h1>
+                {ws && (
+                  <p className="telemetry" title={ws.path}>
+                    <span className="telemetry-seg">{ws.path}</span>
+                    {ws.branch && (
+                      <span className="telemetry-seg">
+                        <span className="telemetry-div" aria-hidden>
+                          |
+                        </span>
+                        {ws.branch}
+                      </span>
+                    )}
+                  </p>
+                )}
+              </>
+            ) : (
+              <>
+                <Orb signal={signal} />
+                <h1 className="hero-title">{greeting()}</h1>
+                {telemetry.length > 0 && (
+                  <p className="telemetry" aria-label={T.hardwareSummary}>
+                    {telemetry.map((seg, i) => (
+                      <span key={i} className="telemetry-seg">
+                        {i > 0 && (
+                          <span className="telemetry-div" aria-hidden>
+                            |
+                          </span>
+                        )}
+                        {seg}
+                      </span>
+                    ))}
+                  </p>
+                )}
+              </>
             )}
             {composer}
-            <div className="starters" role="group">
-              {T.starters.map((s) => (
-                <button
-                  key={s.label}
-                  type="button"
-                  className="starter"
-                  onClick={() => setSeed({ text: s.prompt, nonce: Date.now() })}
-                >
-                  {s.label}
-                </button>
-              ))}
-            </div>
-            {error && (
-              <p className="error" role="alert">
-                {error}
-              </p>
-            )}
+            <Suggestions items={agent ? C.suggestions : T.suggestions} onPick={seedWith} />
+            {errorLine}
           </div>
         </div>
       )}

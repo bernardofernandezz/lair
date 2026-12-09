@@ -56,6 +56,14 @@ pub struct ModelEntry {
     pub measured: bool,
 }
 
+/// What `/escalate` retries on: the largest chat model bigger than `current` (by parameters, then file
+/// size), here or on a peer; any is bigger than `auto` or a model that is gone.
+pub fn bigger<'a>(models: &'a [ModelEntry], current: &str) -> Option<&'a ModelEntry> {
+    let key = |m: &ModelEntry| (m.params, m.size);
+    let here = models.iter().find(|m| m.id == current).map(key);
+    models.iter().filter(|m| !m.embedding && here.is_none_or(|h| key(m) > h)).max_by_key(|m| key(m))
+}
+
 /// A generation shorter than this says little about speed.
 const WORTH_TIMING: usize = 32;
 

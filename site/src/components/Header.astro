@@ -1,26 +1,52 @@
 ---
 import Icon from "./Icon.astro";
+import { getRelativeLocaleUrl } from "astro:i18n";
 import { NAV, REPO, VERSION, doc } from "../data/site";
+import { LOCALES, locale } from "../i18n";
+
+const { path: current, t } = locale(Astro.currentLocale);
+const others = LOCALES.filter((l) => l.path !== current).map((l) => {
+  const { t: lt } = locale(l.path);
+  return { path: l.path, lang: l.lang, dir: l.dir ?? "ltr", href: getRelativeLocaleUrl(l.path), text: lt.hint.switchTo, dismiss: lt.hint.dismiss };
+});
 ---
 <header>
   <div class="wrap bar">
     <div class="brand">
-      <a class="logo" href="#" aria-label="lair home"><Icon name="mark" size={24} />lair</a>
-      <a class="ver" href={doc("CHANGELOG.md")} aria-label={`What changed in version ${VERSION}`}>v{VERSION}<span aria-hidden="true">→</span></a>
+      <a class="logo" href="#" aria-label={t.header.home}><Icon name="mark" size={24} />lair</a>
+      <a class="ver" href={doc("CHANGELOG.md")} aria-label={t.header.version.replace("{version}", VERSION)}>v{VERSION}<span class="fwd" aria-hidden="true">→</span></a>
     </div>
-    <nav aria-label="Primary">
-      {NAV.map((n) => <a href={n.href}>{n.label}</a>)}
+    <nav aria-label={t.header.primary}>
+      {NAV.map((n) => <a href={n.href}>{t.nav[n.key]}</a>)}
     </nav>
     <div class="actions">
-      <button class="icon-btn" id="theme" type="button" aria-label="Toggle color theme">
+      <details class="lang">
+        <summary class="icon-btn" aria-label={t.header.language} title={t.header.language}><Icon name="globe" size={16} /></summary>
+        <ul>
+          {LOCALES.map((l) => (
+            <li>
+              <a href={getRelativeLocaleUrl(l.path)} lang={l.lang} hreflang={l.lang} data-lang={l.path} aria-current={l.path === current ? "page" : undefined}>
+                {l.name}{l.path === current && <Icon name="check" size={14} />}
+              </a>
+            </li>
+          ))}
+        </ul>
+      </details>
+      <button class="icon-btn" id="theme" type="button" aria-label={t.header.theme}>
         <Icon name="sun" size={16} class="to-light" />
         <Icon name="moon" size={16} class="to-dark" />
       </button>
       <a class="btn btn-sm btn-ghost gh" href={REPO}><Icon name="gh" size={16} /><span>GitHub</span></a>
-      <a class="btn btn-sm btn-pro" href="#install">Install</a>
+      <a class="btn btn-sm btn-pro" href="#install">{t.header.install}</a>
     </div>
   </div>
 </header>
+
+<!-- Filled in by the script below when the browser prefers another language we have. -->
+<aside class="hint" id="lang-hint" data-current={current} data-offers={JSON.stringify(Object.fromEntries(others.map((o) => [o.path, o])))} hidden>
+  <a></a>
+  <button class="icon-btn" type="button"><Icon name="close" size={14} /></button>
+</aside>
 
 <style>
   header {
@@ -33,7 +59,7 @@ import { NAV, REPO, VERSION, doc } from "../data/site";
   .logo { display: flex; align-items: center; gap: 10px; font-weight: 650; font-size: 19px; letter-spacing: -0.03em; }
   /* Inverted tab hanging off the header's bottom edge, with concave "ears" melting into the line. */
   .ver {
-    position: absolute; left: 0; top: calc(100% + 1px);
+    position: absolute; inset-inline-start: 0; top: calc(100% + 1px);
     display: flex; align-items: center; gap: 6px; height: 30px; padding: 0 14px;
     font: 500 var(--t-meta)/1 var(--mono); background: var(--fg); color: var(--bg);
     border-radius: 0 0 14px 14px;
@@ -44,15 +70,43 @@ import { NAV, REPO, VERSION, doc } from "../data/site";
   .ver::before { left: -14px; mask: radial-gradient(circle at 0 100%, transparent 13.5px, #000 14px); }
   .ver::after { right: -14px; mask: radial-gradient(circle at 100% 100%, transparent 13.5px, #000 14px); }
   .ver span { transition: transform 0.2s var(--ease); }
-  .ver:hover span { transform: translateX(3px); }
+  .ver:hover span { transform: translateX(calc(3px * var(--fwd))); }
   :global([data-theme="light"]) .ver { filter: drop-shadow(0 8px 16px rgb(19 20 23 / 0.12)); }
-  nav { display: flex; gap: 2px; margin-left: 8px; }
-  nav a { padding: 7px 11px; border-radius: 8px; font-size: var(--t-small); font-weight: 500; color: var(--muted-fg); transition: color 0.15s, background 0.15s; }
+  nav { display: flex; gap: 2px; margin-inline-start: 8px; }
+  nav a { padding: 7px 11px; border-radius: 8px; font-size: var(--t-small); font-weight: 500; color: var(--muted-fg); transition: color 0.15s, background 0.15s; white-space: nowrap; }
   nav a:hover { color: var(--fg); background: var(--muted); }
-  .actions { display: flex; align-items: center; gap: 8px; margin-left: auto; }
+  .actions { display: flex; align-items: center; gap: 8px; margin-inline-start: auto; }
   :global([data-theme="light"] .to-light, [data-theme="dark"] .to-dark) { display: none; }
+  .lang { position: relative; }
+  .lang summary { list-style: none; }
+  .lang summary::-webkit-details-marker { display: none; }
+  .lang[open] summary { color: var(--fg); background: var(--muted); }
+  .lang ul {
+    position: absolute; inset-inline-end: 0; top: calc(100% + 8px); z-index: 60;
+    width: max-content; min-width: 200px; max-height: calc(100vh - 80px); overflow-y: auto;
+    margin: 0; padding: 6px; list-style: none;
+    border-radius: var(--r-lg); background: var(--card-2); box-shadow: inset 0 0 0 1px var(--border-strong), var(--lift);
+  }
+  :global([data-theme="light"]) .lang ul { background: var(--card); box-shadow: 0 0 0 1px var(--border-strong), var(--lift); }
+  .lang ul a {
+    display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 8px 10px; border-radius: 8px;
+    font-size: var(--t-small); color: var(--fg-2); transition: color 0.15s, background 0.15s;
+  }
+  .lang ul a:hover { color: var(--fg); background: var(--muted); }
+  .lang ul a[aria-current] { color: var(--fg); font-weight: 500; }
+  .lang ul :global(svg) { color: var(--accent); }
+  .hint {
+    position: fixed; z-index: 60; inset-inline: 16px; bottom: 16px; margin-inline: auto; width: fit-content; max-width: calc(100% - 32px);
+    display: flex; align-items: center; gap: 12px; padding-block: 8px; padding-inline: 16px 8px;
+    border-radius: var(--r-lg); background: var(--card-2); box-shadow: inset 0 0 0 1px var(--border-strong), var(--lift);
+    font-size: var(--t-small);
+  }
+  :global([data-theme="light"]) .hint { background: var(--card); box-shadow: 0 0 0 1px var(--border-strong), var(--lift); }
+  .hint[hidden] { display: none; }
+  .hint a { color: var(--accent); font-weight: 500; }
+  .hint a:hover { text-decoration: underline; text-underline-offset: 3px; }
   @media (max-width: 1080px) { nav { display: none; } }
-  @media (max-width: 480px) { .gh span { display: none; } .gh { width: 34px; padding: 0; } }
+  @media (max-width: 480px) { .gh span { display: none; } .gh { width: 34px; padding: 0; } .bar { gap: 16px; } }
 </style>
 
 <script>
@@ -63,4 +117,50 @@ import { NAV, REPO, VERSION, doc } from "../data/site";
       localStorage.setItem("lair-theme", root.dataset.theme);
     } catch {}
   });
+
+  // Language menu: close on outside click or Escape. Picking a language (here or in the hint) also silences the hint.
+  const menu = document.querySelector<HTMLDetailsElement>("details.lang")!;
+  document.addEventListener("click", (e) => {
+    if (menu.open && !menu.contains(e.target as Node)) menu.open = false;
+  });
+  menu.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && menu.open) {
+      menu.open = false;
+      menu.querySelector("summary")!.focus();
+    }
+  });
+  const remember = (lang: string) => {
+    try {
+      localStorage.setItem("lair-lang", lang);
+    } catch {}
+  };
+  for (const a of document.querySelectorAll<HTMLAnchorElement>("a[data-lang]")) a.addEventListener("click", () => remember(a.dataset.lang!));
+
+  // No redirects on a static host: suggest the first browser language we have, unless it's this page's or one was picked.
+  const hint = document.getElementById("lang-hint")!;
+  try {
+    if (!localStorage.getItem("lair-lang")) {
+      type Offer = { path: string; lang: string; dir: string; href: string; text: string; dismiss: string };
+      const offers: Record<string, Offer> = JSON.parse(hint.dataset.offers!);
+      for (const pref of navigator.languages ?? [navigator.language]) {
+        const key = pref.toLowerCase().split("-")[0];
+        if (key === hint.dataset.current) break;
+        const o = offers[key];
+        if (!o) continue;
+        const link = hint.querySelector("a")!;
+        const close = hint.querySelector("button")!;
+        Object.assign(hint, { lang: o.lang, dir: o.dir });
+        Object.assign(link, { href: o.href, textContent: o.text });
+        link.dataset.lang = o.path;
+        link.addEventListener("click", () => remember(o.path));
+        close.setAttribute("aria-label", o.dismiss);
+        close.addEventListener("click", () => {
+          hint.hidden = true;
+          remember(hint.dataset.current!);
+        });
+        hint.hidden = false;
+        break;
+      }
+    }
+  } catch {}
 </script>

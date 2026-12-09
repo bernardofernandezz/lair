@@ -1,0 +1,614 @@
+{
+  "api": {
+    "badToken": "Ce jeton n'ouvre pas ce serveur.",
+    "lost": "la connexion a été coupée",
+    "answered": "Le serveur a répondu {status}."
+  },
+  "app": {
+    "offline": "Le serveur lair ne répond pas",
+    "offlineHint1": "Vérifiez que ",
+    "offlineHint2": " tourne sur cette machine, puis réessayez.",
+    "retry": "Reconnecter",
+    "expired": "Le jeton ne fonctionne plus. Reconnectez-vous."
+  },
+  "chat": {
+    "failed": "Impossible de répondre : ",
+    "lost": "Connexion perdue avec lair. Ce qui a été généré est conservé ; en attente du retour du serveur…",
+    "gone": "lair ne répond plus. Vérifiez que le serveur tourne et rechargez la page.",
+    "openSidebar": "Ouvrir la barre latérale",
+    "newChat": "Nouveau chat",
+    "chose": "Auto a choisi {model} : {why}.",
+    "recalled": "Rappelé depuis {source}",
+    "undone": "Modifications de l'agent annulées dans {paths}.",
+    "undoFailed": "L'annulation s'est arrêtée : ",
+    "noBigger": "Aucun modèle de chat n'est plus grand que {model}.",
+    "localModels": {
+      "one": "{n} modèle local",
+      "many": "{n} modèles locaux",
+      "other": "{n} modèles locaux"
+    },
+    "nodes": {
+      "one": "{n} nœud tailnet",
+      "many": "{n} nœuds tailnet",
+      "other": "{n} nœuds tailnet"
+    },
+    "threads": {
+      "one": "{n} fil",
+      "many": "{n} fils",
+      "other": "{n} fils"
+    },
+    "backend": {
+      "cuda": "CUDA",
+      "vulkan": "Vulkan",
+      "metal": "Metal",
+      "cpu": "CPU"
+    },
+    "hardwareSummary": "Résumé du matériel",
+    "greeting": {
+      "morning": "Bonjour",
+      "afternoon": "Bon après-midi",
+      "evening": "Bonsoir"
+    },
+    "suggestionsLabel": "Suggestions",
+    "breadcrumb": "Fil d'Ariane",
+    "suggestions": {
+      "summarize": {
+        "label": "Résumer un document",
+        "hint": "Joignez un PDF ou un fichier texte et obtenez l'essentiel.",
+        "prompt": "Résume le document joint en cinq points, puis liste ce qui demande une décision."
+      },
+      "recall": {
+        "label": "Reprendre une discussion",
+        "hint": "Tapez @ pour citer une conversation précédente.",
+        "prompt": "Résume ce que nous avons décidé dans @ "
+      },
+      "compare": {
+        "label": "Comparer les modèles d'ici",
+        "hint": "Quel modèle installé convient au code, et lequel aux réponses rapides.",
+        "prompt": "Quel modèle installé sur cette machine est le meilleur pour le code versus les réponses rapides, et pourquoi ?"
+      }
+    }
+  },
+  "code": {
+    "workspace": "Espace de travail",
+    "copyPath": "Copier le chemin",
+    "copied": "Chemin copié",
+    "changes": "Modifications",
+    "clean": "Aucune modification non validée",
+    "edits": "Modifications de l'agent",
+    "noEdits": "Les fichiers que l'agent modifie dans ce fil apparaissent ici, prêts à être annulés.",
+    "show": "Afficher l'espace de travail",
+    "hide": "Masquer l'espace de travail",
+    "newThread": "Nouveau fil",
+    "empty": "Que construisons-nous dans {folder} ?",
+    "emptyNoFolder": "Que construisons-nous ?",
+    "placeholder": "Demandez une modification, un correctif ou une explication, ou tapez @ pour citer une discussion...",
+    "working": "En cours",
+    "workedFor": "A travaillé {time}",
+    "seconds": "{s} s",
+    "minutes": "{m} min {s} s",
+    "suggestions": {
+      "map": {
+        "label": "Cartographier ce projet",
+        "hint": "Un tour des dossiers, des points d'entrée et des modules principaux.",
+        "prompt": "Lis les fichiers de l'espace de travail et explique comment ce projet est structuré : ses points d'entrée, ses modules principaux et leurs liens."
+      },
+      "review": {
+        "label": "Relire les modifications",
+        "hint": "Cherchez les bugs et le code risqué dans les modifications non validées.",
+        "prompt": "Regarde les fichiers modifiés dans l'espace de travail depuis le dernier commit et relis-les pour trouver bugs, code risqué et tests manquants."
+      },
+      "tests": {
+        "label": "Lancer les tests",
+        "hint": "Trouvez comment le projet se teste, lancez-le et corrigez ce qui échoue.",
+        "prompt": "Trouve comment ce projet lance ses tests, lance-les et corrige ce qui échoue."
+      }
+    },
+    "diffstat": {
+      "one": "{added} lignes ajoutées et {removed} supprimées dans {n} fichier",
+      "many": "{added} lignes ajoutées et {removed} supprimées dans {n} fichiers",
+      "other": "{added} lignes ajoutées et {removed} supprimées dans {n} fichiers"
+    },
+    "steps": {
+      "one": "{n} étape",
+      "many": "{n} étapes",
+      "other": "{n} étapes"
+    }
+  },
+  "composer": {
+    "remove": "Retirer {name}",
+    "imagesDropped": "Ce modèle ne voit pas les images ; elles ont été retirées du message.",
+    "noVision": "Ce modèle ne voit pas les images. Choisissez un modèle de vision (avec son mmproj à côté du .gguf).",
+    "accepted": "Les documents texte, le code, les .pdf et les images sont acceptés.",
+    "tooMany": "Jusqu'à {n} pièces jointes par message.",
+    "drop": "Déposez des fichiers pour les joindre",
+    "cite": "Citer un chat",
+    "placeholder": "Posez une question, déposez des fichiers ou tapez @ pour citer un chat...",
+    "message": "Message",
+    "attach": "Joindre un fichier",
+    "attachVision": "Joindre un document ou une image (ou collez / glissez-le ici)",
+    "attachDoc": "Joindre un document : texte, code, .pdf (ou glissez-le ici)",
+    "stop": "Arrêter la réponse",
+    "send": "Envoyer"
+  },
+  "controls": {
+    "model": "Modèle",
+    "reasoningOf": ", raisonnement {mode}",
+    "modelAndReasoning": "Modèle et raisonnement",
+    "on": "Sur {node}",
+    "here": "Cette machine",
+    "reasoning": "Raisonnement",
+    "more": "Gérer et télécharger des modèles…",
+    "used": "{used} jetons de contexte utilisés sur {size}",
+    "autoHint": "lair choisit à chaque message : le plus grand modèle rapide en ce moment, ici ou sur vos autres machines"
+  },
+  "gate": {
+    "ask": "Jeton d'accès requis",
+    "sub": "Saisissez le jeton configuré sur ce serveur lair pour continuer.",
+    "placeholder": "Collez le jeton d'accès",
+    "enter": "Se connecter",
+    "hint1": "Défini via ",
+    "hint2": " ou ",
+    "hint3": " au démarrage de lair."
+  },
+  "hud": {
+    "hud": "Où tourne ce chat",
+    "layers": "{gpu}/{total} couches sur le GPU",
+    "peers": {
+      "one": "{n} pair",
+      "many": "{n} pairs",
+      "other": "{n} pairs"
+    },
+    "verify": "vérifier",
+    "verifyHint": "Après que l'agent a modifié des fichiers, exécute : {cmd}",
+    "edits": {
+      "one": "{n} modification",
+      "many": "{n} modifications",
+      "other": "{n} modifications"
+    },
+    "timeline": "Modifications de fichiers faites par l'agent dans ce chat, de la plus récente à la plus ancienne",
+    "undoTo": "Annuler jusqu'ici",
+    "undoHint": {
+      "one": "Annule cette modification et la {n} suivante",
+      "many": "Annule cette modification et les {n} suivantes",
+      "other": "Annule cette modification et les {n} suivantes"
+    },
+    "cantUndo": "Ce que run_command a fait ne peut pas être annulé.",
+    "escalate": "Modèle plus grand",
+    "escalateHint": "Relance le dernier prompt sur le plus grand modèle disponible, ici ou sur un pair",
+    "privacy": "Ce qui a quitté cette machine ; ouvre Confidentialité",
+    "undoHintOne": "Annule cette modification"
+  },
+  "modelTags": {
+    "thinks": "Réfléchit",
+    "vision": "Vision",
+    "loaded": "En mémoire",
+    "embeds": "Embeddings"
+  },
+  "models": {
+    "modes": {
+      "none": {
+        "label": "Désactivé",
+        "hint": "Répond aussitôt, sans réfléchir"
+      },
+      "low": {
+        "label": "Léger",
+        "hint": "Réfléchit un peu avant de répondre"
+      },
+      "high": {
+        "label": "Profond",
+        "hint": "Réfléchit aussi longtemps qu'il le faut"
+      }
+    },
+    "auto": "Auto",
+    "speed": "{speed} tok/s",
+    "measured": "Mesuré sur cette machine",
+    "estimated": "Estimé à partir d'autres modèles mesurés sur cette machine"
+  },
+  "modelsTab": {
+    "machine": "Machine",
+    "thisMachine": "Cette machine",
+    "downloads": "Téléchargements",
+    "downloadCount": "{n} téléchargements",
+    "fit": {
+      "fits": {
+        "label": "Tient",
+        "hint": "Tourne entièrement sur le GPU (ou en RAM, sans GPU)."
+      },
+      "tight": {
+        "label": "Juste",
+        "hint": "Tourne avec certaines couches sur le CPU : ça marche, mais plus lentement."
+      },
+      "no": {
+        "label": "Ne tient pas",
+        "hint": "Plus grand que la mémoire de cette machine."
+      }
+    },
+    "noGpu": "Aucun GPU détecté",
+    "vram": " de VRAM",
+    "ram": " de RAM",
+    "reading": "Lecture du matériel…",
+    "free": "{free} libres sur {total}",
+    "cores": {
+      "one": "{n} fil",
+      "many": "{n} fils",
+      "other": "{n} fils"
+    },
+    "runsOn": {
+      "cuda": "Tourne sur CUDA",
+      "vulkan": "Tourne sur Vulkan",
+      "metal": "Tourne sur Metal",
+      "cpu": "Tourne sur le CPU"
+    },
+    "wsl": "Dans WSL, où lair tourne sur le CPU : le GPU n'est accessible que via une émulation lente.",
+    "ready": "Terminé : il apparaît maintenant dans la liste des modèles.",
+    "of": "{done} sur {total}",
+    "downloading": "Téléchargement de {file}",
+    "verifying": "Vérification du téléchargement par rapport au hash publié…",
+    "resume": "Continuer",
+    "resumeHint": "Ce qui est déjà téléchargé est conservé ; le téléchargement reprend de là.",
+    "cancel": "Annuler",
+    "dismiss": "Ignorer",
+    "recommended": "Recommandé",
+    "forThis": "Le meilleur pour cette machine, depuis Hugging Face",
+    "forThisHint": "Ce qui est tendance sur Hugging Face et ce que lair recommande, évalué pour cette machine. Le meilleur choix est le plus grand modèle d'un éditeur de confiance qui tourne entièrement ici, vite, en 4 bits ou mieux.",
+    "asking": "Interrogation de Hugging Face…",
+    "hfDown": "Impossible de joindre Hugging Face pour le moment.",
+    "best": "Meilleur choix",
+    "noFit": "Ne tient pas",
+    "why": {
+      "fits": "tourne entièrement sur cette machine",
+      "tight": "tourne en partie sur le CPU",
+      "fast": "rapide ici",
+      "slow": "lent ici",
+      "trusted": "éditeur de confiance",
+      "trending": "tendance",
+      "gated": "nécessite un jeton Hugging Face",
+      "low_quant": "fortement compressé"
+    },
+    "search": "Rechercher sur Hugging Face",
+    "searchPlaceholder": "Ex. : qwen3, llama, mistral, gemma",
+    "searchLabel": "Rechercher des modèles GGUF sur Hugging Face",
+    "searchHint": "Uniquement les dépôts avec des fichiers .gguf. Les dépôts restreints et privés nécessitent un jeton Hugging Face (onglet Général).",
+    "nothing": "Rien trouvé.",
+    "installed": "Installé",
+    "download": "Télécharger",
+    "listing": "Liste des fichiers…",
+    "noFiles": "Aucun modèle .gguf dans ce dépôt.",
+    "parts": {
+      "one": "{n} partie",
+      "many": "{n} parties",
+      "other": "{n} parties"
+    },
+    "onDisk": "Sur cette machine",
+    "none": "Aucun modèle pour l'instant. Choisissez-en un ci-dessous.",
+    "inMemory": "En mémoire",
+    "loadedAs": "{gpu} couches sur {layers} sur le GPU, contexte {ctx}",
+    "unload": "Décharger",
+    "unloadHint": "Libère sa mémoire ; il se recharge quand un chat l'utilise.",
+    "remove": "Supprimer",
+    "confirmRemove": "Supprimer {model} de cette machine ? Son fichier est effacé du disque.",
+    "freed": "Supprimé ; {size} libérés."
+  },
+  "pairing": {
+    "title": "Réseau local",
+    "lanOn": "La découverte est activée : les nœuds lair de ce réseau apparaissent ci-dessous. Aucun n'est approuvé avant l'appairage.",
+    "lanOff1": "La découverte est désactivée. Redémarrez avec ",
+    "lanOff2": " pour trouver des nœuds lair sur ce réseau ; vous pouvez toujours vous appairer avec un par son adresse.",
+    "seen": "Vus sur ce réseau",
+    "noneSeen": "Aucun autre nœud lair n'a encore répondu sur ce réseau.",
+    "paired": "Appairés",
+    "pairWith": "S'appairer avec",
+    "noPaired": "Aucune machine n'est appairée avec celle-ci.",
+    "showCode": "Appairer cette machine",
+    "newCode": "Nouveau code",
+    "codeHint": "Saisissez-le sur l'autre machine dans {left}, avec le nom de celle-ci : {name}. Valable une seule fois.",
+    "expired": "Le code a expiré ; demandez-en un nouveau.",
+    "node": "Machine",
+    "nodeHint": "Son nom tel qu'il apparaît sur ce réseau, ou host:port.",
+    "code": "Code",
+    "pair": "Appairer",
+    "pairedWith": "Appairée avec {name} ; ses modèles apparaissent comme model@{name}.",
+    "forget": "Oublier",
+    "confirmForget": "Oublier {name} ? Elle ne pourra plus utiliser cette machine tant que vous ne l'aurez pas réappairée.",
+    "forgot": "{name} oubliée."
+  },
+  "scene": {
+    "webgl": "Impossible de démarrer WebGL : "
+  },
+  "sceneCard": {
+    "scene": "Scène 3D",
+    "pause": "Pause",
+    "spin": "Tourner",
+    "reset": "Réinitialiser",
+    "copied": "JSON copié.",
+    "copyFailed": "Impossible de copier.",
+    "copy": "Copier le JSON",
+    "exportFailed": "Impossible d'exporter : ",
+    "glb": "Télécharger le .glb",
+    "exit": "Quitter",
+    "full": "Plein écran",
+    "building": "Construction de la scène…",
+    "failed": "Impossible de construire la scène : ",
+    "limit": "Limite de {n} scènes interactives dans ce chat. Celle-ci reste en JSON ; demandez une nouvelle scène pour la voir en 3D.",
+    "unavailable": "Modèle indisponible — ",
+    "json": "Voir le JSON"
+  },
+  "settings": {
+    "tabs": {
+      "general": "Général",
+      "models": "Modèles",
+      "tailnet": "Machines",
+      "skills": "Skills",
+      "privacy": "Confidentialité",
+      "system": "Système"
+    },
+    "verify": "Commande de vérification",
+    "verifyHint": "En mode agent, s'exécute dans l'espace de travail après que l'agent a modifié des fichiers (ex. : cargo check ou npm test). Un échec revient au modèle pour correction, jusqu'à 3 tours. Vide la désactive.",
+    "egress": "Ce qui a quitté cette machine",
+    "egressHint": "Depuis le démarrage de lair. Vos propres machines du tailnet comptent comme locales.",
+    "nothingLeft": "Rien n'a quitté cette machine depuis le démarrage de lair.",
+    "dest": {
+      "hub": "Hugging Face",
+      "web": "Web (recherche, pages)",
+      "peers": "Vos machines du tailnet",
+      "update": "Vérification des mises à jour",
+      "skills": "Téléchargements de skills"
+    },
+    "requests": {
+      "one": "{n} requête",
+      "many": "{n} requêtes",
+      "other": "{n} requêtes"
+    },
+    "received": "{size} reçus",
+    "audit": "Journal d'audit de l'agent",
+    "auditHint": "Chaque outil exécuté par l'agent, conservé même après la disparition de son chat : ",
+    "auditOff": "Le journal d'audit est désactivé dans ce processus.",
+    "auditEmpty": "L'agent n'a encore exécuté aucun outil.",
+    "chat": "chat",
+    "settings": "Réglages",
+    "close": "Fermer",
+    "intro": "Les changements s'appliquent immédiatement et sont conservés pour les prochains démarrages. Ce qui est défini en ligne de commande ne change qu'en redémarrant le serveur sans l'option.",
+    "flagNote": "Défini en ligne de commande ; reste actif jusqu'au redémarrage du serveur sans l'option.",
+    "indexSaved": "Index des skills enregistré.",
+    "index": "Index des skills",
+    "indexHint": "Lien vers un JSON listant des skills à parcourir et installer ; vide signifie aucun index.",
+    "save": "Enregistrer",
+    "generalSaved": "Réglages généraux enregistrés.",
+    "searxng": "Recherche web (SearXNG)",
+    "searxngHint": "Lien vers une instance SearXNG configurée pour répondre en JSON. Sans elle, l'agent ne peut pas chercher sur le web.",
+    "reasoning": "Raisonnement par défaut",
+    "reasoningHint": "Utilisé quand un chat ne choisit pas de niveau de raisonnement.",
+    "sandbox": "Bac à sable des commandes de l'agent",
+    "sandboxHint": "Isole les commandes shell exécutées par l'agent dans l'espace de travail, sans accès au réseau.",
+    "sandboxModes": {
+      "auto": {
+        "label": "Auto",
+        "hint": "utiliser le bac à sable du système quand il est disponible"
+      },
+      "strict": {
+        "label": "Strict",
+        "hint": "exiger un bac à sable du système ; refuser les commandes sans lui"
+      },
+      "off": {
+        "label": "Désactivé",
+        "hint": "exécuter les commandes directement en tant qu'utilisateur"
+      }
+    },
+    "sandboxActive": "Actif · {backend}",
+    "sandboxInactive": "Inactif",
+    "hfToken": "Jeton Hugging Face",
+    "hfTokenHint": "Pour les modèles restreints ou privés. Envoyé uniquement à Hugging Face (ou au miroir HF_ENDPOINT), et jamais réaffiché une fois enregistré.",
+    "hfTokenSet": "Un jeton est enregistré ; saisissez-en un nouveau pour le remplacer",
+    "hfTokenClear": "Retirer le jeton",
+    "hfTokenCleared": "Jeton Hugging Face supprimé.",
+    "memory": "Mémoire",
+    "memoryOn": "Mémoriser mes chats et les fichiers de l'espace de travail",
+    "memoryHint": "lair indexe vos chats et les documents de l'espace de travail de l'agent sur cette machine. L'agent peut y chercher et, avec un modèle d'embeddings, le chat reçoit les passages clairement liés à votre question. Rien ne quitte cette machine.",
+    "memorySaved": "Réglage de mémoire enregistré.",
+    "memoryCount": {
+      "one": "{n} passage indexé, {e} recherchables par sens",
+      "many": "{n} passages indexés, {e} recherchables par sens",
+      "other": "{n} passages indexés, {e} recherchables par sens"
+    },
+    "memoryModel": "Modèle d'embeddings : {model}",
+    "memoryNoModel": "Pas encore de modèle d'embeddings : la mémoire ne trouve les passages que par leurs mots.",
+    "memoryGet": "Télécharger le modèle d'embeddings (0,4 Go)",
+    "memoryGetting": "Téléchargement en cours ; suivez la progression dans l'onglet Modèles.",
+    "memoryClear": "Tout oublier",
+    "memoryConfirm": "Oublier tout ce que contient la mémoire ? Vos chats et fichiers restent ; ils sont réindexés depuis zéro.",
+    "memoryCleared": "Mémoire effacée.",
+    "connected": "Connecté au tailnet",
+    "needsLogin": "connexion requise",
+    "stopped": "arrêté",
+    "noTailscale": "Tailscale introuvable",
+    "copied": "Copié",
+    "copy": "Copier",
+    "localOnly1": "Ce lair n'écoute que sur ",
+    "localOnly2": ", donc les autres appareils ne peuvent pas encore atteindre cette adresse. Redémarrez avec ",
+    "localOnly3": " (ou l'IP du tailnet) pour l'ouvrir.",
+    "openAnywhere": "Ouvrez cette adresse sur n'importe quel appareil de votre tailnet pour utiliser ce lair.",
+    "run1": "Lancez ",
+    "run2": " sur cette machine et rouvrez cet onglet.",
+    "noSocket": "La socket tailscaled existe mais n'a pas répondu. Est-elle en cours d'exécution ?",
+    "install1": "Installez Tailscale (tailscale.com/download) et lancez ",
+    "install2": " pour rejoindre vos machines et partager des modèles entre elles.",
+    "tailSaved": "Réglages du tailnet enregistrés.",
+    "trust": "Faire confiance aux machines du tailnet",
+    "trustOn": "Quiconque passe par votre tailnet entre sans le jeton. Désactivez pour demander le jeton à tout le monde.",
+    "trustOff": "Ne compte que lorsque le serveur utilise un jeton (--token) ; pour l'instant, il est ouvert.",
+    "nodeName": "Nom de ce nœud",
+    "nodeNameHint": "Comment les autres nœuds le voient lors de la découverte et comment l'interface nomme ses modèles.",
+    "peers": "Pairs manuels",
+    "peersHint": "Une adresse par ligne, au format host:port ; les machines hors Tailscale peuvent aussi y figurer.",
+    "flagPeers": "Aussi depuis la ligne de commande : ",
+    "discovered": "Nœuds découverts",
+    "noneDiscovered": "Aucun autre nœud du tailnet n'a répondu comme lair.",
+    "noModels": "aucun modèle",
+    "nModels": {
+      "one": "{n} modèle : {list}",
+      "many": "{n} modèles : {list}",
+      "other": "{n} modèles : {list}"
+    },
+    "server": "Ce serveur",
+    "version": "Version",
+    "token": "Jeton d'accès",
+    "on": "activé",
+    "off": "désactivé (réseau local)",
+    "workspace": "Espace de travail de l'agent",
+    "models": "Modèles",
+    "thinks": "raisonne",
+    "vision": "voit les images",
+    "loaded": "en mémoire",
+    "noGguf": "Aucun modèle .gguf trouvé sur cette machine.",
+    "visionHint1": "Pour joindre des images, utilisez un modèle de vision (Qwen2.5-VL, Gemma 3, SmolVLM…) et gardez son fichier ",
+    "visionHint2": " dans le même dossier que le modèle.",
+    "flags1": "Le port, le contexte et le GPU sont choisis par la commande qui démarre lair ; voir ",
+    "flags2": " pour le reste.",
+    "language": "Langue",
+    "languageSystem": "Valeur par défaut du système",
+    "languageHint": "S'applique immédiatement et est conservé dans ce navigateur."
+  },
+  "sidebar": {
+    "rename": "Renommer {title}",
+    "close": "Réduire la barre latérale",
+    "chats": "Chats",
+    "newChat": "Nouveau chat",
+    "search": "Rechercher des chats",
+    "newTitle": "Nouveau titre",
+    "untitled": "Sans titre",
+    "confirmDelete": "Confirmer la suppression de {title}",
+    "delete": "Supprimer {title}",
+    "deleteQ": "Supprimer ?",
+    "none": "Rien trouvé pour « {query} ».",
+    "empty": "Vos chats locaux apparaissent ici.",
+    "settings": "Réglages",
+    "nodeHint": "Matériel et modèles de cette machine",
+    "theme": {
+      "system": "Thème : Système (passer à Sombre)",
+      "dark": "Thème : Sombre (passer à Clair)",
+      "light": "Thème : Clair (passer à Système)"
+    },
+    "backend": {
+      "cuda": "CUDA",
+      "vulkan": "Vulkan",
+      "metal": "Metal",
+      "cpu": "CPU"
+    },
+    "mode": "Mode",
+    "chat": "Discussion",
+    "code": "Code",
+    "chatHint": "Parler avec un modèle, sans outils",
+    "newThread": "Nouveau fil",
+    "places": "Gérer",
+    "results": "Résultats",
+    "groups": {
+      "today": "Aujourd'hui",
+      "yesterday": "Hier",
+      "week": "7 derniers jours",
+      "older": "Plus anciens"
+    },
+    "emptyCode": "Vos fils de code apparaissent ici.",
+    "inMemory": "{model} en mémoire",
+    "noModel": "Aucun modèle en mémoire",
+    "codeHint": "Permet au modèle d'utiliser des outils : fichiers de l'espace de travail, shell, web et vos chats. Les actions risquées demandent votre accord."
+  },
+  "skillEditor": {
+    "edit": "Modifier « {name} »",
+    "newSkill": "Nouvelle skill",
+    "builtinHint": "Enregistrer crée votre propre copie qui remplace celle intégrée ; supprimer la copie restaure l'originale.",
+    "name": "Nom",
+    "description": "Description",
+    "descPlaceholder": "Une phrase sur ce qu'elle fait",
+    "when": "Mots déclencheurs, séparés par des virgules (vide : le nom de la skill)",
+    "whenPlaceholder": "pirate, arr",
+    "instructions": "Instructions pour le modèle",
+    "editBtn": "Modifier",
+    "preview": "Aperçu",
+    "empty": "*Pas encore d'instructions.*",
+    "saving": "Enregistrement…",
+    "save": "Enregistrer",
+    "cancel": "Annuler"
+  },
+  "skills": {
+    "triggers": "Déclencheurs : {words}",
+    "origin": {
+      "builtin": "Intégrée",
+      "extra": "Dossier supplémentaire",
+      "created": "Créée ici",
+      "installed": "Installée"
+    },
+    "turnOff": "Désactiver",
+    "turnOn": "Activer",
+    "edit": "Modifier",
+    "delete": "Supprimer",
+    "none": "Aucune skill pour l'instant. Importez un .zip, installez-en une depuis un lien ou créez-en une ici.",
+    "newSkill": "Nouvelle skill",
+    "zip": "Importer un .zip depuis cet ordinateur",
+    "sending": "Envoi…",
+    "choose": "Choisir un fichier…",
+    "import": "Importer",
+    "zipHint": "Un fichier .zip contenant un SKILL.md (ou skill.json et prompt.md).",
+    "imported": "« {name} » importée depuis le zip.",
+    "indexFailed": "Impossible de lire l'index : ",
+    "installed": "« {name} » installée.",
+    "fromUrl": "Installer depuis un lien",
+    "urlPlaceholder": "https://github.com/you/skills/tree/main/my-skill",
+    "installing": "Installation…",
+    "install": "Installer",
+    "update": "Mettre à jour",
+    "urlHint": "Accepte un .zip, un dossier GitHub ou le lien vers un dossier contenant un SKILL.md. Seul le SKILL.md est lu ; les scripts ne sont jamais exécutés.",
+    "noIndex1": "Pour parcourir une liste de skills, définissez l'index ci-dessus (ou démarrez lair avec ",
+    "noIndex2": ").",
+    "emptyIndex": "L'index ne liste aucune skill."
+  },
+  "toolCard": {
+    "pending": "En attente de votre réponse",
+    "running": "En cours",
+    "ok": "Terminé",
+    "error": "Échec",
+    "denied": "Refusé",
+    "awaiting": "Action en attente d'approbation",
+    "allow": "Autoriser",
+    "always": "Toujours dans ce chat",
+    "deny": "Refuser",
+    "less": "Voir moins",
+    "all": "Tout voir",
+    "undo": {
+      "one": "Annuler celle-ci et la {n} modification suivante",
+      "many": "Annuler celle-ci et les {n} modifications suivantes",
+      "other": "Annuler celle-ci et les {n} modifications suivantes"
+    },
+    "undoOne": "Annuler cette modification"
+  },
+  "tools": {
+    "list_dir": "Lister le dossier",
+    "read_file": "Lire le fichier",
+    "write_file": "Écrire le fichier",
+    "edit_file": "Modifier le fichier",
+    "delete_file": "Supprimer le fichier",
+    "run_command": "Exécuter la commande",
+    "web_search": "Rechercher sur le web",
+    "fetch_url": "Ouvrir la page",
+    "search_conversations": "Rechercher dans les chats",
+    "search_memory": "Rechercher dans la mémoire",
+    "read_conversation": "Lire le chat",
+    "list_skills": "Lister les skills",
+    "save_skill": "Enregistrer la skill",
+    "update_plan": "Plan",
+    "verify": "Vérifier"
+  },
+  "turns": {
+    "attached": "Document joint au message",
+    "loading": "Chargement ",
+    "preparing": "Préparation de la réponse",
+    "skill": "Skill utilisée",
+    "sources": "Sources",
+    "thinking": "Réflexion",
+    "thought": "A réfléchi pendant {s} s",
+    "reasoning": "Raisonnement",
+    "copy": "Copier",
+    "copied": "Copié",
+    "code": "code"
+  }
+}

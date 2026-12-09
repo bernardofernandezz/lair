@@ -1,4 +1,4 @@
-//! Interactive terminal UI (`lair tui`, and `lair run` / `lair chat` in an interactive terminal).
+//! Interactive terminal UI (`lair chat`, alias `run`/`tui`, in an interactive terminal).
 //!
 //! Connects directly to [`Lair`] and [`crate::turn::run`] for local GGUF / Ollama / Tailscale peer
 //! inference, agent workspace tools, inline approvals, SQLite persistence, and local memory — with
@@ -40,7 +40,7 @@ use crate::store::Settings;
 use crate::turn::{self, Out};
 
 use state::{App, Mode, Overlay, TurnEffect, WarmStatus, filter_commands, filter_files, osc52_sequence};
-use theme::{CORAL, GOLD, LAVENDER, MINT, MUTED, TEAL};
+use theme::{ACCENT, ACCENT_SOFT, DANGER, MUTED, OK, WARN};
 
 /// Maximum redraw cadence during rapid token streaming (~60 fps).
 const STREAM_FRAME: Duration = Duration::from_millis(16);
@@ -443,7 +443,7 @@ fn handle_bg_event(bg: BgEvent, app: &mut App, lair: &Lair) {
                 None => {
                     app.warm = WarmStatus::Ready;
                     if app.model == model {
-                        app.set_toast(format!("● {model} loaded"), MINT);
+                        app.set_toast(format!("● {model} loaded"), OK);
                     }
                 }
                 Some(e) => {
@@ -462,7 +462,7 @@ fn handle_bg_event(bg: BgEvent, app: &mut App, lair: &Lair) {
         }
         BgEvent::ModelsRescanned => {
             app.models_cache = lair.models.list();
-            app.set_toast("Models rescanned", TEAL);
+            app.set_toast("Models rescanned", ACCENT);
         }
         BgEvent::Best(ev) => best::handle(ev, app),
         BgEvent::Hardware(hw, loaded) => {
@@ -517,7 +517,7 @@ fn handle_term_event(
                 filter.push_str(&text.replace(['\r', '\n'], ""));
                 *selected = 0;
             } else if app.pending_approval.is_none() {
-                app.input.insert_str(&text);
+                app.input.insert_paste(&text);
                 app.popup_selected = 0;
             }
             app.dirty = true;
@@ -568,32 +568,40 @@ fn handle_key(
                 app.scroll_down(app.last_viewport_h.saturating_sub(2).max(4));
                 return;
             }
-            KeyCode::Char('y') | KeyCode::Char('Y') | KeyCode::Enter => {
-                lair.approvals.answer(&pending.id, Decision { allow: true, always: false });
-                app.pending_approval = None;
-                app.dirty = true;
-                return;
-            }
-            KeyCode::Char('a') | KeyCode::Char('A') => {
-                lair.approvals.answer(&pending.id, Decision { allow: true, always: true });
-                app.pending_approval = None;
-                app.set_toast(format!("Allowed {} for this chat", pending.label), TEAL);
-                return;
-            }
-            KeyCode::Char('n') | KeyCode::Char('N') | KeyCode::Esc => {
-                lair.approvals.answer(&pending.id, Decision { allow: false, always: false });
-                app.pending_approval = None;
-                app.dirty = true;
-                return;
-            }
             KeyCode::Char('c') if ctrl => {
                 lair.approvals.answer(&pending.id, Decision { allow: false, always: false });
                 *turn_rx = None;
                 app.cancel_active_turn();
                 return;
             }
-            _ => return,
+            KeyCode::Up | KeyCode::BackTab => {
+                app.approval_selected = (app.approval_selected + 2) % 3;
+                app.dirty = true;
+                return;
+            }
+            KeyCode::Down | KeyCode::Tab => {
+                app.approval_selected = (app.approval_selected + 1) % 3;
+                app.dirty = true;
+                return;
+            }
+            _ => {}
         }
+        let choice = match key.code {
+            KeyCode::Enter => app.approval_selected,
+            KeyCode::Char('1' | 'y' | 'Y') => 0,
+            KeyCode::Char('2' | 'a' | 'A') => 1,
+            KeyCode::Char('3' | 'n' | 'N') | KeyCode::Esc => 2,
+            _ => return,
+        };
+        let decision = Decision { allow: choice < 2, always: choice == 1 };
+        lair.approvals.answer(&pending.id, decision);
+        app.pending_approval = None;
+        app.approval_selected = 0;
+        app.dirty = true;
+        if choice == 1 {
+            app.set_toast(format!("Allowed {} for this chat", pending.name), ACCENT);
+        }
+        return;
     }
 
     // Reset double Ctrl+C exit arming on any other key.
@@ -635,8 +643,19 @@ fn handle_key(
                 } else {
                     "Collapsed thinking & tool outputs"
                 },
-                LAVENDER,
+                ACCENT_SOFT,
             );
+            return;
+        }
+        (KeyCode::Char('o'), true, false, _) => {
+            if !app.toggle_last_expanded() {
+                app.set_toast("No tool output to expand yet", WARN);
+            }
+            return;
+        }
+        (KeyCode::Char('?'), false, false, _) if app.input.is_empty() => {
+            app.overlay = Some(Overlay::Help);
+            app.dirty = true;
             return;
         }
         (KeyCode::Char('y'), true, false, _) => {
@@ -667,7 +686,7 @@ fn handle_key(
                 app.should_quit = true;
             } else {
                 app.ctrl_c_armed = Some(Instant::now());
-                app.set_toast("Press Ctrl+C again or Ctrl+D to exit", GOLD);
+                app.set_toast("Press Ctrl+C again or Ctrl+D to exit", WARN);
             }
             return;
         }
@@ -922,7 +941,7 @@ fn handle_overlay_key(
                         && lair.models.unload(&chosen.id)
                     {
                         app.models_cache = lair.models.list();
-                        app.set_toast(format!("Unloaded {}", chosen.id), GOLD);
+                        app.set_toast(format!("Unloaded {}", chosen.id), WARN);
                     }
                     app.overlay = Some(Overlay::Models { filter, selected });
                 }
@@ -933,7 +952,7 @@ fn handle_overlay_key(
                         l.models.refresh().await;
                         let _ = tx.send(BgEvent::ModelsRescanned);
                     });
-                    app.set_toast("Rescanning models…", TEAL);
+                    app.set_toast("Rescanning models…", ACCENT);
                     app.overlay = Some(Overlay::Models { filter, selected });
                 }
                 KeyCode::Backspace => {
@@ -986,7 +1005,7 @@ fn handle_overlay_key(
                             app.hydrate_messages(&msgs);
                             app.set_toast(
                                 format!("Resumed {}", if chosen.title.is_empty() { &chosen.id } else { &chosen.title }),
-                                LAVENDER,
+                                ACCENT_SOFT,
                             );
                         }
                     }
@@ -996,11 +1015,11 @@ fn handle_overlay_key(
                     if let Some(&idx) = filtered.get(selected.min(filtered.len().saturating_sub(1))) {
                         let target_id = items[idx].id.clone();
                         if app.conv_id.as_deref() == Some(target_id.as_str()) {
-                            app.set_toast("Cannot delete the currently open conversation", GOLD);
+                            app.set_toast("Cannot delete the currently open conversation", WARN);
                         } else if lair.store.delete(&target_id).unwrap_or(false) {
                             items.remove(idx);
                             selected = selected.min(items.len().saturating_sub(1));
-                            app.set_toast("Deleted conversation", CORAL);
+                            app.set_toast("Deleted conversation", DANGER);
                         }
                     }
                     app.overlay = Some(Overlay::History { filter, selected, items });
@@ -1025,7 +1044,7 @@ fn handle_overlay_key(
 
 fn submit_prompt(prompt: String, app: &mut App, lair: &Arc<Lair>, turn_rx: &mut Option<mpsc::UnboundedReceiver<Out>>) {
     if app.is_busy() {
-        app.set_toast("Wait for the current reply or press Esc to stop it", GOLD);
+        app.set_toast("Wait for the current reply or press Esc to stop it", WARN);
         return;
     }
     let conv_id = match &app.conv_id {
@@ -1078,7 +1097,7 @@ fn switch_model(
         let _ = lair.store.update(id, Settings { model: Some(target.clone()), ..Default::default() });
     }
     *warm_task = start_model_warmup(lair, app, bg_tx);
-    app.set_toast(format!("Model → {target}"), TEAL);
+    app.set_toast(format!("Model → {target}"), ACCENT);
 }
 
 fn start_new_conversation(app: &mut App, _lair: &Arc<Lair>, turn_rx: &mut Option<mpsc::UnboundedReceiver<Out>>) {
@@ -1091,18 +1110,18 @@ fn start_new_conversation(app: &mut App, _lair: &Arc<Lair>, turn_rx: &mut Option
     app.last_tokens = 0;
     app.scroll = 0;
     app.auto_follow = true;
-    app.set_toast("Started a new conversation", TEAL);
+    app.set_toast("Started a new conversation", ACCENT);
 }
 
 fn copy_last_reply(app: &mut App, terminal: &mut Terminal<CrosstermBackend<io::Stdout>>) {
     let Some(reply) = app.last_assistant_reply().map(str::to_owned) else {
-        app.set_toast("No assistant reply to copy yet", GOLD);
+        app.set_toast("No assistant reply to copy yet", WARN);
         return;
     };
     let seq = osc52_sequence(&reply);
     let _ = terminal.backend_mut().write_all(seq.as_bytes());
     let _ = terminal.backend_mut().flush();
-    app.set_toast(format!("Copied reply ({} chars) to clipboard", reply.chars().count()), MINT);
+    app.set_toast(format!("Copied reply ({} chars) to clipboard", reply.chars().count()), OK);
 }
 
 fn cycle_effort(e: Reasoning) -> Reasoning {
@@ -1158,7 +1177,7 @@ fn execute_slash(
                     .map(|m| m.id.clone());
                 match found {
                     Some(id) => switch_model(id, app, lair, bg_tx, warm_task),
-                    None => app.set_toast(format!("No chat model matching {arg:?} — use /model to browse"), CORAL),
+                    None => app.set_toast(format!("No chat model matching {arg:?} — use /model to browse"), DANGER),
                 }
             }
         }
@@ -1169,7 +1188,7 @@ fn execute_slash(
                 match arg.parse::<Reasoning>() {
                     Ok(r) => app.effort = r,
                     Err(_) => {
-                        app.set_toast("Usage: /effort none | low | high", GOLD);
+                        app.set_toast("Usage: /effort none | low | high", WARN);
                         return;
                     }
                 }
@@ -1186,7 +1205,7 @@ fn execute_slash(
             } else if let Some(m) = Mode::parse(arg) {
                 app.mode = m;
             } else {
-                app.set_toast("Usage: /mode agent | auto | chat", GOLD);
+                app.set_toast("Usage: /mode agent | auto | chat", WARN);
                 return;
             }
             let (icon, label, color) = app.mode.label();
@@ -1205,7 +1224,7 @@ fn execute_slash(
                 } else {
                     "Collapsed thinking & tool outputs"
                 },
-                LAVENDER,
+                ACCENT_SOFT,
             );
         }
         "copy" => {
@@ -1217,16 +1236,16 @@ fn execute_slash(
             app.push_notice(
                 "⚙",
                 format!("{} workspace tools ({}) · sandbox: {}", names.len(), names.join(", "), app.sandbox_summary),
-                TEAL,
+                ACCENT,
             );
         }
         "skills" => {
             let list = lair.skills.read().unwrap().list().to_vec();
             if list.is_empty() {
-                app.push_notice("✦", "no skills installed", LAVENDER);
+                app.push_notice("✦", "no skills installed", ACCENT_SOFT);
             } else {
                 let summary: Vec<String> = list.iter().map(|s| format!("{} [{}]", s.name, s.when.join(", "))).collect();
-                app.push_notice("✦", format!("skills: {}", summary.join(" · ")), LAVENDER);
+                app.push_notice("✦", format!("skills: {}", summary.join(" · ")), ACCENT_SOFT);
             }
         }
         "status" | "hw" => {
@@ -1248,23 +1267,23 @@ fn execute_slash(
             if let Some(v) = change
                 && let Err(e) = lair.save(serde_json::json!({ "verify": v }))
             {
-                app.set_toast(format!("Could not save: {e:#}"), CORAL);
+                app.set_toast(format!("Could not save: {e:#}"), DANGER);
                 return;
             }
             // Read back: a --verify flag outranks what is saved.
             match lair.config().verify {
-                Some(command) => app.set_toast(format!("✓ verify: {command}"), MINT),
-                None => app.set_toast("verify is off — /verify <command> turns it on", GOLD),
+                Some(command) => app.set_toast(format!("✓ verify: {command}"), OK),
+                None => app.set_toast("verify is off — /verify <command> turns it on", WARN),
             }
         }
         "escalate" | "bigger" => {
             if app.is_busy() {
-                app.set_toast("Wait for the current reply or press Esc to stop it", GOLD);
+                app.set_toast("Wait for the current reply or press Esc to stop it", WARN);
                 return;
             }
             app.models_cache = lair.models.list();
             let Some(target) = app.bigger_model().map(|m| m.id.clone()) else {
-                app.set_toast(format!("No chat model bigger than {}", app.model), GOLD);
+                app.set_toast(format!("No chat model bigger than {}", app.model), WARN);
                 return;
             };
             let last = app.blocks.iter().rev().find_map(|b| match &b.block {
@@ -1278,12 +1297,12 @@ fn execute_slash(
         }
         "best" => best::command(arg, app, lair, bg_tx),
         "privacy" => {
-            app.push_notice("⛨", format!("egress: {}", crate::egress::breakdown(&crate::egress::tally())), TEAL);
-            app.push_notice("⛨", format!("sandbox: {}", app.sandbox_summary), TEAL);
+            app.push_notice("⛨", format!("egress: {}", crate::egress::breakdown(&crate::egress::tally())), ACCENT);
+            app.push_notice("⛨", format!("sandbox: {}", app.sandbox_summary), ACCENT);
             let Some(path) = crate::audit::path() else { return };
             let recent = crate::audit::recent(path, 10).unwrap_or_default();
             let none = if recent.is_empty() { " (no agent actions yet)" } else { "" };
-            app.push_notice("⛨", format!("audit log: {}{none}", path.display()), TEAL);
+            app.push_notice("⛨", format!("audit log: {}{none}", path.display()), ACCENT);
             let now = crate::audit::now();
             for e in recent {
                 app.push_notice("·", e.line(now), theme::SUBTEXT);
@@ -1301,7 +1320,7 @@ fn execute_slash(
                         None => "no chat models".to_owned(),
                     };
                     let (icon, place) = if node.is_none() { ("◆", " (here)") } else { ("⇄", "") };
-                    app.push_notice(icon, format!("{name}{place} · {model}"), TEAL);
+                    app.push_notice(icon, format!("{name}{place} · {model}"), ACCENT);
                 }
                 app.push_notice("·", "/machine <name> switches to its model", MUTED);
             } else {
@@ -1312,19 +1331,19 @@ fn execute_slash(
                 };
                 match node.map(|n| state::machine_model(&app.models_cache, n).map(|m| m.id.clone())) {
                     Some(Some(id)) => switch_model(id, app, lair, bg_tx, warm_task),
-                    Some(None) => app.set_toast(format!("{arg} has no chat models"), GOLD),
-                    None => app.set_toast(format!("No machine {arg:?} online — /machine lists them"), CORAL),
+                    Some(None) => app.set_toast(format!("{arg} has no chat models"), WARN),
+                    None => app.set_toast(format!("No machine {arg:?} online — /machine lists them"), DANGER),
                 }
             }
         }
         "undo" => {
             let Ok(n) = (if arg.is_empty() { Ok(1) } else { arg.parse::<usize>() }) else {
-                app.set_toast("Usage: /undo [N]", GOLD);
+                app.set_toast("Usage: /undo [N]", WARN);
                 return;
             };
             // The agent may be about to touch the same files.
             if app.is_busy() {
-                app.set_toast("Wait for the current reply or press Esc to stop it", GOLD);
+                app.set_toast("Wait for the current reply or press Esc to stop it", WARN);
                 return;
             }
             let conv = app.conv_id.clone().unwrap_or_default();
@@ -1336,7 +1355,7 @@ fn execute_slash(
                         app.push_notice(
                             "↶",
                             format!("{how} {} (undid {})", theme::shorten_home(&c.path), c.tool),
-                            TEAL,
+                            ACCENT,
                         );
                         undone += 1;
                     }
@@ -1348,15 +1367,13 @@ fn execute_slash(
                 }
             }
             if undone == 0 {
-                app.set_toast("Nothing to undo in this conversation", GOLD);
+                app.set_toast("Nothing to undo in this conversation", WARN);
             }
         }
         "timeline" | "checkpoints" => {
             let list = lair.checkpoints.list(app.conv_id.as_deref().unwrap_or_default());
             for c in &list {
-                let lines = |b: &[u8]| b.iter().filter(|&&c| c == b'\n').count() as i64;
-                let now = std::fs::read(&c.path).map_or(0, |b| lines(&b));
-                let delta = now - c.before.as_deref().map_or(0, lines);
+                let delta = c.lines_delta();
                 let ago = theme::format_duration(c.time.elapsed());
                 let path = theme::shorten_home(&c.path);
                 app.push_notice(
@@ -1370,14 +1387,14 @@ fn execute_slash(
             } else {
                 "/undo [N] reverts newest first"
             };
-            app.push_notice("◷", format!("{head} · run_command effects can't be undone"), GOLD);
+            app.push_notice("◷", format!("{head} · run_command effects can't be undone"), WARN);
         }
         "prompt" => {
             app.overlay = Some(Overlay::Prompt { scroll: 0 });
             app.dirty = true;
         }
         other => {
-            app.set_toast(format!("Unknown command /{other} — type /help"), CORAL);
+            app.set_toast(format!("Unknown command /{other} — type /help"), DANGER);
         }
     }
 }

@@ -4,7 +4,7 @@
 
 **Reads your hardware, picks the best model, and turns all your machines into one AI.**
 
-Single Rust binary on [llama.cpp](https://github.com/ggml-org/llama.cpp). Web chat, desktop mode, agent, memory, and drop-in OpenAI, Ollama, and Anthropic APIs. Zero telemetry.
+Single Rust binary on [llama.cpp](https://github.com/ggml-org/llama.cpp). Desktop app, terminal chat, agent, memory, and drop-in OpenAI, Ollama, and Anthropic APIs. Zero telemetry.
 
 [![Release](https://img.shields.io/github/v/release/bernardofernandezz/lair?style=flat-square)](https://github.com/bernardofernandezz/lair/releases)
 [![License](https://img.shields.io/github/license/bernardofernandezz/lair?style=flat-square)](LICENSE)
@@ -26,7 +26,7 @@ Linux (x86_64 and arm64) and macOS (Apple Silicon):
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/bernardofernandezz/lair/main/install.sh | sh
-lair serve
+lair
 ```
 
 With [Homebrew](https://brew.sh) (macOS and Linux):
@@ -40,7 +40,7 @@ Windows 10 or 11 (x86_64), in PowerShell:
 
 ```powershell
 irm https://raw.githubusercontent.com/bernardofernandezz/lair/main/install.ps1 | iex
-lair serve
+lair
 ```
 
 Docker (NVIDIA CUDA or CPU):
@@ -51,17 +51,21 @@ docker compose up                        # NVIDIA GPU via CUDA (RTX 20xx to 50xx
 docker compose --profile cpu up lair-cpu # CPU only
 ```
 
-Open http://localhost:8080 and start chatting. On first run, if no models are found locally (including in `~/.ollama/models`), lair reads your hardware, picks the best model on Hugging Face that fits (up to 6 GB), and downloads it — falling back to Qwen3 4B (~2.5 GB) offline.
+Then run `lair`. In a terminal it opens the full-screen terminal chat (TUI). From an app launcher it opens the desktop app, a native window that starts lair if it isn't running: the Windows installer adds **lair** to the Start menu, `lair service install` adds it to the Linux app menu, and `lair app` opens it from any terminal (macOS included). Docker runs the headless API server: point API clients at http://localhost:8080, or run `lair app` on the same machine to open the window on it.
 
-The installers verify `SHA256SUMS` before extracting, install into `~/.local/bin` (`%LOCALAPPDATA%\Programs\lair` on Windows) without root/admin, and automatically pick the Vulkan build on Linux and Windows when a GPU driver is present (NVIDIA, AMD, and Intel — no CUDA required) or the CPU build otherwise. Macs use Metal.
+On first run, if no models are found locally (including in `~/.ollama/models`), lair reads your hardware, picks the best model on Hugging Face that fits (up to 6 GB), and downloads it — falling back to Qwen3 4B (~2.5 GB) when Hugging Face can't be reached. Machines with 8 GB of RAM or less and no GPU get a small model instead (up to 2 GB, falling back to Qwen3 1.7B, ~1.1 GB). In a terminal it shows the model and its size and asks first (Enter or no answer in 30 seconds means yes; `--yes` skips the question); `--default-model ""` never downloads.
 
-- **Desktop mode & autostart:** run `lair app` to open lair in a standalone window, `lair service install` to start it quietly at login, install the web UI as a PWA, or use the lightweight native menu-bar / system-tray helpers — see [Desktop & System Tray](docs/desktop.md).
-- **Package managers:** build or run with Nix via [`flake.nix`](flake.nix) (`nix run` / `nix develop`), and find Scoop, Winget, and AUR (`lair-bin`) manifests attached to every release (`lair-packaging-manifests.tar.gz`).
+The installers verify `SHA256SUMS` before extracting, install into `~/.local/bin` (`%LOCALAPPDATA%\Programs\lair` on Windows) without root/admin, and on Linux and Windows automatically pick the CUDA build when an NVIDIA driver is present (`nvidia-smi`), the Vulkan build for other GPUs (AMD and Intel), or the CPU build otherwise; set `LAIR_VARIANT=cuda`, `vulkan`, or `cpu` to choose. `lair update` keeps the build you have unless `LAIR_VARIANT` says otherwise. The CUDA builds need only the NVIDIA driver, not the CUDA toolkit. Macs use Metal.
+
+- **Desktop app & autostart:** `lair app` opens the desktop window (the system webview on macOS and Windows, an app window of Chrome, Edge, Chromium or Brave on Linux), and `lair service install` starts lair quietly at login — see [Desktop](docs/desktop.md).
+- **Speaks your language:** the desktop app and landing page ship in 13 languages (English, Portuguese, Spanish, French, German, Chinese, Japanese, Korean, Hindi, Arabic, Russian, Indonesian and Turkish). The UI follows your browser or your pick in **Settings → General**, with right-to-left Arabic.
+- **Hugging Face blocked?** Set `HF_ENDPOINT=https://hf-mirror.com` (or pass `--hf-endpoint`) and every model listing and download goes through that mirror.
+- **Package managers:** build or run with Nix via [`flake.nix`](flake.nix) (`nix run` / `nix develop`), install with Scoop (`scoop bucket add lair https://github.com/bernardofernandezz/lair`, then `scoop install lair/lair`), or find the Winget and AUR (`lair-bin`) manifests attached to every release (`lair-packaging-manifests.tar.gz`).
 
 ### Windows
 
-- **Native** is the way to use your GPU. Data lives in `%LOCALAPPDATA%\lair`, and agent commands run in PowerShell. Tailnet peers aren't auto-discovered on Windows yet; add them with `--peer`.
-- **WSL** works with the Linux installer and reaches http://localhost:8080 from your Windows browser, using the CPU build (Vulkan inside WSL is emulated and slower than CPU). For an NVIDIA GPU from WSL, use the CUDA image in [Docker](#docker).
+- **Native** is the way to use your GPU. Data lives in `%LOCALAPPDATA%\lair`, and agent commands run in PowerShell. Tailnet peers are discovered automatically, as on Linux and macOS.
+- **WSL** works with the Linux installer: run `lair` there for the terminal chat; its API on localhost:8080 is reachable from Windows too. With an NVIDIA GPU it installs the CUDA build; otherwise the CPU build (Vulkan inside WSL is emulated and slower than CPU).
 - lair needs the [Visual C++ Redistributable](https://aka.ms/vs/17/release/vc_redist.x64.exe) if Windows reports missing `VCRUNTIME140.dll`, `MSVCP140.dll`, or `VCOMP140.dll`.
 
 ## Switch from Ollama in 30 seconds
@@ -94,22 +98,24 @@ VRAM model picks, laptop-to-desktop Tailscale setup, and troubleshooting: [docs/
 ## Why lair
 
 1. **Picks and tunes for your hardware** — Probes CPU, RAM, and every GPU (Metal, Vulkan, CUDA, CPU), ranks live trending and curated Hugging Face GGUF repos against your machine, estimates `~tok/s` before you download (scaling MoE models like `Qwen3-30B-A3B` by active weights per token), fits GPU layers and 8k–32k context per model, keeps multiple models loaded concurrently with LRU eviction, and verifies speed with reproducible `lair bench --compare-ollama` ([docs/benchmarks.md](docs/benchmarks.md)).
-2. **All your machines, one AI** — Nodes on your [Tailscale](https://tailscale.com) network discover each other automatically and trust requests via `tailscale whois`. Pick any remote model as `model@machine`, download or manage models on another node (`lair pull <repo> --node <box>` or **Settings → Models**), or use `auto` to route each message to the biggest fast model across your machines while chat history, files, and agent tools stay local.
+2. **All your machines, one AI** — Nodes on your [Tailscale](https://tailscale.com) network discover each other automatically and trust requests via `tailscale whois`. Pick any remote model as `model@machine`, download or manage models on another node (`lair pull <repo> --node <box>` or **Settings → Models**), or use `auto` to route each message to the biggest fast model across your machines while chat history, files, and agent tools stay local. No Tailscale? `lair serve --lan` finds lair nodes on the local network over mDNS, and `lair pair` (or **Settings → Machines**) pairs two of them with a one-time code; nothing found there is trusted until it is paired (see [docs/security.md](docs/security.md#3-network--authentication-trust-model)).
 3. **Works with every tool you already use** — OpenAI (`/v1`), Ollama (`/api`), and Anthropic (`/v1/messages`) on one port with CORS, tool calling on any chat model (even without a native tool template), grammar-constrained JSON output (`response_format` / `format`), local embeddings (`/v1/embeddings`, `/api/embed`), inline base64 images, and controllable reasoning modes (`none` / `low` / `high`). Ready-to-paste configs for Continue, Zed, Open WebUI, Aider, Cline, and SDKs in [docs/integrations.md](docs/integrations.md).
-4. **Agent, memory & desktop UX** — Persistent SQLite chats searchable and citable with `@`, local hybrid semantic memory (FTS5 + local `bge-m3` embeddings over chats and workspace PDFs/code/Markdown), agent mode that builds, runs and checks its work (it re-runs failing tests after each edit and won't let an answer claim a check passes when it doesn't), `update_plan`, up to 100 tool steps, and hot-reloaded `mcp.json` servers, plus `lair app`, background autostart (`lair service install`), PWA install, and lightweight native tray helpers ([docs/desktop.md](docs/desktop.md)).
+4. **Agent, memory & desktop UX** — Persistent SQLite chats searchable and citable with `@`, local hybrid semantic memory (FTS5 + local `bge-m3` embeddings over chats and workspace PDFs/code/Markdown), agent mode that builds, runs and checks its work (it re-runs failing tests after each edit and won't let an answer claim a check passes when it doesn't), `update_plan`, up to 100 tool steps, and hot-reloaded `mcp.json` servers, plus the desktop app (`lair app`) and background autostart (`lair service install`) ([docs/desktop.md](docs/desktop.md)).
 
 ## Usage
 
 ```bash
-lair serve                               # web UI and APIs on http://localhost:8080 (add --open to launch browser)
-lair app                                 # start lair in the background and open it as a desktop app window
-lair tui [name]                          # full-screen TUI with local models, agent tools, and persistent chats
-lair run [name]                          # launches the TUI in interactive terminals (pass --plain for line mode)
-lair tui --verify "cargo check"          # agent edits are checked before it answers; failures go back to it
+lair                                     # terminal chat in a terminal, the desktop app from an app launcher
+lair app                                 # the desktop app: a native window, starting lair if it isn't running
+lair chat [name]                         # terminal chat: full-screen TUI with agent tools and saved chats (--plain for line mode)
+lair serve                               # headless API server for integrations on http://localhost:8080
+lair chat --verify "cargo check"         # agent edits are checked before it answers; failures go back to it
 lair chat -p "add a /health route and test it"  # one agent task without a screen: answer on stdout, steps on stderr
 lair audit                               # what the agent did: every tool call, with status and sandbox mode
 lair pull Qwen/Qwen3-8B-GGUF             # pick the best quant for this machine (or :Q5_K_M, qwen3, URL)
 lair pull Qwen/Qwen3-8B-GGUF --node box  # download onto tailnet node `box`, fitted for its hardware
+lair serve --lan                         # find lair nodes on the LAN (mDNS); only paired ones get in
+lair pair                                # show a one-time code here; `lair pair <code> <node>` on the other
 lair list                                # show local models (including Ollama models)
 lair rm <name>                           # delete a model from lair's models folder
 lair bench [name]                        # calibrate local speed estimates (add --compare-ollama for side-by-side)
@@ -117,7 +123,7 @@ lair service install                     # start lair automatically at login (`s
 lair update                              # update to the latest verified release
 ```
 
-Models live in `~/.local/share/lair/models` (`%LOCALAPPDATA%\lair\models` on Windows), or pass `-m <folder>`. **Settings → Models** in the web UI lets you browse hardware-ranked Hugging Face models, search, download, unload, and manage remote nodes without restarting. Hugging Face downloads resume if interrupted, handle split GGUFs and vision projectors (`mmproj`) automatically, and check every file against Hugging Face's published SHA-256 hash. Set `HF_TOKEN` (or save it in **Settings → General**) for gated or private repos.
+Models live in `~/.local/share/lair/models` (`%LOCALAPPDATA%\lair\models` on Windows), or pass `-m <folder>`. **Settings → Models** in the desktop app lets you browse hardware-ranked Hugging Face models, search, download, unload, and manage remote nodes without restarting. Hugging Face downloads resume if interrupted, handle split GGUFs and vision projectors (`mmproj`) automatically, and check every file against Hugging Face's published SHA-256 hash. Set `HF_TOKEN` (or save it in **Settings → General**) for gated or private repos.
 
 ## Trust, security, and zero telemetry
 
@@ -136,14 +142,18 @@ Read the full threat model and network audit in [docs/security.md](docs/security
 <details>
 <summary>Skills &amp; 3D scenes</summary>
 
-A skill is a folder with two files that activates when one of its `when` phrases matches a whole word in your message (at most one runs per reply):
+A skill is a folder with a `SKILL.md`, the same [Agent Skills](https://docs.claude.com/en/docs/agents-and-tools/agent-skills/overview) format Claude Code and other tools use: frontmatter with `name` and `description`, then instructions in Markdown. It activates when one of its phrases matches whole words in your message (at most one runs per reply). The phrases come from lair's optional `when` list; a skill without one activates on its own name (`pdf-tools` matches "pdf-tools" or "pdf tools") when the name is specific enough: two or more words, or one of at least 6 letters, so a skill called `code` needs a `when` list:
 
-```text
-pirate/skill.json   { "name": "Pirate", "description": "Talks like a pirate.", "when": ["pirate", "arr"] }
-pirate/prompt.md    Answer like an 18th-century pirate.
+```markdown
+---
+name: pirate
+description: Talks like a pirate.
+when: [pirate, arr]
+---
+Answer like an 18th-century pirate.
 ```
 
-- Manage skills in **Settings → Skills**, or install from a `.zip`, GitHub folder (`github.com/owner/repo/tree/branch/folder`), or URL (only `skill.json` and `prompt.md` are ever read).
+- Manage skills in **Settings → Skills**, or install from a `.zip`, GitHub folder (`github.com/owner/repo/tree/branch/folder`), or URL (only the `SKILL.md` is ever read; scripts and other files in the folder are ignored, never run). Older `skill.json` + `prompt.md` folders still load.
 - lair ships with one built-in skill, **3D scenes**, which turns "3D" requests into an interactive Three.js scene (pass `--assets <folder>` to expose local `.glb`/`.gltf` models).
 - Optional flags: `--skills-index <url>` to browse a JSON catalog (`{ "skills": [{ "id", "name", "description", "url" }] }`), `--skills-dir <folder>` for an extra read-only folder, `--no-skills` to disable all skills.
 - In agent mode, `save_skill` can write skills into `<data>/skills` (with approval). Streamed API replies announce the active skill in a `lair.skill` SSE event.
@@ -172,7 +182,8 @@ Run `lair serve --help` for the full flag list. Common environment variables:
 | `LAIR_TOKEN` | unset | Require this token on the UI and all APIs (`Authorization: Bearer` or `x-api-key`) |
 | `LAIR_DATA` | `~/.local/share/lair`, `%LOCALAPPDATA%\lair` on Windows | Models, conversations, memory DB, skills, `mcp.json`, and agent workspace |
 | `LAIR_DEFAULT_MODEL` | `auto` | First-run model when empty: `auto` picks the best fit, a `.gguf` URL pins one, `""` disables downloads |
-| `HF_TOKEN` | unset | Hugging Face token for gated or private models (sent only to `huggingface.co`) |
+| `HF_TOKEN` | unset | Hugging Face token for gated or private models (sent only to `huggingface.co`, or to `HF_ENDPOINT`) |
+| `HF_ENDPOINT` | `https://huggingface.co` | Hugging Face mirror for listings and downloads, e.g. `https://hf-mirror.com` (`--hf-endpoint`) |
 | `LAIR_SEARXNG` | unset | SearXNG base URL for the agent's `web_search` tool (JSON output enabled) |
 | `LAIR_PEERS` | unset | Extra lair nodes as comma-separated `host:port` entries |
 | `LAIR_MAX_STEPS` | `100` | Maximum agent tool steps per reply (`--max-steps`) |
@@ -180,7 +191,7 @@ Run `lair serve --help` for the full flag list. Common environment variables:
 | `LAIR_TRACE` | unset | Print one JSON line per generation, tool call and engine pass to stderr (timings, tokens, cache use) |
 | `LAIR_SANDBOX` | `auto` | OS sandbox for `run_command`: `auto`, `strict`, or `off` (`--sandbox`) |
 
-Key flags: `--port` (`8080`), `--host` (`127.0.0.1`), `--open`, `--reasoning` (`none` / `low` / `high`), and per-model overrides `--ctx`, `--gpu-layers` (`0` for CPU only), and `--threads`.
+Key flags: `--port` (`8080`), `--host` (`127.0.0.1`), `--reasoning` (`none` / `low` / `high`), and per-model overrides `--ctx`, `--gpu-layers` (`0` for CPU only), and `--threads`.
 
 lair binds to `127.0.0.1` by default. To expose it beyond localhost, set `LAIR_TOKEN`, pass `--host 0.0.0.0`, and put HTTPS in front.
 
@@ -218,7 +229,7 @@ On Windows: Rust (MSVC), `bun`, `cmake`, and LLVM (`winget install Kitware.CMake
 ```bash
 (cd web && bun install && bun run build)    # embeds the UI at compile time
 cargo build --release --features vulkan     # or cuda, metal, or omit for CPU only
-./target/release/lair serve
+./target/release/lair
 ```
 
 Run tests with `cargo test` and `(cd web && bun test)`. Model-loading tests are ignored by default; run them with `LAIR_TEST_MODEL=/path/to/model.gguf LAIR_TEST_EMBED_MODEL=/path/to/embed.gguf cargo test --release -- --include-ignored`.
@@ -240,11 +251,10 @@ src/agent/           tool protocol/parser, workspace tools, background processes
                      (`evidence.rs`), approvals, MCP client, OS sandbox (`sandbox.rs`)
 src/skills/          skill catalog and URL/zip/GitHub installer
 src/server/          HTTP adapters (OpenAI, Ollama, Anthropic, native UI), CORS, auth, settings
-src/desktop.rs       `lair app`, `--open`, and `lair service` (systemd, LaunchAgent, Windows Startup)
-src/tui/             full-screen interactive TUI (`lair tui` / `lair run`) with cached Markdown & agent tools
+src/desktop.rs       `lair app` window (wry on macOS/Windows, app-mode browser on Linux) and `lair service` (systemd, LaunchAgent, Windows Startup)
+src/tui/             full-screen interactive TUI (`lair chat`, alias `run`) with cached Markdown & agent tools
 src/jail.rs          workspace and asset path confinement
-web/                 React UI (chat, sidebar, agent cards, model manager, skills, PWA, 3D scenes)
-packaging/desktop/   native macOS menu-bar app, Windows tray script, Linux tray + .desktop entry
+web/                 React UI the desktop app shows (chat, sidebar, agent cards, model manager, skills, 3D scenes)
 ```
 
 </details>

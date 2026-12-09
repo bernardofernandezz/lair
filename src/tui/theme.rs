@@ -1,8 +1,7 @@
-//! Lair Obsidian + Iridescent Pearl visual system for the terminal UI.
+//! Graphite + indigo visual system for the terminal UI (canonical tokens: `docs/brand.md`).
 //!
-//! Colors match `web/src/palette.ts`, `web/src/styles.css`, and `scripts/demo.tape` while keeping the
-//! main canvas background transparent (`Color::Reset`) so the user's terminal theme and transparency
-//! remain untouched.
+//! The dark-mode values of the shared palette, as truecolor, while keeping the main canvas background
+//! transparent (`Color::Reset`) so the user's terminal theme and transparency remain untouched.
 
 use std::path::Path;
 use std::time::Duration;
@@ -12,33 +11,113 @@ use ratatui::text::{Line, Span};
 
 use crate::generation::Reasoning;
 
-// Core Obsidian + Pearl palette
-pub const TEAL: Color = Color::Rgb(64, 184, 176); // #40b8b0 — primary pearl accent
-pub const TEAL_BRIGHT: Color = Color::Rgb(102, 217, 209); // #66d9d1 — luminous highlight
-pub const VIOLET: Color = Color::Rgb(122, 92, 214); // #7a5cd6 — secondary iridescent accent
-pub const LAVENDER: Color = Color::Rgb(177, 151, 252); // #b197fc — soft violet highlight
-pub const GOLD: Color = Color::Rgb(227, 184, 87); // #e3b857 — auto mode, warnings, approvals
-pub const GOLD_BRIGHT: Color = Color::Rgb(242, 211, 136); // #f2d388
-pub const CORAL: Color = Color::Rgb(229, 138, 138); // #e58a8a — errors, removals, deny
-pub const MINT: Color = Color::Rgb(110, 231, 183); // #6ee7b7 — additions, loaded, high tok/s
+// One indigo accent in four strengths, plus three strictly semantic hues.
+pub const ACCENT: Color = Color::Rgb(124, 133, 224); // #7c85e0 — primary accent
+pub const ACCENT_BRIGHT: Color = Color::Rgb(169, 176, 240); // #a9b0f0 — luminous highlight
+pub const ACCENT_DIM: Color = Color::Rgb(94, 106, 210); // #5e6ad2 — quote and thinking bars
+pub const ACCENT_SOFT: Color = Color::Rgb(192, 196, 244); // #c0c4f4 — secondary: thinking, chat mode, keywords
+pub const WARN: Color = Color::Rgb(242, 181, 68); // #f2b544 — auto mode, warnings, approvals
+pub const WARN_BRIGHT: Color = Color::Rgb(247, 205, 122); // #f7cd7a
+pub const DANGER: Color = Color::Rgb(235, 87, 87); // #eb5757 — errors, removals, deny
+pub const OK: Color = Color::Rgb(64, 184, 132); // #40b884 — additions, loaded, high tok/s
 
-pub const INK: Color = Color::Rgb(236, 233, 242); // #ece9f2 — crisp primary text
-pub const SUBTEXT: Color = Color::Rgb(154, 149, 166); // #9a95a6 — metadata, paths
-pub const MUTED: Color = Color::Rgb(111, 106, 123); // #6f6a7b — placeholders, dim hints
-pub const RULE: Color = Color::Rgb(69, 64, 84); // #454054 — thin hairline dividers
-pub const EYE_DARK: Color = Color::Rgb(20, 18, 26); // #14121a — mascot eyes
+pub const INK: Color = Color::Rgb(247, 248, 248); // #f7f8f8 — primary text
+pub const SUBTEXT: Color = Color::Rgb(138, 143, 152); // #8a8f98 — metadata, paths
+pub const MUTED: Color = Color::Rgb(90, 94, 102); // #5a5e66 — placeholders, dim hints
+pub const RULE: Color = Color::Rgb(52, 54, 59); // #34363b — thin hairline dividers
 
 // Subtle elevated surfaces (never applied to the full canvas)
-pub const SURFACE: Color = Color::Rgb(28, 25, 36); // #1c1924 — code blocks & modals
-pub const SURFACE_HI: Color = Color::Rgb(42, 38, 54); // #2a2636 — active selection / inline code
-pub const DIFF_ADD_BG: Color = Color::Rgb(22, 46, 39);
-pub const DIFF_DEL_BG: Color = Color::Rgb(54, 26, 32);
+pub const SURFACE: Color = Color::Rgb(20, 21, 23); // #141517 — code blocks & modals
+pub const RAISED: Color = Color::Rgb(26, 27, 30); // #1a1b1e — the user's turns in the transcript
+pub const SURFACE_HI: Color = Color::Rgb(35, 36, 39); // #232427 — active selection / inline code
+pub const DIFF_ADD_BG: Color = Color::Rgb(17, 42, 32); // #112a20
+pub const DIFF_DEL_BG: Color = Color::Rgb(52, 22, 24); // #341618
 
 /// Braille spinner frames for model loading and tool execution.
 pub const SPINNER: &[&str] = &["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
 
-/// Subtle Pearl pulse glyph sequence for active streaming.
+/// Subtle pulse glyph sequence for active streaming.
 pub const PULSE: &[&str] = &["✦", "✧", "✶", "✷", "✸", "✷", "✶", "✧"];
+
+/// What the activity line says while a reply streams; one every few seconds.
+pub const VERBS: &[&str] =
+    &["Working", "Burrowing", "Digging", "Foraging", "Tunneling", "Sifting", "Mulling", "Rummaging", "Nesting"];
+
+/// How the dark-tuned truecolor tokens reach the screen.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Palette {
+    Dark,
+    /// The brand's light values, for terminals with a light background.
+    Light,
+    /// `NO_COLOR`: modifiers only.
+    Mono,
+}
+
+impl Palette {
+    /// `NO_COLOR` wins; then `LAIR_THEME=light|dark`; then the terminal's `COLORFGBG` (bg 7 or 15 is light).
+    fn detect() -> Self {
+        let var = |k| std::env::var(k).ok().filter(|v: &String| !v.is_empty());
+        if var("NO_COLOR").is_some() {
+            return Self::Mono;
+        }
+        match var("LAIR_THEME").as_deref() {
+            Some("light") => return Self::Light,
+            Some("dark") => return Self::Dark,
+            _ => {}
+        }
+        match var("COLORFGBG").as_deref().and_then(|v| v.rsplit(';').next()) {
+            Some("7" | "15") => Self::Light,
+            _ => Self::Dark,
+        }
+    }
+
+    pub fn current() -> Self {
+        static P: std::sync::OnceLock<Palette> = std::sync::OnceLock::new();
+        *P.get_or_init(Self::detect)
+    }
+}
+
+/// The light-background value of a dark token (`docs/brand.md`, Light column); other colors pass through.
+fn light(c: Color) -> Color {
+    match c {
+        INK => Color::Rgb(19, 20, 23),
+        SUBTEXT => Color::Rgb(92, 96, 104),
+        MUTED => Color::Rgb(112, 116, 124),
+        RULE => Color::Rgb(200, 202, 207),
+        ACCENT => Color::Rgb(79, 91, 196),
+        ACCENT_BRIGHT => Color::Rgb(67, 78, 176),
+        ACCENT_DIM | ACCENT_SOFT => Color::Rgb(94, 106, 210),
+        OK => Color::Rgb(5, 104, 71),
+        WARN | WARN_BRIGHT => Color::Rgb(135, 90, 8),
+        DANGER => Color::Rgb(196, 43, 43),
+        SURFACE => Color::Rgb(240, 240, 239),
+        RAISED => Color::Rgb(236, 236, 235),
+        SURFACE_HI => Color::Rgb(226, 226, 225),
+        DIFF_ADD_BG => Color::Rgb(227, 244, 234),
+        DIFF_DEL_BG => Color::Rgb(251, 228, 228),
+        other => other,
+    }
+}
+
+/// Repaints a finished frame for the detected palette: one pass over the cells, a no-op on dark.
+pub fn adapt(buf: &mut ratatui::buffer::Buffer) {
+    adapt_with(buf, Palette::current());
+}
+
+pub fn adapt_with(buf: &mut ratatui::buffer::Buffer, palette: Palette) {
+    if palette == Palette::Dark {
+        return;
+    }
+    for cell in &mut buf.content {
+        if palette == Palette::Light {
+            cell.fg = light(cell.fg);
+            cell.bg = light(cell.bg);
+        } else {
+            cell.fg = Color::Reset;
+            cell.bg = Color::Reset;
+        }
+    }
+}
 
 pub fn ink() -> Style {
     Style::default().fg(INK)
@@ -56,35 +135,35 @@ pub fn muted() -> Style {
     Style::default().fg(MUTED)
 }
 
-pub fn teal() -> Style {
-    Style::default().fg(TEAL)
+pub fn accent() -> Style {
+    Style::default().fg(ACCENT)
 }
 
-pub fn bold_teal() -> Style {
-    Style::default().fg(TEAL_BRIGHT).add_modifier(Modifier::BOLD)
+pub fn bold_accent() -> Style {
+    Style::default().fg(ACCENT_BRIGHT).add_modifier(Modifier::BOLD)
 }
 
-pub fn violet() -> Style {
-    Style::default().fg(LAVENDER)
+pub fn accent_soft() -> Style {
+    Style::default().fg(ACCENT_SOFT)
 }
 
-pub fn gold() -> Style {
-    Style::default().fg(GOLD)
+pub fn warn() -> Style {
+    Style::default().fg(WARN)
 }
 
-pub fn bold_gold() -> Style {
-    Style::default().fg(GOLD_BRIGHT).add_modifier(Modifier::BOLD)
+pub fn bold_warn() -> Style {
+    Style::default().fg(WARN_BRIGHT).add_modifier(Modifier::BOLD)
 }
 
-pub fn coral() -> Style {
-    Style::default().fg(CORAL)
+pub fn danger() -> Style {
+    Style::default().fg(DANGER)
 }
 
 pub fn rule_style(focused_approval: bool, streaming: bool) -> Style {
     let color = if focused_approval {
-        GOLD
+        WARN
     } else if streaming {
-        TEAL
+        ACCENT
     } else {
         RULE
     };
@@ -94,131 +173,36 @@ pub fn rule_style(focused_approval: bool, streaming: bool) -> Style {
 pub fn effort_badge(effort: Reasoning) -> (&'static str, &'static str, Color) {
     match effort {
         Reasoning::Off => ("○", "none", MUTED),
-        Reasoning::Light => ("◐", "low", GOLD),
-        Reasoning::Deep => ("●", "high", LAVENDER),
+        Reasoning::Light => ("◐", "low", WARN),
+        Reasoning::Deep => ("●", "high", ACCENT_SOFT),
     }
 }
 
-/// Renders the 3-row × 10-column half-block iridescent Pearl mascot.
-/// When `active` is true, gently shifts the iridescent sheen with `tick`.
+/// Renders the brand emblem (chamfered octagon around a lit indigo core, as in `web/src/Brand.tsx`)
+/// in half-blocks: 3 rows × 10 columns. When `active` is true the core pulses with `tick`.
 pub fn mascot_lines(active: bool, tick: u64) -> [Line<'static>; 3] {
-    // Subtle iridescent gradient shift across the 3 rows when active.
-    let phase = if active { (tick / 4) % 4 } else { 0 };
-    let (top, upper, mid, lower, accent) = match phase {
-        1 => (
-            Color::Rgb(86, 206, 200),
-            Color::Rgb(74, 174, 198),
-            Color::Rgb(118, 114, 214),
-            Color::Rgb(152, 108, 224),
-            Color::Rgb(218, 176, 108),
-        ),
-        2 => (
-            Color::Rgb(110, 186, 218),
-            Color::Rgb(116, 140, 218),
-            Color::Rgb(144, 106, 222),
-            Color::Rgb(176, 128, 226),
-            Color::Rgb(227, 184, 87),
-        ),
-        3 => (
-            Color::Rgb(82, 196, 196),
-            Color::Rgb(92, 158, 210),
-            Color::Rgb(126, 104, 216),
-            Color::Rgb(144, 98, 218),
-            Color::Rgb(196, 162, 140),
-        ),
-        _ => (
-            Color::Rgb(64, 184, 176),
-            Color::Rgb(76, 162, 196),
-            Color::Rgb(106, 114, 212),
-            Color::Rgb(132, 96, 216),
-            Color::Rgb(176, 146, 228),
-        ),
+    let core = if active && (tick / 4) % 2 == 1 { ACCENT_BRIGHT } else { ACCENT };
+    // 6 virtual pixel rows × 8 columns: F = frame, C = core; padded to 10 columns.
+    const GRID: [&str; 6] = ["..FFFF..", ".F....F.", "F.CCCC.F", "F.CCCC.F", ".F....F.", "..FFFF.."];
+    let px = |r: usize, c: usize| match GRID[r].as_bytes()[c] {
+        b'F' => Some(INK),
+        b'C' => Some(core),
+        _ => None,
     };
-
-    // 6 virtual pixel rows × 10 columns packed into 3 terminal lines via half-blocks.
-    // Row 0..1: rounded crown + upper head
-    // Row 2..3: little side ears + obsidian eyes + pearl body
-    // Row 4..5: rounded lower body + 4 tiny pixel feet
-    let px = |c: Option<Color>| c;
-    let grid: [[Option<Color>; 10]; 6] = [
-        [
-            None,
-            None,
-            px(Some(top)),
-            px(Some(top)),
-            px(Some(TEAL_BRIGHT)),
-            px(Some(top)),
-            px(Some(top)),
-            px(Some(top)),
-            None,
-            None,
-        ],
-        [
-            None,
-            px(Some(top)),
-            px(Some(upper)),
-            px(Some(upper)),
-            px(Some(upper)),
-            px(Some(upper)),
-            px(Some(upper)),
-            px(Some(upper)),
-            px(Some(mid)),
-            None,
-        ],
-        [
-            px(Some(top)),
-            px(Some(upper)),
-            px(Some(EYE_DARK)),
-            px(Some(upper)),
-            px(Some(upper)),
-            px(Some(upper)),
-            px(Some(upper)),
-            px(Some(EYE_DARK)),
-            px(Some(mid)),
-            px(Some(mid)),
-        ],
-        [
-            px(Some(mid)),
-            px(Some(mid)),
-            px(Some(EYE_DARK)),
-            px(Some(mid)),
-            px(Some(mid)),
-            px(Some(mid)),
-            px(Some(mid)),
-            px(Some(EYE_DARK)),
-            px(Some(lower)),
-            px(Some(lower)),
-        ],
-        [
-            None,
-            px(Some(lower)),
-            px(Some(lower)),
-            px(Some(lower)),
-            px(Some(lower)),
-            px(Some(lower)),
-            px(Some(lower)),
-            px(Some(lower)),
-            px(Some(lower)),
-            None,
-        ],
-        [None, px(Some(accent)), None, px(Some(accent)), None, None, px(Some(accent)), None, px(Some(accent)), None],
-    ];
-
     let row = |r: usize| {
-        let mut spans = Vec::with_capacity(10);
-        for (&top_px, &bot_px) in grid[r * 2].iter().zip(&grid[r * 2 + 1]) {
-            let span = match (top_px, bot_px) {
+        let mut spans = vec![Span::raw(" ")];
+        for c in 0..8 {
+            spans.push(match (px(r * 2, c), px(r * 2 + 1, c)) {
                 (None, None) => Span::raw(" "),
                 (Some(t), None) => Span::styled("▀", Style::default().fg(t)),
                 (None, Some(b)) => Span::styled("▄", Style::default().fg(b)),
                 (Some(t), Some(b)) if t == b => Span::styled("█", Style::default().fg(t)),
                 (Some(t), Some(b)) => Span::styled("▀", Style::default().fg(t).bg(b)),
-            };
-            spans.push(span);
+            });
         }
+        spans.push(Span::raw(" "));
         Line::from(spans)
     };
-
     [row(0), row(1), row(2)]
 }
 
@@ -354,6 +338,22 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn light_and_mono_palettes_repaint_tokens() {
+        use ratatui::buffer::Buffer;
+        use ratatui::layout::Rect;
+        let paint = |palette| {
+            let mut buf = Buffer::empty(Rect::new(0, 0, 2, 1));
+            buf[(0, 0)].set_fg(INK).set_bg(SURFACE);
+            buf[(1, 0)].set_fg(Color::Reset);
+            adapt_with(&mut buf, palette);
+            (buf[(0, 0)].fg, buf[(0, 0)].bg, buf[(1, 0)].fg)
+        };
+        assert_eq!(paint(Palette::Dark), (INK, SURFACE, Color::Reset));
+        assert_eq!(paint(Palette::Light), (Color::Rgb(19, 20, 23), Color::Rgb(240, 240, 239), Color::Reset));
+        assert_eq!(paint(Palette::Mono), (Color::Reset, Color::Reset, Color::Reset));
     }
 
     #[test]

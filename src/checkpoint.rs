@@ -28,6 +28,12 @@ pub struct Checkpoint {
 }
 
 impl Checkpoint {
+    /// Lines the file has now minus before the edit, for `/timeline`.
+    pub fn lines_delta(&self) -> i64 {
+        let lines = |b: &[u8]| b.iter().filter(|&&c| c == b'\n').count() as i64;
+        std::fs::read(&self.path).map_or(0, |b| lines(&b)) - self.before.as_deref().map_or(0, lines)
+    }
+
     fn restore(&self) -> Result<()> {
         match &self.before {
             Some(bytes) => {

@@ -179,7 +179,7 @@ pub async fn fetch(
         if from > 0 {
             req = req.header(RANGE, format!("bytes={from}-"));
         }
-        if let Some(t) = token.filter(|_| hub::is_hf(url)) {
+        if let Some(t) = token.filter(|_| hub::is_hf(url) && hub::encrypted(url)) {
             req = req.bearer_auth(t);
         }
         req.send()
@@ -301,11 +301,13 @@ pub fn remove(models: &Path, path: &Path) -> Result<u64> {
 pub mod cli {
     use super::*;
     use crate::{models, net, ollama_store};
+    use std::io::IsTerminal;
+    use std::time::{Duration, Instant};
 
-    /// A first run never downloads more than this without being asked to: bigger models are a choice.
-    const FIRST_RUN_MAX: u64 = 6_000_000_000;
-    /// How long a first run waits for Hugging Face before settling for the default model.
-    const FIRST_RUN_PATIENCE: std::time::Duration = std::time::Duration::from_secs(15);
+    /// How long a first run waits for Hugging Face before settling for the starter model.
+    const FIRST_RUN_PATIENCE: Duration = Duration::from_secs(15);
+    /// How long the first-run question waits for an answer before taking it as yes.
+    const CONSENT_WAIT: Duration = Duration::from_secs(30);
 
     /// Prints a download's progress every 5%.
     fn progress() -> impl FnMut(u64, u64) {
@@ -398,9 +400,63 @@ pub mod cli {
         plan(&p, token).await
     }
 
+    /// Asks `question` at the terminal, one key: Enter or `y` is yes, `n` or Esc is no, Ctrl-C quits,
+    /// and no answer within `wait` is yes. Raw mode reads the key without waiting for Enter.
+    fn confirm(question: &str, wait: Duration) -> bool {
+        use crossterm::event::{Event, KeyCode, KeyEventKind, KeyModifiers, poll, read};
+        use crossterm::terminal::{disable_raw_mode, enable_raw_mode};
+        eprint!("{question} [Y/n] ");
+        if enable_raw_mode().is_err() {
+            eprintln!();
+            return true;
+        }
+        let deadline = Instant::now() + wait;
+        let yes = loop {
+            // Timed out, or the terminal can't be read: the default.
+            let Ok(true) = poll(deadline.saturating_duration_since(Instant::now())) else { break true };
+            if let Ok(Event::Key(k)) = read()
+                && k.kind == KeyEventKind::Press
+            {
+                match k.code {
+                    KeyCode::Enter | KeyCode::Char('y' | 'Y') => break true,
+                    KeyCode::Char('n' | 'N') | KeyCode::Esc => break false,
+                    KeyCode::Char('c') if k.modifiers.contains(KeyModifiers::CONTROL) => {
+                        let _ = disable_raw_mode();
+                        eprintln!();
+                        std::process::exit(130);
+                    }
+                    _ => {}
+                }
+            }
+        };
+        let _ = disable_raw_mode();
+        eprintln!("{}", if yes { "yes" } else { "no" });
+        yes
+    }
+
+    /// Whether a first run may download `name` (`size` bytes) from `repo`. It always says what and how
+    /// much; it asks only someone at a terminal, unless `yes`: a service or a container goes ahead.
+    async fn consent(name: &str, repo: &str, size: u64, yes: bool) -> bool {
+        let what = format!("{name} from {repo} ({:.1} GB)", size as f64 / 1e9);
+        if yes || !(std::io::stdin().is_terminal() && std::io::stderr().is_terminal()) {
+            eprintln!("downloading {what}");
+            return true;
+        }
+        let question = format!("download {what}? (yes in {}s)", CONSENT_WAIT.as_secs());
+        let ok = tokio::task::spawn_blocking(move || confirm(&question, CONSENT_WAIT)).await.unwrap_or(true);
+        if !ok {
+            eprintln!(
+                "not downloading. Get a model in Settings → Models or with `lair pull`; \
+                 --default-model \"\" stops this question"
+            );
+        }
+        ok
+    }
+
     /// First run with no model anywhere in `dirs`: download one so lair starts with something to chat
-    /// with. `wanted` is a URL, [`models::AUTO`] for the best for this machine, or "" for none.
-    pub async fn first_run(dirs: &[PathBuf], wanted: &str, token: Option<&str>) -> Result<()> {
+    /// with. `wanted` is a URL, [`models::AUTO`] for the best for this machine, or "" for none. The auto
+    /// pick is shown with its size first and, at a terminal, asked about unless `yes`.
+    pub async fn first_run(dirs: &[PathBuf], wanted: &str, token: Option<&str>, yes: bool) -> Result<()> {
         let mut found = Vec::new();
         for p in dirs {
             if let Err(e) = gguf::collect_gguf(p, &mut found) {
@@ -419,17 +475,24 @@ pub mod cli {
         }
         eprintln!("no models in {}; asking Hugging Face for the best one for this machine", dir.display());
         let http = net::client();
-        let why =
-            match tokio::time::timeout(FIRST_RUN_PATIENCE, hub::first_model(&http, token, FIRST_RUN_MAX, dir)).await {
-                Ok(Ok((p, why))) => {
-                    eprintln!("picked {} ({})", p.repo, why.join(", "));
-                    return plan(&p, token).await;
+        let (max, (repo, file, size)) = hub::first_run_limits(&crate::hw::hardware());
+        let why = match tokio::time::timeout(FIRST_RUN_PATIENCE, hub::first_model(&http, token, max, dir)).await {
+            Ok(Ok((p, why))) => {
+                eprintln!("picked {} ({})", p.repo, why.join(", "));
+                let name = p.files.first().map_or("", |f| f.name());
+                if consent(name, &p.repo, p.files.iter().map(|f| f.size).sum(), yes).await {
+                    plan(&p, token).await?;
                 }
-                Ok(Err(e)) => format!("couldn't choose ({e:#})"),
-                Err(_) => "Hugging Face took too long".to_owned(),
-            };
-        eprintln!("{why}; downloading the default model instead");
-        url(&hub::default_model_url(), dir, token).await
+                return Ok(());
+            }
+            Ok(Err(e)) => format!("couldn't choose ({e:#})"),
+            Err(_) => "Hugging Face took too long".to_owned(),
+        };
+        eprintln!("{why}; settling for {file}");
+        if consent(file, repo, size, yes).await {
+            url(&hub::file_url(repo, file), dir, token).await?;
+        }
+        Ok(())
     }
 
     /// Formats the models in `dir` and (when given) an Ollama store, one line per model.

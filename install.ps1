@@ -1,6 +1,6 @@
 # Installs lair into %LOCALAPPDATA%\Programs\lair (no admin needed):
 #   irm https://raw.githubusercontent.com/bernardofernandezz/lair/main/install.ps1 | iex
-# LAIR_INSTALL_DIR changes where it goes; LAIR_VARIANT=cpu|vulkan skips GPU detection.
+# LAIR_INSTALL_DIR changes where it goes; LAIR_VARIANT=cuda|vulkan|cpu skips GPU detection.
 & {
     $ErrorActionPreference = 'Stop'
     $ProgressPreference = 'SilentlyContinue' # Windows PowerShell's progress bar makes downloads crawl.
@@ -12,6 +12,10 @@
     }
     $dir = if ($env:LAIR_INSTALL_DIR) { $env:LAIR_INSTALL_DIR } else { Join-Path $env:LOCALAPPDATA 'Programs\lair' }
     $variant = $env:LAIR_VARIANT
+    if (-not $variant -and (Get-Command nvidia-smi -ErrorAction SilentlyContinue)) {
+        # The NVIDIA driver installs nvidia-smi: the CUDA build is the fastest there.
+        $variant = 'cuda'
+    }
     if (-not $variant) {
         # GPU drivers (NVIDIA, AMD, Intel) install the Vulkan loader here; the Vulkan build can't start without it.
         $variant = if (Test-Path (Join-Path $env:SystemRoot 'System32\vulkan-1.dll')) { 'vulkan' } else { 'cpu' }
@@ -44,8 +48,10 @@
         try { & $tar -xzf $file } finally { Pop-Location }
         if ($LASTEXITCODE -ne 0) { throw "tar couldn't unpack $file. Nothing was installed." }
         New-Item -ItemType Directory -Force -Path $dir | Out-Null
-        # A running lair.exe can't be overwritten; stop `lair serve` first if this fails.
-        Move-Item -Force (Join-Path $tmp 'lair.exe') (Join-Path $dir 'lair.exe')
+        # lair.exe, and the CUDA DLLs that come with the CUDA build. A running lair.exe can't be
+        # overwritten; stop `lair serve` first if this fails.
+        Get-ChildItem $tmp -File | Where-Object { $_.Name -ne $file -and $_.Name -ne 'SHA256SUMS' } |
+            Move-Item -Force -Destination $dir
     }
     finally {
         Remove-Item -Recurse -Force $tmp -ErrorAction SilentlyContinue
@@ -58,10 +64,20 @@
         $env:Path = "$env:Path;$dir"
         Write-Host "Added it to your PATH (new terminals pick it up)."
     }
+    # Start menu entry for the desktop app. It starts minimized, so the console lair.exe gets never
+    # flashes up before lair hides it.
+    $lnk = (New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path ([Environment]::GetFolderPath('Programs')) 'lair.lnk'))
+    $lnk.TargetPath = Join-Path $dir 'lair.exe'
+    $lnk.Arguments = 'app'
+    $lnk.WindowStyle = 7
+    $lnk.Description = 'Your own AI on your own hardware'
+    $lnk.Save()
+    Write-Host 'Added lair to the Start menu.'
+
     Write-Host ''
-    Write-Host '  lair serve            web UI and API on http://localhost:8080 (downloads a starter model the first time)'
-    Write-Host '  lair app              start lair and open it as a desktop app'
-    Write-Host '  lair run              chat in the terminal'
+    Write-Host '  lair                  chat in the terminal (downloads a starter model the first time)'
+    Write-Host '  lair app              open the desktop app (also in the Start menu)'
+    Write-Host '  lair serve            headless API server for integrations on http://localhost:8080'
     Write-Host '  lair pull <model>     download a model (Hugging Face, Ollama name, or .gguf URL)'
     Write-Host '  lair list             show your models'
     Write-Host '  lair service install  start lair automatically in the background'

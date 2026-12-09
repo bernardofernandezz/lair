@@ -1,0 +1,600 @@
+{
+  "api": {
+    "badToken": "Bu token bu sunucuyu açmıyor.",
+    "lost": "bağlantı koptu",
+    "answered": "Sunucu {status} yanıtını verdi."
+  },
+  "app": {
+    "offline": "lair sunucusu yanıt vermiyor",
+    "offlineHint1": "Şunun bu makinede çalıştığını kontrol edin: ",
+    "offlineHint2": " ve tekrar deneyin.",
+    "retry": "Yeniden bağlan",
+    "expired": "Token artık çalışmıyor. Tekrar giriş yapın."
+  },
+  "chat": {
+    "failed": "Yanıt verilemedi: ",
+    "lost": "lair ile bağlantı koptu. Üretilenler kaydedildi; sunucunun geri dönmesi bekleniyor…",
+    "gone": "lair yanıt vermeyi bıraktı. Sunucunun çalıştığını kontrol edip sayfayı yenileyin.",
+    "openSidebar": "Kenar çubuğunu aç",
+    "newChat": "Yeni sohbet",
+    "chose": "Auto {model} seçti: {why}.",
+    "recalled": "{source} kaynağından hatırlandı",
+    "undone": "Ajanın {paths} üzerindeki düzenlemeleri geri alındı.",
+    "undoFailed": "Geri alma durdu: ",
+    "noBigger": "{model} modelinden daha büyük bir sohbet modeli yok.",
+    "localModels": {
+      "one": "{n} yerel model",
+      "other": "{n} yerel model"
+    },
+    "nodes": {
+      "one": "{n} tailnet düğümü",
+      "other": "{n} tailnet düğümü"
+    },
+    "threads": {
+      "one": "{n} konu",
+      "other": "{n} konu"
+    },
+    "backend": {
+      "cuda": "CUDA",
+      "vulkan": "Vulkan",
+      "metal": "Metal",
+      "cpu": "CPU"
+    },
+    "hardwareSummary": "Donanım özeti",
+    "greeting": {
+      "morning": "Günaydın",
+      "afternoon": "Tünaydın",
+      "evening": "İyi akşamlar"
+    },
+    "suggestionsLabel": "Öneriler",
+    "breadcrumb": "Konum",
+    "suggestions": {
+      "summarize": {
+        "label": "Bir belgeyi özetle",
+        "hint": "Bir PDF veya metin dosyası ekleyin ve ana noktaları alın.",
+        "prompt": "Ekteki belgeyi beş maddede özetle, ardından karar gerektiren her şeyi listele."
+      },
+      "recall": {
+        "label": "Eski bir sohbete dön",
+        "hint": "Önceki bir konuşmayı getirmek için @ yazın.",
+        "prompt": "@ içinde ne karar verdiğimizi özetle "
+      },
+      "compare": {
+        "label": "Buradaki modelleri karşılaştır",
+        "hint": "Hangi kurulu model kodlamaya, hangisi hızlı yanıtlara uygun.",
+        "prompt": "Bu makinede kurulu hangi model kodlama, hangisi hızlı yanıtlar için daha iyi ve neden?"
+      }
+    }
+  },
+  "code": {
+    "workspace": "Çalışma alanı",
+    "copyPath": "Yolu kopyala",
+    "copied": "Yol kopyalandı",
+    "changes": "Değişiklikler",
+    "clean": "Commit edilmemiş değişiklik yok",
+    "edits": "Ajan düzenlemeleri",
+    "noEdits": "Ajanın bu konuda değiştirdiği dosyalar burada görünür, geri almaya hazır.",
+    "show": "Çalışma alanını göster",
+    "hide": "Çalışma alanını gizle",
+    "newThread": "Yeni konu",
+    "empty": "{folder} içinde ne inşa edelim?",
+    "emptyNoFolder": "Ne inşa edelim?",
+    "placeholder": "Bir değişiklik, düzeltme veya açıklama isteyin ya da bir sohbeti alıntılamak için @ yazın...",
+    "working": "Çalışıyor",
+    "workedFor": "{time} çalıştı",
+    "seconds": "{s} sn",
+    "minutes": "{m} dk {s} sn",
+    "suggestions": {
+      "map": {
+        "label": "Bu projeyi keşfet",
+        "hint": "Klasörler, giriş noktaları ve ana modüller üzerinde bir tur.",
+        "prompt": "Çalışma alanındaki dosyaları oku ve bu projenin nasıl yapılandığını açıkla: giriş noktaları, ana modüller ve nasıl bağlandıkları."
+      },
+      "review": {
+        "label": "Değişiklikleri incele",
+        "hint": "Commit edilmemiş düzenlemelerde hata ve riskli kod arayın.",
+        "prompt": "Son commit'ten bu yana çalışma alanında değişen dosyalara bak ve hatalar, riskli kod ve eksik testler için incele."
+      },
+      "tests": {
+        "label": "Testleri çalıştır",
+        "hint": "Projenin nasıl test edildiğini bulun, çalıştırın ve başarısız olanı düzeltin.",
+        "prompt": "Bu projenin testlerini nasıl çalıştırdığını bul, çalıştır ve başarısız olanları düzelt."
+      }
+    },
+    "diffstat": {
+      "one": "{n} dosyada {added} satır eklendi, {removed} silindi",
+      "other": "{n} dosyada {added} satır eklendi, {removed} silindi"
+    },
+    "steps": {
+      "one": "{n} adım",
+      "other": "{n} adım"
+    }
+  },
+  "composer": {
+    "remove": "{name} öğesini kaldır",
+    "imagesDropped": "Bu model görselleri göremez; iletiden çıkarıldılar.",
+    "noVision": "Bu model görselleri göremez. Bir görsel model seçin (mmproj dosyası .gguf ile aynı yerde).",
+    "accepted": "Metin belgeleri, kod, .pdf ve görseller kabul edilir.",
+    "tooMany": "İleti başına en fazla {n} ek.",
+    "drop": "Eklemek için dosyaları bırakın",
+    "cite": "Bir sohbeti alıntıla",
+    "placeholder": "Bir şey sorun, dosya bırakın veya sohbet alıntılamak için @ yazın...",
+    "message": "İleti",
+    "attach": "Dosya ekle",
+    "attachVision": "Belge veya görsel ekle (ya da buraya yapıştırın / sürükleyin)",
+    "attachDoc": "Belge ekle: metin, kod, .pdf (ya da buraya sürükleyin)",
+    "stop": "Yanıtı durdur",
+    "send": "Gönder"
+  },
+  "controls": {
+    "model": "Model",
+    "reasoningOf": ", akıl yürütme {mode}",
+    "modelAndReasoning": "Model ve akıl yürütme",
+    "on": "{node} üzerinde",
+    "here": "Bu makine",
+    "reasoning": "Akıl yürütme",
+    "more": "Modelleri yönet ve indir…",
+    "used": "{size} bağlam tokenının {used} tanesi kullanıldı",
+    "autoHint": "lair her ileti için seçer: şu anda hızlı olan en büyük model, burada veya diğer makinelerinizde"
+  },
+  "gate": {
+    "ask": "Erişim tokenı gerekli",
+    "sub": "Devam etmek için bu lair sunucusunda yapılandırılmış tokenı girin.",
+    "placeholder": "Erişim tokenını yapıştırın",
+    "enter": "Giriş yap",
+    "hint1": "Şununla ayarlanır: ",
+    "hint2": " veya ",
+    "hint3": " lair başlatılırken."
+  },
+  "hud": {
+    "hud": "Bu sohbet nerede çalışıyor",
+    "layers": "{gpu}/{total} GPU katmanı",
+    "peers": {
+      "one": "{n} eş",
+      "other": "{n} eş"
+    },
+    "verify": "doğrula",
+    "verifyHint": "Ajan dosyaları değiştirdikten sonra şunu çalıştırır: {cmd}",
+    "edits": {
+      "one": "{n} düzenleme",
+      "other": "{n} düzenleme"
+    },
+    "timeline": "Ajanın bu sohbette yaptığı dosya düzenlemeleri, en yenisi önce",
+    "undoTo": "Buraya kadar geri al",
+    "undoHint": {
+      "one": "Bu düzenlemeyi ve sonraki {n} tanesini geri alır",
+      "other": "Bu düzenlemeyi ve sonraki {n} tanesini geri alır"
+    },
+    "cantUndo": "run_command komutunun yaptıkları geri alınamaz.",
+    "escalate": "Daha büyük model",
+    "escalateHint": "Son istemi mevcut en büyük modelde yeniden dene, burada veya bir eşte",
+    "privacy": "Bu makineden çıkanlar; Gizlilik'i aç",
+    "undoHintOne": "Bu düzenlemeyi geri alır"
+  },
+  "modelTags": {
+    "thinks": "Düşünür",
+    "vision": "Görsel",
+    "loaded": "Bellekte",
+    "embeds": "Gömme"
+  },
+  "models": {
+    "modes": {
+      "none": {
+        "label": "Kapalı",
+        "hint": "Düşünmeden hemen yanıtlar"
+      },
+      "low": {
+        "label": "Hafif",
+        "hint": "Yanıtlamadan önce biraz düşünür"
+      },
+      "high": {
+        "label": "Derin",
+        "hint": "İhtiyaç duyduğu kadar düşünür"
+      }
+    },
+    "auto": "Auto",
+    "speed": "{speed} tok/s",
+    "measured": "Bu makinede ölçüldü",
+    "estimated": "Bu makinede ölçülen diğer modellerden tahmin"
+  },
+  "modelsTab": {
+    "machine": "Makine",
+    "thisMachine": "Bu makine",
+    "downloads": "İndirmeler",
+    "downloadCount": "{n} indirme",
+    "fit": {
+      "fits": {
+        "label": "Sığar",
+        "hint": "Tamamen GPU'da (veya GPU olmadan RAM'de) çalışır."
+      },
+      "tight": {
+        "label": "Sıkı",
+        "hint": "Katmanların bir kısmı CPU'da çalışır: çalışır ama daha yavaş."
+      },
+      "no": {
+        "label": "Sığmaz",
+        "hint": "Bu makinenin belleğinden büyük."
+      }
+    },
+    "noGpu": "GPU bulunamadı",
+    "vram": " VRAM",
+    "ram": " RAM",
+    "reading": "Donanım okunuyor…",
+    "free": "{total} içinden {free} boş",
+    "cores": {
+      "one": "{n} iş parçacığı",
+      "other": "{n} iş parçacığı"
+    },
+    "runsOn": {
+      "cuda": "CUDA üzerinde çalışır",
+      "vulkan": "Vulkan üzerinde çalışır",
+      "metal": "Metal üzerinde çalışır",
+      "cpu": "CPU üzerinde çalışır"
+    },
+    "wsl": "WSL içinde lair CPU'da çalışır: GPU'ya yalnızca yavaş bir emülasyonla erişilir.",
+    "ready": "Tamam: artık model listesinde.",
+    "of": "{total} içinden {done}",
+    "downloading": "{file} indiriliyor",
+    "verifying": "İndirme yayımlanan hash ile karşılaştırılıyor…",
+    "resume": "Devam et",
+    "resumeHint": "İndirilenler korunur; indirme kaldığı yerden sürer.",
+    "cancel": "İptal",
+    "dismiss": "Kapat",
+    "recommended": "Önerilen",
+    "forThis": "Bu makine için en iyisi, Hugging Face'ten",
+    "forThisHint": "Hugging Face'te trend olanlar ve lair'in kefil oldukları, bu makineye göre değerlendirilir. En iyi seçim, güvenilir bir yayıncıdan burada tamamen hızlı çalışan, 4 bit veya daha iyi en büyük modeldir.",
+    "asking": "Hugging Face'e soruluyor…",
+    "hfDown": "Şu anda Hugging Face'e ulaşılamadı.",
+    "best": "En iyi seçim",
+    "noFit": "Sığmaz",
+    "why": {
+      "fits": "bu makinede tamamen çalışır",
+      "tight": "kısmen CPU'da çalışır",
+      "fast": "burada hızlı",
+      "slow": "burada yavaş",
+      "trusted": "güvenilir yayıncı",
+      "trending": "trend",
+      "gated": "Hugging Face tokenı gerektirir",
+      "low_quant": "ağır sıkıştırılmış"
+    },
+    "search": "Hugging Face'te ara",
+    "searchPlaceholder": "Örn. qwen3, llama, mistral, gemma",
+    "searchLabel": "Hugging Face'te GGUF modelleri ara",
+    "searchHint": "Yalnızca .gguf dosyası olan depolar. Kısıtlı ve özel depolar için Hugging Face tokenı gerekir (Genel sekmesi).",
+    "nothing": "Hiçbir şey bulunamadı.",
+    "installed": "Kurulu",
+    "download": "İndir",
+    "listing": "Dosyalar listeleniyor…",
+    "noFiles": "Bu depoda .gguf modeli yok.",
+    "parts": {
+      "one": "{n} parça",
+      "other": "{n} parça"
+    },
+    "onDisk": "Bu makinede",
+    "none": "Henüz model yok. Aşağıdan birini seçin.",
+    "inMemory": "Bellekte",
+    "loadedAs": "{layers} katmanın {gpu} tanesi GPU'da, bağlam {ctx}",
+    "unload": "Bellekten çıkar",
+    "unloadHint": "Belleğini serbest bırakır; bir sohbet kullanınca yeniden yüklenir.",
+    "remove": "Sil",
+    "confirmRemove": "{model} bu makineden silinsin mi? Dosyası diskten kaldırılır.",
+    "freed": "Silindi; {size} serbest bırakıldı."
+  },
+  "pairing": {
+    "title": "Yerel ağ",
+    "lanOn": "Keşif açık: bu ağdaki lair düğümleri aşağıda görünür. Eşleştirilene kadar hiçbirine güvenilmez.",
+    "lanOff1": "Keşif kapalı. Şununla yeniden başlatın: ",
+    "lanOff2": " bu ağdaki lair düğümlerini bulmak için; yine de adresiyle bir düğümü eşleştirebilirsiniz.",
+    "seen": "Bu ağda görülenler",
+    "noneSeen": "Bu ağda henüz başka bir lair düğümü yanıt vermedi.",
+    "paired": "Eşleştirildi",
+    "pairWith": "Şununla eşleştir:",
+    "noPaired": "Bu makineyle eşleştirilmiş başka makine yok.",
+    "showCode": "Bu makineyi eşleştir",
+    "newCode": "Yeni kod",
+    "codeHint": "Bu makinenin adıyla birlikte, {left} içinde diğer makinede girin: {name}. Tek kullanımlık.",
+    "expired": "Kodun süresi doldu; yeni bir tane isteyin.",
+    "node": "Makine",
+    "nodeHint": "Bu ağda görünen adı veya host:port.",
+    "code": "Kod",
+    "pair": "Eşleştir",
+    "pairedWith": "{name} ile eşleştirildi; modelleri model@{name} olarak görünür.",
+    "forget": "Unut",
+    "confirmForget": "{name} unutulsun mu? Yeniden eşleştirene kadar bu makineyi kullanamaz.",
+    "forgot": "{name} unutuldu."
+  },
+  "scene": {
+    "webgl": "WebGL başlatılamadı: "
+  },
+  "sceneCard": {
+    "scene": "3B sahne",
+    "pause": "Duraklat",
+    "spin": "Döndür",
+    "reset": "Sıfırla",
+    "copied": "JSON kopyalandı.",
+    "copyFailed": "Kopyalanamadı.",
+    "copy": "JSON'u kopyala",
+    "exportFailed": "Dışa aktarılamadı: ",
+    "glb": ".glb indir",
+    "exit": "Çık",
+    "full": "Tam ekran",
+    "building": "Sahne oluşturuluyor…",
+    "failed": "Sahne oluşturulamadı: ",
+    "limit": "Bu sohbette {n} etkileşimli sahne sınırı. Bu sahne JSON olarak kalır; 3B görmek için yeni bir sahne isteyin.",
+    "unavailable": "Model kullanılamıyor — ",
+    "json": "JSON'u görüntüle"
+  },
+  "settings": {
+    "tabs": {
+      "general": "Genel",
+      "models": "Modeller",
+      "tailnet": "Makineler",
+      "skills": "Yetenekler",
+      "privacy": "Gizlilik",
+      "system": "Sistem"
+    },
+    "verify": "Doğrulama komutu",
+    "verifyHint": "Ajan modunda, ajan dosyaları değiştirdikten sonra çalışma alanında çalışır (örn. cargo check veya npm test). Başarısızlık düzeltilmesi için modele geri gider, en fazla 3 tur. Boş bırakmak kapatır.",
+    "egress": "Bu makineden çıkanlar",
+    "egressHint": "lair başladığından beri. Kendi tailnet makineleriniz yerel sayılır.",
+    "nothingLeft": "lair başladığından beri bu makineden hiçbir şey çıkmadı.",
+    "dest": {
+      "hub": "Hugging Face",
+      "web": "Web (arama, sayfalar)",
+      "peers": "Tailnet makineleriniz",
+      "update": "Güncelleme denetimi",
+      "skills": "Yetenek indirmeleri"
+    },
+    "requests": {
+      "one": "{n} istek",
+      "other": "{n} istek"
+    },
+    "received": "{size} alındı",
+    "audit": "Ajan denetim günlüğü",
+    "auditHint": "Ajanın çalıştırdığı her araç, sohbeti silindikten sonra da saklanır: ",
+    "auditOff": "Denetim günlüğü bu süreçte kapalı.",
+    "auditEmpty": "Ajan henüz hiçbir araç çalıştırmadı.",
+    "chat": "sohbet",
+    "settings": "Ayarlar",
+    "close": "Kapat",
+    "intro": "Değişiklikler hemen uygulanır ve sonraki başlatmalar için saklanır. Komut satırında ayarlananlar yalnızca sunucu bayrak olmadan yeniden başlatılınca değişir.",
+    "flagNote": "Komut satırında ayarlandı; sunucu bayrak olmadan yeniden başlatılana kadar geçerli.",
+    "indexSaved": "Yetenek dizini kaydedildi.",
+    "index": "Yetenek dizini",
+    "indexHint": "Gözatmak ve kurmak için yetenekleri listeleyen bir JSON bağlantısı; boşsa dizin yok.",
+    "save": "Kaydet",
+    "generalSaved": "Genel ayarlar kaydedildi.",
+    "searxng": "Web araması (SearXNG)",
+    "searxngHint": "JSON olarak yanıt verecek şekilde ayarlanmış bir SearXNG örneğine bağlantı. O olmadan ajan webde arama yapamaz.",
+    "reasoning": "Varsayılan akıl yürütme",
+    "reasoningHint": "Bir sohbet akıl yürütme düzeyi seçmediğinde kullanılır.",
+    "sandbox": "Ajan komut korumalı alanı",
+    "sandboxHint": "Ajanın çalıştırdığı kabuk komutlarını ağ erişimi olmadan çalışma alanına izole eder.",
+    "sandboxModes": {
+      "auto": {
+        "label": "Auto",
+        "hint": "mevcutsa işletim sistemi korumalı alanını kullan"
+      },
+      "strict": {
+        "label": "Katı",
+        "hint": "işletim sistemi korumalı alanı zorunlu kıl; olmadan komutları reddet"
+      },
+      "off": {
+        "label": "Kapalı",
+        "hint": "komutları doğrudan kullanıcı olarak çalıştır"
+      }
+    },
+    "sandboxActive": "Etkin · {backend}",
+    "sandboxInactive": "Etkin değil",
+    "hfToken": "Hugging Face tokenı",
+    "hfTokenHint": "Kısıtlı veya özel modeller için. Yalnızca Hugging Face'e (veya HF_ENDPOINT yansısına) gönderilir ve kaydedildikten sonra bir daha gösterilmez.",
+    "hfTokenSet": "Bir token kayıtlı; değiştirmek için yenisini yazın",
+    "hfTokenClear": "Tokenı kaldır",
+    "hfTokenCleared": "Hugging Face tokenı kaldırıldı.",
+    "memory": "Bellek",
+    "memoryOn": "Sohbetlerimi ve çalışma alanı dosyalarımı hatırla",
+    "memoryHint": "lair, sohbetlerinizi ve ajanın çalışma alanındaki belgelerini bu makinede dizinler. Ajan bunlarda arama yapabilir ve bir gömme modeliyle sohbete sorunuzla açıkça ilgili pasajlar gösterilir. Hiçbir şey bu makineden çıkmaz.",
+    "memorySaved": "Bellek ayarı kaydedildi.",
+    "memoryCount": {
+      "one": "{n} pasaj dizinlendi, {e} anlamla aranabilir",
+      "other": "{n} pasaj dizinlendi, {e} anlamla aranabilir"
+    },
+    "memoryModel": "Gömme modeli: {model}",
+    "memoryNoModel": "Henüz gömme modeli yok: bellek pasajları yalnızca kelimeleriyle bulur.",
+    "memoryGet": "Gömme modelini indir (0,4 GB)",
+    "memoryGetting": "İndiriliyor; ilerleme için Modeller sekmesine bakın.",
+    "memoryClear": "Her şeyi unut",
+    "memoryConfirm": "Belleğin tuttuğu her şey unutulsun mu? Sohbetleriniz ve dosyalarınız kalır; baştan dizinlenirler.",
+    "memoryCleared": "Bellek temizlendi.",
+    "connected": "Tailnet'e bağlı",
+    "needsLogin": "giriş gerekli",
+    "stopped": "durdu",
+    "noTailscale": "Tailscale bulunamadı",
+    "copied": "Kopyalandı",
+    "copy": "Kopyala",
+    "localOnly1": "Bu lair yalnızca şunu dinler: ",
+    "localOnly2": ", bu yüzden diğer cihazlar bu adrese henüz ulaşamaz. Şununla yeniden başlatın: ",
+    "localOnly3": " (veya tailnet IP'siyle) açmak için.",
+    "openAnywhere": "Bu lair'i kullanmak için bu adresi tailnetinizdeki herhangi bir cihazda açın.",
+    "run1": "Şunu çalıştırın: ",
+    "run2": " bu makinede, sonra bu sekmeyi yeniden açın.",
+    "noSocket": "tailscaled soketi var ama yanıt vermedi. Çalışıyor mu?",
+    "install1": "Tailscale'i kurun (tailscale.com/download) ve şunu çalıştırın: ",
+    "install2": " makinelerinizi birleştirmek ve aralarında model paylaşmak için.",
+    "tailSaved": "Tailnet ayarları kaydedildi.",
+    "trust": "Tailnet makinelerine güven",
+    "trustOn": "Tailnetinizden gelen herkes token olmadan girer. Herkesten token istemek için kapatın.",
+    "trustOff": "Yalnızca sunucu token kullanıyorsa önemlidir (--token); şu anda açık.",
+    "nodeName": "Bu düğümün adı",
+    "nodeNameHint": "Diğer düğümlerin onu keşifte nasıl gördüğü ve arayüzün modellerini nasıl adlandırdığı.",
+    "peers": "Elle eklenen eşler",
+    "peersHint": "Her satıra bir adres, host:port biçiminde; Tailscale dışındaki makineler de buraya eklenebilir.",
+    "flagPeers": "Ayrıca komut satırından: ",
+    "discovered": "Bulunan düğümler",
+    "noneDiscovered": "Başka bir tailnet düğümü lair olarak yanıt vermedi.",
+    "noModels": "model yok",
+    "nModels": {
+      "one": "{n} model: {list}",
+      "other": "{n} model: {list}"
+    },
+    "server": "Bu sunucu",
+    "version": "Sürüm",
+    "token": "Erişim tokenı",
+    "on": "açık",
+    "off": "kapalı (yerel ağ)",
+    "workspace": "Ajan çalışma alanı",
+    "models": "Modeller",
+    "thinks": "akıl yürütür",
+    "vision": "görselleri görür",
+    "loaded": "bellekte",
+    "noGguf": "Bu makinede .gguf modeli bulunamadı.",
+    "visionHint1": "Görsel eklemek için bir görsel model kullanın (Qwen2.5-VL, Gemma 3, SmolVLM…) ve şu dosyayı tutun: ",
+    "visionHint2": " modelle aynı klasörde.",
+    "flags1": "Bağlantı noktası, bağlam ve GPU, lair'i başlatan komutla seçilir; şuna bakın: ",
+    "flags2": " geri kalanı için.",
+    "language": "Dil",
+    "languageSystem": "Sistem varsayılanı",
+    "languageHint": "Hemen uygulanır ve bu tarayıcıda saklanır."
+  },
+  "sidebar": {
+    "rename": "{title} öğesini yeniden adlandır",
+    "close": "Kenar çubuğunu daralt",
+    "chats": "Sohbetler",
+    "newChat": "Yeni sohbet",
+    "search": "Sohbetlerde ara",
+    "newTitle": "Yeni başlık",
+    "untitled": "Başlıksız",
+    "confirmDelete": "{title} silmeyi onayla",
+    "delete": "{title} öğesini sil",
+    "deleteQ": "Silinsin mi?",
+    "none": "“{query}” için hiçbir şey bulunamadı.",
+    "empty": "Yerel sohbetleriniz burada görünür.",
+    "settings": "Ayarlar",
+    "nodeHint": "Bu makinedeki donanım ve modeller",
+    "theme": {
+      "system": "Tema: Sistem (Koyu'ya geç)",
+      "dark": "Tema: Koyu (Açık'a geç)",
+      "light": "Tema: Açık (Sistem'e geç)"
+    },
+    "backend": {
+      "cuda": "CUDA",
+      "vulkan": "Vulkan",
+      "metal": "Metal",
+      "cpu": "CPU"
+    },
+    "mode": "Mod",
+    "chat": "Sohbet",
+    "code": "Kod",
+    "chatHint": "Bir modelle konuş, araç yok",
+    "newThread": "Yeni konu",
+    "places": "Yönet",
+    "results": "Sonuçlar",
+    "groups": {
+      "today": "Bugün",
+      "yesterday": "Dün",
+      "week": "Son 7 gün",
+      "older": "Daha eski"
+    },
+    "emptyCode": "Kodlama konularınız burada görünür.",
+    "inMemory": "{model} bellekte",
+    "noModel": "Bellekte model yok",
+    "codeHint": "Modelin araçları kullanmasına izin verir: çalışma alanı dosyaları, kabuk, web ve sohbetleriniz. Riskli eylemler önce sizden onay ister."
+  },
+  "skillEditor": {
+    "edit": "“{name}” öğesini düzenle",
+    "newSkill": "Yeni yetenek",
+    "builtinHint": "Kaydetmek, yerleşik olanın yerine geçen kendi kopyanızı oluşturur; kopyayı silmek orijinali geri getirir.",
+    "name": "Ad",
+    "description": "Açıklama",
+    "descPlaceholder": "Ne yaptığına dair tek cümle",
+    "when": "Tetikleyici kelimeler, virgülle ayrılmış (boş: yeteneğin adı)",
+    "whenPlaceholder": "pirate, arr",
+    "instructions": "Model için talimatlar",
+    "editBtn": "Düzenle",
+    "preview": "Önizleme",
+    "empty": "*Henüz talimat yok.*",
+    "saving": "Kaydediliyor…",
+    "save": "Kaydet",
+    "cancel": "İptal"
+  },
+  "skills": {
+    "triggers": "Tetikleyiciler: {words}",
+    "origin": {
+      "builtin": "Yerleşik",
+      "extra": "Ek klasör",
+      "created": "Burada oluşturuldu",
+      "installed": "Kuruldu"
+    },
+    "turnOff": "Kapat",
+    "turnOn": "Aç",
+    "edit": "Düzenle",
+    "delete": "Sil",
+    "none": "Henüz yetenek yok. Bir .zip içe aktarın, bağlantıdan kurun veya burada oluşturun.",
+    "newSkill": "Yeni yetenek",
+    "zip": "Bu bilgisayardan .zip içe aktar",
+    "sending": "Yükleniyor…",
+    "choose": "Dosya seç…",
+    "import": "İçe aktar",
+    "zipHint": "SKILL.md içeren (veya skill.json ve prompt.md içeren) bir .zip dosyası.",
+    "imported": "“{name}” zip'ten içe aktarıldı.",
+    "indexFailed": "Dizin okunamadı: ",
+    "installed": "“{name}” kuruldu.",
+    "fromUrl": "Bağlantıdan kur",
+    "urlPlaceholder": "https://github.com/you/skills/tree/main/my-skill",
+    "installing": "Kuruluyor…",
+    "install": "Kur",
+    "update": "Güncelle",
+    "urlHint": "Bir .zip, bir GitHub klasörü veya SKILL.md içeren bir klasörün bağlantısını kabul eder. Yalnızca SKILL.md okunur; betikler asla çalıştırılmaz.",
+    "noIndex1": "Yetenek listesine göz atmak için yukarıdaki dizini ayarlayın (veya lair'i şununla başlatın: ",
+    "noIndex2": ").",
+    "emptyIndex": "Dizin hiçbir yetenek listelemiyor."
+  },
+  "toolCard": {
+    "pending": "Sizi bekliyor",
+    "running": "Çalışıyor",
+    "ok": "Tamam",
+    "error": "Başarısız",
+    "denied": "Reddedildi",
+    "awaiting": "Eylem onay bekliyor",
+    "allow": "İzin ver",
+    "always": "Bu sohbette her zaman",
+    "deny": "Reddet",
+    "less": "Daha az göster",
+    "all": "Tümünü göster",
+    "undo": {
+      "one": "Bunu ve sonraki {n} düzenlemeyi geri al",
+      "other": "Bunu ve sonraki {n} düzenlemeyi geri al"
+    },
+    "undoOne": "Bu düzenlemeyi geri al"
+  },
+  "tools": {
+    "list_dir": "Klasörü listele",
+    "read_file": "Dosyayı oku",
+    "write_file": "Dosyaya yaz",
+    "edit_file": "Dosyayı düzenle",
+    "delete_file": "Dosyayı sil",
+    "run_command": "Komut çalıştır",
+    "web_search": "Webde ara",
+    "fetch_url": "Sayfayı aç",
+    "search_conversations": "Sohbetlerde ara",
+    "search_memory": "Bellekte ara",
+    "read_conversation": "Sohbeti oku",
+    "list_skills": "Yetenekleri listele",
+    "save_skill": "Yeteneği kaydet",
+    "update_plan": "Plan",
+    "verify": "Doğrula"
+  },
+  "turns": {
+    "attached": "Belge iletiye eklendi",
+    "loading": "Yükleniyor ",
+    "preparing": "Yanıt hazırlanıyor",
+    "skill": "Yetenek kullanılıyor",
+    "sources": "Kaynaklar",
+    "thinking": "Düşünüyor",
+    "thought": "{s} sn düşündü",
+    "reasoning": "Akıl yürütme",
+    "copy": "Kopyala",
+    "copied": "Kopyalandı",
+    "code": "kod"
+  }
+}

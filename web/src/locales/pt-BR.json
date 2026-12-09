@@ -1,0 +1,614 @@
+{
+  "api": {
+    "badToken": "Esse token não abre este servidor.",
+    "lost": "a conexão caiu",
+    "answered": "O servidor respondeu {status}."
+  },
+  "app": {
+    "offline": "O servidor lair não respondeu",
+    "offlineHint1": "Confira se o ",
+    "offlineHint2": " está rodando nesta máquina e tente de novo.",
+    "retry": "Reconectar",
+    "expired": "O token deixou de valer. Entre de novo."
+  },
+  "chat": {
+    "failed": "Não foi possível responder: ",
+    "lost": "A conexão com o lair caiu. O que já foi gerado está salvo; esperando o servidor voltar…",
+    "gone": "O lair não voltou a responder. Confira se o servidor está rodando e recarregue a página.",
+    "openSidebar": "Abrir barra lateral",
+    "newChat": "Nova conversa",
+    "chose": "O Auto escolheu {model}: {why}.",
+    "recalled": "Lembrado de {source}",
+    "undone": "Desfeitas as edições do agente em {paths}.",
+    "undoFailed": "O desfazer parou: ",
+    "noBigger": "Nenhum modelo de chat é maior que {model}.",
+    "localModels": {
+      "one": "{n} modelo local",
+      "other": "{n} modelos locais",
+      "many": "{n} modelos locais"
+    },
+    "nodes": {
+      "one": "{n} nó tailnet",
+      "other": "{n} nós tailnet",
+      "many": "{n} nós tailnet"
+    },
+    "threads": {
+      "one": "{n} thread",
+      "other": "{n} threads",
+      "many": "{n} threads"
+    },
+    "backend": {
+      "cuda": "CUDA",
+      "vulkan": "Vulkan",
+      "metal": "Metal",
+      "cpu": "CPU"
+    },
+    "hardwareSummary": "Resumo do hardware",
+    "greeting": {
+      "morning": "Bom dia",
+      "afternoon": "Boa tarde",
+      "evening": "Boa noite"
+    },
+    "suggestionsLabel": "Sugestões",
+    "breadcrumb": "Navegação",
+    "suggestions": {
+      "summarize": {
+        "label": "Resumir um documento",
+        "hint": "Anexe um PDF ou arquivo de texto e veja os pontos principais.",
+        "prompt": "Resuma o documento anexado em cinco tópicos e depois liste o que precisa de uma decisão."
+      },
+      "recall": {
+        "label": "Retomar uma conversa",
+        "hint": "Digite @ para trazer uma conversa anterior.",
+        "prompt": "Resuma o que decidimos em @ "
+      },
+      "compare": {
+        "label": "Comparar os modelos daqui",
+        "hint": "Qual modelo instalado serve para programar e qual serve para respostas rápidas.",
+        "prompt": "Qual modelo instalado nesta máquina é melhor para código vs respostas rápidas, e por quê?"
+      }
+    }
+  },
+  "code": {
+    "workspace": "Workspace",
+    "copyPath": "Copiar caminho",
+    "copied": "Caminho copiado",
+    "changes": "Alterações",
+    "clean": "Nenhuma alteração sem commit",
+    "edits": "Edições do agente",
+    "noEdits": "Os arquivos que o agente alterar nesta conversa aparecem aqui, prontos para desfazer.",
+    "show": "Mostrar workspace",
+    "hide": "Ocultar workspace",
+    "newThread": "Nova conversa",
+    "empty": "O que vamos construir em {folder}?",
+    "emptyNoFolder": "O que vamos construir?",
+    "placeholder": "Peça uma mudança, uma correção ou uma explicação, ou digite @ para citar uma conversa...",
+    "working": "Trabalhando",
+    "workedFor": "Trabalhou por {time}",
+    "seconds": "{s}s",
+    "minutes": "{m}min {s}s",
+    "suggestions": {
+      "map": {
+        "label": "Mapear este projeto",
+        "hint": "Um tour pelas pastas, pontos de entrada e módulos principais.",
+        "prompt": "Leia os arquivos do workspace e explique como este projeto está organizado: pontos de entrada, módulos principais e como eles se conectam."
+      },
+      "review": {
+        "label": "Revisar as alterações",
+        "hint": "Procure bugs e código arriscado nas edições sem commit.",
+        "prompt": "Veja os arquivos alterados no workspace desde o último commit e revise-os em busca de bugs, código arriscado e testes faltando."
+      },
+      "tests": {
+        "label": "Rodar os testes",
+        "hint": "Descubra como o projeto se testa, rode e corrija o que falhar.",
+        "prompt": "Descubra como este projeto roda os testes, rode-os e corrija o que falhar."
+      }
+    },
+    "diffstat": {
+      "one": "{added} linhas adicionadas e {removed} removidas em {n} arquivo",
+      "many": "{added} linhas adicionadas e {removed} removidas em {n} arquivos",
+      "other": "{added} linhas adicionadas e {removed} removidas em {n} arquivos"
+    },
+    "steps": {
+      "one": "{n} passo",
+      "many": "{n} passos",
+      "other": "{n} passos"
+    }
+  },
+  "composer": {
+    "remove": "Remover {name}",
+    "imagesDropped": "Esse modelo não enxerga imagens; elas foram tiradas da mensagem.",
+    "noVision": "Esse modelo não enxerga imagens. Escolha um modelo de visão (com o mmproj ao lado do .gguf).",
+    "accepted": "Aceito documentos de texto, código, .pdf e imagens.",
+    "tooMany": "Até {n} anexos por mensagem.",
+    "drop": "Solte arquivos para anexar",
+    "cite": "Citar conversa",
+    "placeholder": "Pergunte algo, solte arquivos ou digite @ para citar uma conversa...",
+    "message": "Mensagem",
+    "attach": "Anexar arquivo",
+    "attachVision": "Anexar documento ou imagem (ou cole / arraste aqui)",
+    "attachDoc": "Anexar documento: texto, código, .pdf (ou arraste aqui)",
+    "stop": "Parar resposta",
+    "send": "Enviar"
+  },
+  "controls": {
+    "model": "Modelo",
+    "reasoningOf": ", raciocínio {mode}",
+    "modelAndReasoning": "Modelo e raciocínio",
+    "on": "Em {node}",
+    "here": "Esta máquina",
+    "reasoning": "Raciocínio",
+    "more": "Gerenciar e baixar modelos…",
+    "used": "{used} de {size} tokens de contexto usados",
+    "autoHint": "o lair escolhe a cada mensagem: o maior modelo que está rápido agora, aqui ou nas suas outras máquinas"
+  },
+  "gate": {
+    "ask": "Token de acesso necessário",
+    "sub": "Informe o token configurado neste servidor lair para continuar.",
+    "placeholder": "Cole o token de acesso",
+    "enter": "Entrar",
+    "hint1": "Definido por ",
+    "hint2": " ou ",
+    "hint3": " ao iniciar o lair."
+  },
+  "hud": {
+    "hud": "Onde esta conversa roda",
+    "layers": "{gpu}/{total} camadas na GPU",
+    "peers": {
+      "one": "{n} peer",
+      "other": "{n} peers",
+      "many": "{n} peers"
+    },
+    "verify": "verificar",
+    "verifyHint": "Depois que o agente muda arquivos, roda: {cmd}",
+    "edits": {
+      "one": "{n} edição",
+      "other": "{n} edições",
+      "many": "{n} edições"
+    },
+    "timeline": "Edições de arquivos que o agente fez nesta conversa, da mais nova à mais antiga",
+    "undoTo": "Desfazer até aqui",
+    "undoHint": {
+      "one": "Reverte esta edição e a {n} depois dela",
+      "other": "Reverte esta edição e as {n} depois dela",
+      "many": "Reverte esta edição e as {n} depois dela"
+    },
+    "cantUndo": "O que o run_command fez não dá para desfazer.",
+    "escalate": "Modelo maior",
+    "escalateHint": "Tenta a última pergunta de novo no maior modelo disponível, aqui ou num peer",
+    "privacy": "O que saiu desta máquina; abre Privacidade",
+    "undoHintOne": "Reverte esta edição"
+  },
+  "modelTags": {
+    "thinks": "Pensa",
+    "vision": "Visão",
+    "loaded": "Na memória",
+    "embeds": "Embeddings"
+  },
+  "models": {
+    "modes": {
+      "none": {
+        "label": "Desligado",
+        "hint": "Responde direto, sem pensar"
+      },
+      "low": {
+        "label": "Leve",
+        "hint": "Pensa um pouco antes de responder"
+      },
+      "high": {
+        "label": "Profundo",
+        "hint": "Pensa o quanto precisar"
+      }
+    },
+    "auto": "Auto",
+    "speed": "{speed} tok/s",
+    "measured": "Medido nesta máquina",
+    "estimated": "Estimado a partir de outros modelos medidos nesta máquina"
+  },
+  "modelsTab": {
+    "machine": "Máquina",
+    "thisMachine": "Esta máquina",
+    "downloads": "Downloads",
+    "downloadCount": "{n} downloads",
+    "fit": {
+      "fits": {
+        "label": "Cabe",
+        "hint": "Roda inteiro na GPU (ou na RAM, sem GPU)."
+      },
+      "tight": {
+        "label": "Apertado",
+        "hint": "Roda com parte das camadas na CPU: funciona, mais devagar."
+      },
+      "no": {
+        "label": "Não cabe",
+        "hint": "Maior que a memória desta máquina."
+      }
+    },
+    "noGpu": "Sem GPU detectada",
+    "vram": " de VRAM",
+    "ram": " de RAM",
+    "reading": "Lendo o hardware…",
+    "free": "{free} livres de {total}",
+    "cores": {
+      "one": "{n} thread",
+      "other": "{n} threads",
+      "many": "{n} threads"
+    },
+    "runsOn": {
+      "cuda": "Roda em CUDA",
+      "vulkan": "Roda em Vulkan",
+      "metal": "Roda em Metal",
+      "cpu": "Roda na CPU"
+    },
+    "wsl": "Dentro do WSL, onde o lair roda na CPU: a GPU só é alcançada por uma emulação lenta.",
+    "ready": "Pronto: já aparece na lista de modelos.",
+    "of": "{done} de {total}",
+    "downloading": "Baixando {file}",
+    "verifying": "Conferindo o download com o hash publicado…",
+    "resume": "Continuar",
+    "resumeHint": "O que já foi baixado fica guardado; o download continua de onde parou.",
+    "cancel": "Cancelar",
+    "dismiss": "Dispensar",
+    "recommended": "Recomendado",
+    "forThis": "Melhores para esta máquina, do Hugging Face",
+    "forThisHint": "O que está em alta no Hugging Face e o que o lair recomenda, avaliados para esta máquina. A melhor escolha é o maior modelo de um publicador confiável que roda inteiro aqui, rápido, com 4 bits ou mais.",
+    "asking": "Consultando o Hugging Face…",
+    "hfDown": "Não foi possível falar com o Hugging Face agora.",
+    "best": "Melhor escolha",
+    "noFit": "Não cabe",
+    "why": {
+      "fits": "roda inteiro nesta máquina",
+      "tight": "roda em parte na CPU",
+      "fast": "rápido aqui",
+      "slow": "lento aqui",
+      "trusted": "publicador confiável",
+      "trending": "em alta",
+      "gated": "precisa de token do Hugging Face",
+      "low_quant": "muito comprimido"
+    },
+    "search": "Buscar no Hugging Face",
+    "searchPlaceholder": "Ex.: qwen3, llama, mistral, gemma",
+    "searchLabel": "Buscar modelos GGUF no Hugging Face",
+    "searchHint": "Só repositórios com arquivos .gguf. Repositórios restritos ou privados precisam de um token do Hugging Face (aba Geral).",
+    "nothing": "Nada encontrado.",
+    "installed": "Instalado",
+    "download": "Baixar",
+    "listing": "Listando arquivos…",
+    "noFiles": "Nenhum modelo .gguf neste repositório.",
+    "parts": {
+      "one": "{n} parte",
+      "other": "{n} partes",
+      "many": "{n} partes"
+    },
+    "onDisk": "Nesta máquina",
+    "none": "Nenhum modelo ainda. Escolha um abaixo.",
+    "inMemory": "Na memória",
+    "loadedAs": "{gpu} de {layers} camadas na GPU, contexto {ctx}",
+    "unload": "Descarregar",
+    "unloadHint": "Libera a memória; ele carrega de novo quando uma conversa usar.",
+    "remove": "Apagar",
+    "confirmRemove": "Apagar {model} desta máquina? O arquivo é removido do disco.",
+    "freed": "Apagado; {size} liberados."
+  },
+  "pairing": {
+    "title": "Rede local",
+    "lanOn": "A descoberta está ligada: os nós lair desta rede aparecem abaixo. Nenhum é confiável antes de parear.",
+    "lanOff1": "A descoberta está desligada. Reinicie com ",
+    "lanOff2": " para achar nós lair nesta rede; ainda dá para parear com um pelo endereço.",
+    "seen": "Vistos nesta rede",
+    "noneSeen": "Nenhum outro nó lair respondeu nesta rede ainda.",
+    "paired": "Pareadas",
+    "pairWith": "Parear com",
+    "noPaired": "Nenhuma máquina está pareada com esta.",
+    "showCode": "Parear esta máquina",
+    "newCode": "Novo código",
+    "codeHint": "Digite-o na outra máquina em até {left}, com o nome desta: {name}. Vale uma vez só.",
+    "expired": "O código expirou; peça um novo.",
+    "node": "Máquina",
+    "nodeHint": "O nome dela visto nesta rede, ou host:porta.",
+    "code": "Código",
+    "pair": "Parear",
+    "pairedWith": "Pareada com {name}; os modelos dela aparecem como model@{name}.",
+    "forget": "Esquecer",
+    "confirmForget": "Esquecer {name}? Ela não poderá mais usar esta máquina até parear de novo.",
+    "forgot": "{name} esquecida."
+  },
+  "scene": {
+    "webgl": "Não foi possível abrir o WebGL: "
+  },
+  "sceneCard": {
+    "scene": "Cena 3D",
+    "pause": "Pausar",
+    "spin": "Girar",
+    "reset": "Reiniciar",
+    "copied": "JSON copiado.",
+    "copyFailed": "Não foi possível copiar.",
+    "copy": "Copiar JSON",
+    "exportFailed": "Não foi possível exportar: ",
+    "glb": "Baixar .glb",
+    "exit": "Sair",
+    "full": "Tela cheia",
+    "building": "Montando a cena…",
+    "failed": "Não foi possível montar a cena: ",
+    "limit": "Limite de {n} cenas interativas nesta conversa. Esta ficou só como JSON; peça uma nova cena se quiser vê-la em 3D.",
+    "unavailable": "Modelo indisponível — ",
+    "json": "Ver JSON"
+  },
+  "settings": {
+    "tabs": {
+      "general": "Geral",
+      "models": "Modelos",
+      "tailnet": "Máquinas",
+      "skills": "Skills",
+      "privacy": "Privacidade",
+      "system": "Sistema"
+    },
+    "verify": "Comando de verificação",
+    "verifyHint": "No modo agente, roda no workspace depois que o agente muda arquivos (ex.: cargo check ou npm test). Uma falha volta para o modelo corrigir, até 3 rodadas. Vazio desliga.",
+    "egress": "O que saiu desta máquina",
+    "egressHint": "Desde que o lair iniciou. Suas próprias máquinas na tailnet contam como locais.",
+    "nothingLeft": "Nada saiu desta máquina desde que o lair iniciou.",
+    "dest": {
+      "hub": "Hugging Face",
+      "web": "Web (busca, páginas)",
+      "peers": "Suas máquinas na tailnet",
+      "update": "Checagem de atualização",
+      "skills": "Downloads de skills"
+    },
+    "requests": {
+      "one": "{n} requisição",
+      "other": "{n} requisições",
+      "many": "{n} requisições"
+    },
+    "received": "{size} recebidos",
+    "audit": "Registro de auditoria do agente",
+    "auditHint": "Toda ferramenta que o agente rodou, guardada mesmo depois que a conversa some: ",
+    "auditOff": "O registro de auditoria está desligado neste processo.",
+    "auditEmpty": "O agente ainda não rodou nenhuma ferramenta.",
+    "chat": "conversa",
+    "settings": "Configurações",
+    "close": "Fechar",
+    "intro": "Mudanças valem na hora e ficam salvas para os próximos inícios. O que veio da linha de comando só muda reiniciando o servidor sem a flag.",
+    "flagNote": "Veio da linha de comando e vale até o servidor reiniciar sem a flag.",
+    "indexSaved": "Índice de skills salvo.",
+    "index": "Índice de skills",
+    "indexHint": "Endereço de um JSON que lista skills para navegar e instalar; vazio deixa sem índice.",
+    "save": "Salvar",
+    "generalSaved": "Configurações gerais salvas.",
+    "searxng": "Busca na web (SearXNG)",
+    "searxngHint": "Endereço de uma instância SearXNG configurada para responder em JSON. Sem ela, o agente não busca na web.",
+    "reasoning": "Raciocínio padrão",
+    "reasoningHint": "Usado quando a conversa não escolhe um nível de raciocínio.",
+    "sandbox": "Sandbox de comandos do agente",
+    "sandboxHint": "Isola comandos de shell do agente dentro do workspace e sem acesso à rede.",
+    "sandboxModes": {
+      "auto": {
+        "label": "Automático",
+        "hint": "usar o sandbox do sistema quando disponível"
+      },
+      "strict": {
+        "label": "Estrito",
+        "hint": "exigir um sandbox do sistema; recusar comandos sem ele"
+      },
+      "off": {
+        "label": "Desligado",
+        "hint": "executar comandos diretamente como seu usuário"
+      }
+    },
+    "sandboxActive": "Ativo · {backend}",
+    "sandboxInactive": "Inativo",
+    "hfToken": "Token do Hugging Face",
+    "hfTokenHint": "Para modelos restritos ou privados. Enviado só para o Hugging Face (ou o espelho HF_ENDPOINT), e nunca mais exibido depois de salvo.",
+    "hfTokenSet": "Há um token salvo; digite outro para substituir",
+    "hfTokenClear": "Remover token",
+    "hfTokenCleared": "Token do Hugging Face removido.",
+    "memory": "Memória",
+    "memoryOn": "Lembrar das minhas conversas e dos arquivos do workspace",
+    "memoryHint": "O lair indexa suas conversas e os documentos do workspace do agente nesta máquina. O agente pode buscar neles e, com um modelo de embedding, a conversa recebe os trechos claramente relacionados à sua pergunta. Nada sai desta máquina.",
+    "memorySaved": "Configuração de memória salva.",
+    "memoryCount": {
+      "one": "{n} trecho indexado, {e} buscáveis por significado",
+      "other": "{n} trechos indexados, {e} buscáveis por significado",
+      "many": "{n} trechos indexados, {e} buscáveis por significado"
+    },
+    "memoryModel": "Modelo de embedding: {model}",
+    "memoryNoModel": "Ainda sem modelo de embedding: a memória encontra trechos só pelas palavras.",
+    "memoryGet": "Baixar o modelo de embedding (0,4 GB)",
+    "memoryGetting": "Baixando; acompanhe na aba Modelos.",
+    "memoryClear": "Esquecer tudo",
+    "memoryConfirm": "Esquecer tudo o que a memória guarda? Suas conversas e arquivos ficam; eles são indexados de novo do zero.",
+    "memoryCleared": "Memória apagada.",
+    "connected": "Conectado à tailnet",
+    "needsLogin": "precisa de login",
+    "stopped": "parado",
+    "noTailscale": "Tailscale não encontrado",
+    "copied": "Copiado",
+    "copy": "Copiar",
+    "localOnly1": "Este lair só escuta em ",
+    "localOnly2": ", então outros aparelhos ainda não alcançam esse endereço. Reinicie com ",
+    "localOnly3": " (ou com o IP da tailnet) para abrir.",
+    "openAnywhere": "Abra esse endereço em qualquer aparelho da sua tailnet para usar este lair.",
+    "run1": "Rode ",
+    "run2": " nesta máquina e reabra esta aba.",
+    "noSocket": "O socket do tailscaled existe, mas não respondeu. Ele está rodando?",
+    "install1": "Instale o Tailscale (tailscale.com/download) e rode ",
+    "install2": " para juntar suas máquinas e compartilhar modelos entre elas.",
+    "tailSaved": "Configurações da tailnet salvas.",
+    "trust": "Confiar nas máquinas da tailnet",
+    "trustOn": "Quem chega pela sua tailnet entra sem o token. Desligue para pedir o token a todos.",
+    "trustOff": "Só faz diferença quando o servidor usa token (--token); hoje ele está aberto.",
+    "nodeName": "Nome deste nó",
+    "nodeNameHint": "Como os outros nós o veem na descoberta e a interface nomeia os modelos dele.",
+    "peers": "Peers manuais",
+    "peersHint": "Um endereço por linha, na forma host:porta; desligados no Tailscale também podem ficar aqui.",
+    "flagPeers": "Também da linha de comando: ",
+    "discovered": "Nós descobertos",
+    "noneDiscovered": "Nenhum outro nó do tailnet respondeu com lair.",
+    "noModels": "sem modelos",
+    "nModels": {
+      "one": "{n} modelo: {list}",
+      "other": "{n} modelos: {list}",
+      "many": "{n} modelos: {list}"
+    },
+    "server": "Este servidor",
+    "version": "Versão",
+    "token": "Token de acesso",
+    "on": "ligado",
+    "off": "desligado (rede local)",
+    "workspace": "Workspace do agente",
+    "models": "Modelos",
+    "thinks": "raciocina",
+    "vision": "vê imagens",
+    "loaded": "em memória",
+    "noGguf": "Nenhum modelo .gguf encontrado nesta máquina.",
+    "visionHint1": "Para anexar imagens, use um modelo de visão (Qwen2.5-VL, Gemma 3, SmolVLM…) e deixe o arquivo ",
+    "visionHint2": " dele na mesma pasta do modelo.",
+    "flags1": "Porta, contexto e GPU são escolhidos pelo comando que inicia o lair; veja ",
+    "flags2": " para o restante.",
+    "language": "Idioma",
+    "languageSystem": "Padrão do sistema",
+    "languageHint": "Vale na hora e fica guardado neste navegador."
+  },
+  "sidebar": {
+    "rename": "Renomear {title}",
+    "close": "Recolher barra lateral",
+    "chats": "Conversas",
+    "newChat": "Nova conversa",
+    "search": "Buscar conversas",
+    "newTitle": "Novo título",
+    "untitled": "Sem título",
+    "confirmDelete": "Confirmar exclusão de {title}",
+    "delete": "Excluir {title}",
+    "deleteQ": "Excluir?",
+    "none": "Nada encontrado para “{query}”.",
+    "empty": "Suas conversas locais aparecem aqui.",
+    "settings": "Configurações",
+    "nodeHint": "Hardware e modelos desta máquina",
+    "theme": {
+      "system": "Tema: Sistema (mudar para Escuro)",
+      "dark": "Tema: Escuro (mudar para Claro)",
+      "light": "Tema: Claro (mudar para Sistema)"
+    },
+    "backend": {
+      "cuda": "CUDA",
+      "vulkan": "Vulkan",
+      "metal": "Metal",
+      "cpu": "CPU"
+    },
+    "mode": "Modo",
+    "chat": "Chat",
+    "code": "Código",
+    "chatHint": "Converse com um modelo, sem ferramentas",
+    "newThread": "Nova conversa",
+    "places": "Gerenciar",
+    "results": "Resultados",
+    "groups": {
+      "today": "Hoje",
+      "yesterday": "Ontem",
+      "week": "Últimos 7 dias",
+      "older": "Anteriores"
+    },
+    "emptyCode": "Suas conversas de código aparecem aqui.",
+    "inMemory": "{model} na memória",
+    "noModel": "Nenhum modelo na memória",
+    "codeHint": "Deixa o modelo usar ferramentas: arquivos do workspace, shell, web e suas conversas. Ações arriscadas pedem aprovação."
+  },
+  "skillEditor": {
+    "edit": "Editar “{name}”",
+    "newSkill": "Nova skill",
+    "builtinHint": "Salvar cria uma cópia sua que substitui a embutida; excluir a cópia traz a original de volta.",
+    "name": "Nome",
+    "description": "Descrição",
+    "descPlaceholder": "Uma frase sobre o que ela faz",
+    "when": "Palavras-gatilho, separadas por vírgula (vazio: o nome da skill)",
+    "whenPlaceholder": "pirata, arr",
+    "instructions": "Instruções para o modelo",
+    "editBtn": "Editar",
+    "preview": "Prévia",
+    "empty": "*Sem instruções ainda.*",
+    "saving": "Salvando…",
+    "save": "Salvar",
+    "cancel": "Cancelar"
+  },
+  "skills": {
+    "triggers": "Gatilhos: {words}",
+    "origin": {
+      "builtin": "Embutida",
+      "extra": "Pasta extra",
+      "created": "Criada aqui",
+      "installed": "Instalada"
+    },
+    "turnOff": "Desligar",
+    "turnOn": "Ligar",
+    "edit": "Editar",
+    "delete": "Excluir",
+    "none": "Nenhuma skill ainda. Importe um .zip, instale de um endereço ou crie aqui.",
+    "newSkill": "Nova skill",
+    "zip": "Importar um .zip do computador",
+    "sending": "Enviando…",
+    "choose": "Escolher arquivo…",
+    "import": "Importar",
+    "zipHint": "Um arquivo .zip contendo um SKILL.md (ou skill.json e prompt.md).",
+    "imported": "“{name}” importada do zip.",
+    "indexFailed": "Não foi possível ler o índice: ",
+    "installed": "“{name}” instalada.",
+    "fromUrl": "Instalar de um endereço",
+    "urlPlaceholder": "https://github.com/você/skills/tree/main/minha-skill",
+    "installing": "Instalando…",
+    "install": "Instalar",
+    "update": "Atualizar",
+    "urlHint": "Aceita um .zip, uma pasta do GitHub ou o endereço de uma pasta com um SKILL.md. Só o SKILL.md é lido; scripts nunca rodam.",
+    "noIndex1": "Para navegar por uma lista de skills, configure o índice aqui acima (ou inicie o lair com ",
+    "noIndex2": ").",
+    "emptyIndex": "O índice não lista nenhuma skill."
+  },
+  "toolCard": {
+    "pending": "Aguardando você",
+    "running": "Executando",
+    "ok": "Feito",
+    "error": "Falhou",
+    "denied": "Negado",
+    "awaiting": "Ação aguardando aprovação",
+    "allow": "Permitir",
+    "always": "Sempre nesta conversa",
+    "deny": "Negar",
+    "less": "Ver menos",
+    "all": "Ver tudo",
+    "undo": {
+      "one": "Desfazer esta e mais {n} edição depois",
+      "other": "Desfazer esta e mais {n} edições depois",
+      "many": "Desfazer esta e mais {n} edições depois"
+    },
+    "undoOne": "Desfazer esta edição"
+  },
+  "tools": {
+    "list_dir": "Listar pasta",
+    "read_file": "Ler arquivo",
+    "write_file": "Escrever arquivo",
+    "edit_file": "Editar arquivo",
+    "delete_file": "Apagar arquivo",
+    "run_command": "Rodar comando",
+    "web_search": "Buscar na web",
+    "fetch_url": "Abrir página",
+    "search_conversations": "Buscar conversas",
+    "search_memory": "Buscar na memória",
+    "read_conversation": "Ler conversa",
+    "list_skills": "Listar skills",
+    "save_skill": "Salvar skill",
+    "update_plan": "Plano",
+    "verify": "Verificar"
+  },
+  "turns": {
+    "attached": "Documento anexado à mensagem",
+    "loading": "Carregando ",
+    "preparing": "Preparando a resposta",
+    "skill": "Skill ativada",
+    "sources": "Fontes",
+    "thinking": "Pensando",
+    "thought": "Pensou por {s} s",
+    "reasoning": "Raciocínio",
+    "copy": "Copiar",
+    "copied": "Copiado",
+    "code": "código"
+  }
+}

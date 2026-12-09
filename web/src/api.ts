@@ -1,9 +1,6 @@
-import { pick } from "./i18n";
+import { fmt, messages } from "./i18n";
 
-const T = pick({
-  en: { badToken: "That token doesn't open this server.", lost: "the connection dropped", answered: (s: number) => `The server answered ${s}.` },
-  pt: { badToken: "Esse token não abre este servidor.", lost: "a conexão caiu", answered: (s: number) => `O servidor respondeu ${s}.` },
-});
+const T = messages("api");
 /**
  * `node` is the peer machine the model runs on; absent for this one.
  * `size` is the file's bytes and `ctx` the context it runs with. `quant`, `family` and `params` come from
@@ -117,6 +114,28 @@ export type MemoryHit = { source: "chat" | "file"; ref: string; title: string; t
 /** What memory holds; `model` is the embedding model in use, `suggested` the one to download when there is none. */
 export type MemoryStatus = { enabled: boolean; pieces: number; embedded: number; model: string | null; suggested: { repo: string; file: string } };
 
+/** One undoable file edit by the agent: `call` is the tool call's id, `created` means undo removes the file,
+ *  `ago` is seconds since it and `lines` the lines it added (negative: removed). */
+export type Edit = { call: string; tool: string; path: string; created: boolean; ago: number; lines: number };
+/** What left this machine since lair started, per destination; `badge` reads like `⛨ local` or `↑ hub 1.2 GB`,
+ *  `left` is set once something went beyond the user's own machines. */
+export type Egress = { badge: string; left: boolean; tally: { name: string; requests: number; bytes: number }[] };
+/** The HUD: this node, its memory use (`VRAM 5.0/8.0 GB`), the models in its memory and the peers online. */
+export type Status = { node: string; memory: string | null; loaded: LoadedModel[]; peers: number; verify: string | null; egress: Egress };
+/** `GET /lair/v1/workspace`: the agent's folder; `branch` is null outside a git checkout, and the counts are
+ *  the lines added and removed over `files` changed files since the last commit. */
+export type WorkspaceInfo = { path: string; branch: string | null; added: number; removed: number; files: number };
+/** One tool the agent ran, from `<data>/audit.jsonl`; `at` is Unix seconds. */
+export type AuditEntry = { at: number; conv: string; tool: string; subject: string; arguments: unknown; status: ToolStatus; sandbox?: string };
+
+/** `GET /lair/v1/pair`: LAN discovery (`--lan`) and the nodes paired with this one; never their secrets. */
+export type Pairing = {
+  lan: boolean;
+  name: string;
+  seen: { name: string; addr: string; paired: boolean }[];
+  paired: { name: string; addr: string }[];
+};
+
 /** Who a node on the tailnet says it is. */
 export type NodeInfo = { name: string; version: string; models: ModelInfo[]; active?: number };
 
@@ -137,6 +156,8 @@ export type Config = Partial<{
   hfToken: string | boolean;
   memory: boolean;
   sandbox: SandboxMode;
+  /** Shell command run after the agent changes files; a failure goes back to the model. */
+  verify: string;
 }>;
 export type Settings = {
   saved: Config;
@@ -179,7 +200,7 @@ async function check(r: Response): Promise<Response> {
   if (r.status === 401) throw new AuthError(T.badToken);
   if (!r.ok) {
     const body = await r.json().catch(() => null);
-    throw new Error(body?.error?.message ?? T.answered(r.status));
+    throw new Error(body?.error?.message ?? fmt(T.answered, { status: String(r.status) }));
   }
   return r;
 }
@@ -266,6 +287,16 @@ export function client(token: string) {
     update: (id: string, c: Partial<Pick<Conversation, "title" | "model" | "effort" | "agent">>) =>
       send<Conversation>("PATCH", conv(id), c),
     remove: (id: string) => send<void>("DELETE", conv(id)),
+    /** The agent's undoable file edits in this conversation, oldest first. */
+    checkpoints: (id: string) => get<Edit[]>(`${conv(id)}/checkpoints`),
+    /** Reverts the last `n` file edits, newest first; `error` says why it stopped early. */
+    undo: (id: string, n: number) => send<{ undone: Edit[]; error: string | null }>("POST", `${conv(id)}/undo`, { n }),
+    /** The biggest chat model past `model`, here or on a peer; throws when there is none. */
+    escalate: (model: string) => get<{ model: string }>(`/lair/v1/escalate?model=${encodeURIComponent(model)}`),
+    status: () => get<Status>("/lair/v1/status"),
+    workspace: () => get<WorkspaceInfo>("/lair/v1/workspace"),
+    /** The newest `n` tool calls the agent made, newest first; `path` is null when the log is off. */
+    audit: (n = 50) => get<{ path: string | null; entries: AuditEntry[] }>(`/lair/v1/audit?n=${n}`),
     /** Answers a tool call that is waiting for the user. */
     approve: (callId: string, d: { allow: boolean; always?: boolean }) =>
       send<void>("POST", `/lair/v1/approvals/${encodeURIComponent(callId)}`, d),
@@ -281,6 +312,13 @@ export function client(token: string) {
     uploadSkill: (file: File) => upload<Skill>("/lair/v1/skills/upload", one("file", file)),
     skillsIndex: () => get<{ configured: boolean; skills: { entry: IndexEntry; installed: boolean }[] }>("/lair/v1/skills/index"),
 
+
+    pairing: () => get<Pairing>("/lair/v1/pair"),
+    /** A one-time code for the other node; `expires_in` is in seconds. */
+    pairCode: () => send<{ code: string; name: string; expires_in: number }>("POST", "/lair/v1/pair/code", {}),
+    /** Sends `code` to `node` (a name seen on the LAN, or host:port); answers its name. */
+    pair: (code: string, node: string) => send<{ name: string }>("POST", "/lair/v1/pair", { code, node }),
+    forgetPair: (name: string) => send<void>("DELETE", `/lair/v1/pair/${encodeURIComponent(name)}`),
 
     settings: () => get<Settings>("/lair/v1/settings"),
     /** Changes the named settings; `""` clears one, the others stay. */

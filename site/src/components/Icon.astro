@@ -1,7 +1,7 @@
 ---
 export type IconName =
   | "mark" | "gh" | "copy" | "check" | "arrow" | "chip" | "swap" | "term" | "mesh"
-  | "bot" | "shield" | "eye" | "lock" | "hand" | "box" | "seal" | "sun" | "moon";
+  | "bot" | "shield" | "eye" | "lock" | "hand" | "box" | "seal" | "sun" | "moon" | "globe" | "close";
 
 interface Props {
   name: IconName;
@@ -10,4 +10,4 @@ interface Props {
 }
 const { name, size = 18, class: className } = Astro.props;
 ---
-<svg class={className} width={size} height={size} aria-hidden="true"><use href={`#${name}`} /></svg>
+<svg class:list={[className, { fwd: name === "arrow" }]} width={size} height={size} aria-hidden="true"><use href={`#${name}`} /></svg>

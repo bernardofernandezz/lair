@@ -72,7 +72,7 @@ test("parseScene rejects oversized and malformed scenes", () => {
 });
 
 test("the example in the 3D skill's prompt is a scene this schema accepts", () => {
-  const prompt = readFileSync(new URL("../../skills/3d/prompt.md", import.meta.url), "utf8");
+  const prompt = readFileSync(new URL("../../skills/3d/SKILL.md", import.meta.url), "utf8");
   const example = prompt.slice(prompt.indexOf("## Exemplo"));
   const bodies = [...example.matchAll(/```scene\n([\s\S]*?)```/g)].map((m) => m[1]);
   expect(bodies.length).toBeGreaterThanOrEqual(3);

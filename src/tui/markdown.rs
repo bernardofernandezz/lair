@@ -9,7 +9,7 @@ use ratatui::text::{Line, Span};
 use unicode_width::UnicodeWidthChar;
 
 use super::theme::{
-    self, CORAL, GOLD, INK, LAVENDER, MINT, MUTED, RULE, SUBTEXT, SURFACE, SURFACE_HI, TEAL, TEAL_BRIGHT,
+    self, ACCENT, ACCENT_BRIGHT, ACCENT_SOFT, DANGER, INK, MUTED, OK, RULE, SUBTEXT, SURFACE, SURFACE_HI, WARN,
 };
 
 /// Renders Markdown `src` into styled, wrapped Ratatui lines fitting within `width` columns,
@@ -82,15 +82,15 @@ pub fn render_markdown(src: &str, width: usize, left_pad: usize) -> Vec<Line<'st
         // Headings (# .. ####)
         if let Some((level, rest)) = parse_heading(trimmed) {
             let (base_style, marker) = match level {
-                1 => (Style::default().fg(TEAL_BRIGHT).add_modifier(Modifier::BOLD), "▎ "),
-                2 => (Style::default().fg(LAVENDER).add_modifier(Modifier::BOLD), ""),
+                1 => (Style::default().fg(ACCENT_BRIGHT).add_modifier(Modifier::BOLD), "▎ "),
+                2 => (Style::default().fg(ACCENT_SOFT).add_modifier(Modifier::BOLD), ""),
                 3 => (Style::default().fg(INK).add_modifier(Modifier::BOLD), ""),
                 _ => (Style::default().fg(SUBTEXT).add_modifier(Modifier::BOLD), ""),
             };
             let first = if marker.is_empty() {
                 vec![Span::raw(pad.clone())]
             } else {
-                vec![Span::raw(pad.clone()), Span::styled(marker, Style::default().fg(TEAL))]
+                vec![Span::raw(pad.clone()), Span::styled(marker, Style::default().fg(ACCENT))]
             };
             let cont = vec![Span::raw(" ".repeat(left_pad + marker.chars().count()))];
             let spans = parse_inline(rest, base_style);
@@ -104,7 +104,7 @@ pub fn render_markdown(src: &str, width: usize, left_pad: usize) -> Vec<Line<'st
             let body = rest.strip_prefix(' ').unwrap_or(rest);
             let style = Style::default().fg(SUBTEXT).add_modifier(Modifier::ITALIC);
             let spans = parse_inline(body, style);
-            let prefix = vec![Span::raw(pad.clone()), Span::styled("│ ", Style::default().fg(theme::VIOLET))];
+            let prefix = vec![Span::raw(pad.clone()), Span::styled("│ ", Style::default().fg(theme::ACCENT_DIM))];
             out.extend(wrap_spans(spans, width, prefix.clone(), prefix));
             i += 1;
             continue;
@@ -119,7 +119,7 @@ pub fn render_markdown(src: &str, width: usize, left_pad: usize) -> Vec<Line<'st
                 _ => "▪ ",
             };
             let lead = " ".repeat(left_pad + depth * 2);
-            let first = vec![Span::raw(lead.clone()), Span::styled(bullet, Style::default().fg(TEAL))];
+            let first = vec![Span::raw(lead.clone()), Span::styled(bullet, Style::default().fg(ACCENT))];
             let cont = vec![Span::raw(format!("{lead}  "))];
             let spans = parse_inline(rest, theme::ink());
             out.extend(wrap_spans(spans, width, first, cont));
@@ -133,7 +133,7 @@ pub fn render_markdown(src: &str, width: usize, left_pad: usize) -> Vec<Line<'st
             let lead = " ".repeat(left_pad + depth * 2);
             let num_str = format!("{num}. ");
             let cont_pad = " ".repeat(left_pad + depth * 2 + num_str.len());
-            let first = vec![Span::raw(lead), Span::styled(num_str, Style::default().fg(TEAL))];
+            let first = vec![Span::raw(lead), Span::styled(num_str, Style::default().fg(ACCENT))];
             let cont = vec![Span::raw(cont_pad)];
             let spans = parse_inline(rest, theme::ink());
             out.extend(wrap_spans(spans, width, first, cont));
@@ -401,7 +401,7 @@ fn render_table(out: &mut Vec<Line<'static>>, rows: &[Vec<String>], inner: usize
     out.push(border("╭", "┬", "╮"));
     for (r_idx, row) in rows.iter().enumerate() {
         let mut spans = vec![Span::raw(pad.to_owned()), Span::styled("│", Style::default().fg(RULE))];
-        let cell_style = if r_idx == 0 { theme::bold_teal() } else { theme::ink() };
+        let cell_style = if r_idx == 0 { theme::bold_accent() } else { theme::ink() };
         for (c, &w) in widths.iter().enumerate() {
             let text = row.get(c).map(String::as_str).unwrap_or("");
             let fitted = truncate_display(text, w);
@@ -464,7 +464,7 @@ fn parse_inline(src: &str, base: Style) -> Vec<Span<'static>> {
         {
             flush(&mut spans, &mut buf, base);
             let code = &rest[1..1 + end];
-            let style = Style::default().fg(TEAL_BRIGHT).bg(SURFACE_HI);
+            let style = Style::default().fg(ACCENT_BRIGHT).bg(SURFACE_HI);
             spans.push(Span::styled(format!(" {code} "), style));
             i += end + 2;
             continue;
@@ -506,7 +506,7 @@ fn parse_inline(src: &str, base: Style) -> Vec<Span<'static>> {
                 flush(&mut spans, &mut buf, base);
                 spans.push(Span::styled(
                     label.to_owned(),
-                    Style::default().fg(TEAL_BRIGHT).add_modifier(Modifier::UNDERLINED),
+                    Style::default().fg(ACCENT_BRIGHT).add_modifier(Modifier::UNDERLINED),
                 ));
                 i += close_br + close_par + 4;
                 continue;
@@ -556,7 +556,7 @@ fn render_code_block(
     out.push(Line::from(vec![
         Span::raw(pad.to_owned()),
         Span::styled("╭─ ", border_style),
-        Span::styled(label.to_owned(), Style::default().fg(LAVENDER).add_modifier(Modifier::BOLD)),
+        Span::styled(label.to_owned(), Style::default().fg(ACCENT_SOFT).add_modifier(Modifier::BOLD)),
         Span::styled(format!(" {}╮", "─".repeat(dashes)), border_style),
     ]));
 
@@ -679,7 +679,7 @@ fn normalize_lang(raw: &str) -> Lang {
     }
 }
 
-/// Fast single-pass syntax highlighter using the Pearl color palette.
+/// Fast single-pass syntax highlighter using the brand palette.
 fn highlight_line(line: &str, lang: Lang) -> Vec<Span<'static>> {
     if line.is_empty() {
         return vec![Span::raw("")];
@@ -687,11 +687,11 @@ fn highlight_line(line: &str, lang: Lang) -> Vec<Span<'static>> {
 
     if lang == Lang::Diff {
         let style = if line.starts_with('+') && !line.starts_with("+++") {
-            Style::default().fg(MINT).bg(theme::DIFF_ADD_BG)
+            Style::default().fg(OK).bg(theme::DIFF_ADD_BG)
         } else if line.starts_with('-') && !line.starts_with("---") {
-            Style::default().fg(CORAL).bg(theme::DIFF_DEL_BG)
+            Style::default().fg(DANGER).bg(theme::DIFF_DEL_BG)
         } else if line.starts_with("@@") {
-            Style::default().fg(LAVENDER)
+            Style::default().fg(ACCENT_SOFT)
         } else {
             Style::default().fg(SUBTEXT)
         };
@@ -705,10 +705,10 @@ fn highlight_line(line: &str, lang: Lang) -> Vec<Span<'static>> {
         Lang::Diff | Lang::Plain => None,
     };
 
-    let kw_style = Style::default().fg(LAVENDER);
-    let str_style = Style::default().fg(GOLD);
-    let num_style = Style::default().fg(TEAL_BRIGHT);
-    let type_style = Style::default().fg(TEAL);
+    let kw_style = Style::default().fg(ACCENT_SOFT);
+    let str_style = Style::default().fg(WARN);
+    let num_style = Style::default().fg(ACCENT_BRIGHT);
+    let type_style = Style::default().fg(ACCENT);
     let comment_style = Style::default().fg(MUTED).add_modifier(Modifier::ITALIC);
     let plain_style = Style::default().fg(INK);
 
@@ -758,7 +758,7 @@ fn highlight_line(line: &str, lang: Lang) -> Vec<Span<'static>> {
                     break;
                 }
             }
-            // JSON keys before ':' get teal highlight; regular strings get gold.
+            // JSON keys before ':' get the accent; regular strings get warn.
             let after = line[i..].trim_start();
             let style = if lang == Lang::Json && after.starts_with(':') { type_style } else { str_style };
             push(&mut spans, &line[start..i], style);
@@ -1056,7 +1056,7 @@ pub fn render_mini_diff(
         let body = truncate_display(l, inner);
         out.push(Line::from(vec![
             Span::raw(pad.clone()),
-            Span::styled(format!("- {body}"), Style::default().fg(CORAL).bg(theme::DIFF_DEL_BG)),
+            Span::styled(format!("- {body}"), Style::default().fg(DANGER).bg(theme::DIFF_DEL_BG)),
         ]));
     }
     for (count, l) in replace.lines().enumerate() {
@@ -1070,7 +1070,7 @@ pub fn render_mini_diff(
         let body = truncate_display(l, inner);
         out.push(Line::from(vec![
             Span::raw(pad.clone()),
-            Span::styled(format!("+ {body}"), Style::default().fg(MINT).bg(theme::DIFF_ADD_BG)),
+            Span::styled(format!("+ {body}"), Style::default().fg(OK).bg(theme::DIFF_ADD_BG)),
         ]));
     }
     out
@@ -1127,8 +1127,8 @@ mod tests {
     #[test]
     fn highlights_rust_keywords_strings_and_comments() {
         let spans = highlight_line("let name = \"lair\"; // fast", Lang::Rust);
-        assert!(spans.iter().any(|s| s.content == "let" && s.style.fg == Some(LAVENDER)));
-        assert!(spans.iter().any(|s| s.content == "\"lair\"" && s.style.fg == Some(GOLD)));
+        assert!(spans.iter().any(|s| s.content == "let" && s.style.fg == Some(ACCENT_SOFT)));
+        assert!(spans.iter().any(|s| s.content == "\"lair\"" && s.style.fg == Some(WARN)));
         assert!(spans.iter().any(|s| s.content == "// fast" && s.style.fg == Some(MUTED)));
     }
 }
