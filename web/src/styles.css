@@ -2201,8 +2201,7 @@ code {
 .code-modal-title {
   min-width: 0;
   overflow: hidden;
-  font-family: var(--mono);
-  font-size: 15px !important;
+  font-size: 16px !important;
   font-weight: 600 !important;
   letter-spacing: 0 !important;
   text-overflow: ellipsis;
@@ -2242,10 +2241,24 @@ code {
   gap: 8px;
 }
 
-.folder-row input {
+.folder-row .field {
   flex: 1;
   min-width: 0;
+}
+
+.folder-row input {
   font-family: var(--mono);
+}
+
+/* Long paths ellipsize instead of widening the dialog. */
+.folder-picker > *,
+.folder-recent li,
+.ws-file {
+  min-width: 0;
+}
+
+.ws-file {
+  overflow: hidden;
 }
 
 .folder-recent {
@@ -2292,6 +2305,7 @@ code {
 
 .hero-folder {
   margin-inline-start: 10px;
+  font-family: "Inter", system-ui, sans-serif;
   padding: 1px 9px;
   font-size: 12.5px;
 }

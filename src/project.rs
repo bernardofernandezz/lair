@@ -159,6 +159,8 @@ fn look(dir: &Path) -> Project {
     };
     let test = match script("test") {
         // `npm init` writes a test script that only fails.
+        // npm spells it `npm test`; `bun test` would be bun's own runner, not the script.
+        Some(t) if !t.contains("no test specified") && runner == "npm run" => Some("npm test".into()),
         Some(t) if !t.contains("no test specified") => Some(format!("{runner} test")),
         _ if has("Cargo.toml") => Some("cargo test".into()),
         _ if has("go.mod") => Some("go test ./...".into()),

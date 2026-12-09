@@ -114,7 +114,7 @@
     "tasks": {
       "review": {
         "label": "Review the changes",
-        "hint": "{arg} files changed since the last commit.",
+        "hint": "Files changed since the last commit: {arg}.",
         "prompt": "Review the {arg} files changed since the last commit for bugs, risky code and missing tests."
       },
       "tests": {

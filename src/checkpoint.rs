@@ -187,8 +187,8 @@ fn replace_lines(text: &str, find: &str, with: &str, near: usize) -> Option<Stri
     if with.is_empty() && !find.is_empty() {
         if b < text.len() {
             b += 1;
-        } else if a > 0 {
-            a -= 1;
+        } else {
+            a = a.saturating_sub(1);
         }
     }
     Some(format!("{}{with}{}", &text[..a], &text[b..]))

@@ -65,7 +65,8 @@ export function FolderPicker({ api, recent, onPick, onClose }: Props) {
         >
           <label htmlFor="folder-path">{noDialog ? T.typeNoDialog : T.type}</label>
           <div className="folder-row">
-            <input
+            <span className="field">
+              <input
               id="folder-path"
               value={path}
               autoFocus={noDialog}
@@ -74,7 +75,8 @@ export function FolderPicker({ api, recent, onPick, onClose }: Props) {
               aria-invalid={!!error}
               aria-describedby={error ? "folder-error" : undefined}
               onChange={(e) => setPath(e.target.value)}
-            />
+              />
+            </span>
             <button type="submit" className="ghost" disabled={busy || !path.trim()}>
               {T.open}
             </button>
