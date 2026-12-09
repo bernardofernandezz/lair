@@ -1,0 +1,153 @@
+# lair in GitHub: review pull requests, or do a `/lair <task>` asked for in a comment and open a PR with it.
+# Sample workflows and the model choice (runners have no GPU) are in docs/github-action.md.
+name: lair
+description: Review pull requests with lair, or run `/lair <task>` from an issue or PR comment and open a PR with the result
+author: lair
+branding:
+  icon: eye
+  color: purple
+
+inputs:
+  mode:
+    description: "`review`, `task`, or `auto`: review on pull_request events, task on `/lair` comments"
+    default: auto
+  model:
+    description: "Model to use: part of a model's name, `auto`, `model@node`, or `model@provider` for a cloud provider"
+    default: ""
+  pull:
+    description: "Model to download first with `lair pull` (e.g. `Qwen/Qwen3-4B-GGUF:Q4_K_M`); empty downloads nothing"
+    default: ""
+  provider:
+    description: "Cloud provider to add (`anthropic`, `openai` or `gemini`); its key comes from the job's env (ANTHROPIC_API_KEY, …)"
+    default: ""
+  allowed-associations:
+    description: "Comment authors allowed to start a task, by their association with the repository"
+    default: "OWNER,MEMBER,COLLABORATOR"
+  github-token:
+    description: "Token for gh: posting the review, pushing the branch and opening the PR"
+    default: ${{ github.token }}
+
+outputs:
+  pr-url:
+    description: "The pull request a task opened (empty when it changed nothing)"
+    value: ${{ steps.task.outputs.pr-url }}
+
+runs:
+  using: composite
+  steps:
+    - name: Pick what to do
+      id: pick
+      shell: bash
+      env:
+        MODE: ${{ inputs.mode }}
+        EVENT: ${{ github.event_name }}
+        BODY: ${{ github.event.comment.body }}
+        ASSOCIATION: ${{ github.event.comment.author_association }}
+        ALLOWED: ${{ inputs.allowed-associations }}
+      run: |
+        mode=$MODE
+        if [ "$mode" = auto ]; then
+          case "$EVENT" in
+            pull_request | pull_request_target) mode=review ;;
+            issue_comment | pull_request_review_comment) mode=task ;;
+            *) echo "lair: nothing to do on $EVENT events"; mode=none ;;
+          esac
+        fi
+        if [ "$mode" = task ]; then
+          case "$BODY" in
+            /lair\ * | /lair) ;;
+            *) echo "lair: the comment does not start with /lair"; mode=none ;;
+          esac
+        fi
+        # A task runs an agent with this repository's secrets: only people the repository trusts may start one.
+        if [ "$mode" = task ] && ! printf ',%s,' "$ALLOWED" | grep -q ",$ASSOCIATION,"; then
+          echo "lair: $ASSOCIATION comment authors can't start tasks (allowed-associations: $ALLOWED)"
+          mode=none
+        fi
+        echo "mode=$mode" >> "$GITHUB_OUTPUT"
+
+    - name: Install lair
+      if: steps.pick.outputs.mode != 'none'
+      shell: bash
+      run: |
+        curl -fsSL https://raw.githubusercontent.com/bernardofernandezz/lair/main/install.sh | sh
+        echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+        echo "LAIR_DATA=$RUNNER_TEMP/lair" >> "$GITHUB_ENV"
+        # Never fetch a model unasked: `pull` names one, or the model is a cloud or remote one.
+        echo "LAIR_DEFAULT_MODEL=" >> "$GITHUB_ENV"
+
+    - name: Get the model
+      if: steps.pick.outputs.mode != 'none' && inputs.pull != ''
+      shell: bash
+      env:
+        PULL: ${{ inputs.pull }}
+      run: lair pull "$PULL"
+
+    - name: Add the cloud provider
+      if: steps.pick.outputs.mode != 'none' && inputs.provider != ''
+      shell: bash
+      env:
+        PROVIDER: ${{ inputs.provider }}
+      run: |
+        # Providers live in lair's settings; a short-lived local server is the way to write them.
+        lair serve --port 18181 --default-model '' >"$RUNNER_TEMP/lair-serve.log" 2>&1 &
+        pid=$!
+        for _ in $(seq 60); do curl -fs http://127.0.0.1:18181/lair/v1/status >/dev/null && break; sleep 1; done
+        curl -fsS -X PATCH http://127.0.0.1:18181/lair/v1/settings -H 'content-type: application/json' \
+          -d "{\"providers\": [{\"kind\": \"$PROVIDER\"}]}"
+        kill "$pid"
+
+    - name: Review the pull request
+      if: steps.pick.outputs.mode == 'review'
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.github-token }}
+        PR: ${{ github.event.pull_request.number }}
+        MODEL: ${{ inputs.model }}
+      run: |
+        lair review --pr "$PR" --json ${MODEL:+--model "$MODEL"} > "$RUNNER_TEMP/review.json"
+        jq -r '"### lair review\n\n" + (if (.findings | length) == 0 then .answer else (.findings | map(
+            "- **\(.severity)** `\(.file)\(if .line then ":\(.line)" else "" end)` \(.title)"
+            + (if .detail != "" then ": \(.detail)" else "" end)) | join("\n")) end)' \
+          "$RUNNER_TEMP/review.json" > "$RUNNER_TEMP/review.md"
+        gh pr review "$PR" --comment --body-file "$RUNNER_TEMP/review.md"
+
+    - name: Do the task
+      id: task
+      if: steps.pick.outputs.mode == 'task'
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.github-token }}
+        BODY: ${{ github.event.comment.body }}
+        NUMBER: ${{ github.event.issue.number || github.event.pull_request.number }}
+        ON_PR: ${{ github.event.issue.pull_request != null || github.event.pull_request != null }}
+        MODEL: ${{ inputs.model }}
+        RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      run: |
+        task=${BODY#/lair}
+        task=${task# }
+        if [ -z "$task" ]; then
+          gh issue comment "$NUMBER" --body "Tell lair what to do after \`/lair\`, e.g. \`/lair fix the failing test\`."
+          exit 0
+        fi
+        # On a pull request the work goes on top of its branch, and the new PR targets that branch.
+        if [ "$ON_PR" = true ]; then gh pr checkout "$NUMBER"; fi
+        base=$(git branch --show-current)
+        lair chat ${MODEL:+"$MODEL"} -p "$task" > "$RUNNER_TEMP/answer.md"
+        if git diff --quiet HEAD && [ -z "$(git ls-files --others --exclude-standard)" ]; then
+          { cat "$RUNNER_TEMP/answer.md"; printf '\n\n<sub>lair changed no files · [run](%s)</sub>\n' "$RUN_URL"; } \
+            > "$RUNNER_TEMP/comment.md"
+          gh issue comment "$NUMBER" --body-file "$RUNNER_TEMP/comment.md"
+          exit 0
+        fi
+        branch="lair/$NUMBER-$GITHUB_RUN_ID"
+        git switch -c "$branch"
+        git add -A
+        git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+          commit -q -m "lair: $(printf '%s' "$task" | head -n1 | cut -c1-60)" -m "Asked in #$NUMBER."
+        git push -q origin "$branch"
+        { cat "$RUNNER_TEMP/answer.md"; printf '\n\nAsked in #%s · [run](%s)\n' "$NUMBER" "$RUN_URL"; } > "$RUNNER_TEMP/body.md"
+        url=$(gh pr create --base "$base" --head "$branch" --title "lair: $(printf '%s' "$task" | head -n1 | cut -c1-60)" \
+          --body-file "$RUNNER_TEMP/body.md")
+        echo "pr-url=$url" >> "$GITHUB_OUTPUT"
+        gh issue comment "$NUMBER" --body "lair opened $url"
