@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import type { Api, ModelInfo, Status } from "./api";
+import type { Api, Cost, ModelInfo, Status } from "./api";
 import { fmt, messages } from "./i18n";
 import { speedLabel } from "./models";
 
@@ -48,7 +48,7 @@ export function Hud({ st, model, tps, busy, onEscalate, onPrivacy }: Props) {
   const speed = speedLabel(tps || model?.tps, tps > 0 || model?.measured);
   return (
     <div className="hud" role="status" aria-label={T.hud}>
-      <span className="hud-seg">{peer ? `⇢ ${peer}` : `◆ ${st.node}`}</span>
+      <span className="hud-seg">{peer ? `${model?.cloud ? "☁" : "⇢"} ${peer}` : `◆ ${st.node}`}</span>
       {!peer && st.memory && <span className="hud-seg is-low">{st.memory}</span>}
       {loaded && <span className="hud-seg is-low">{fmt(T.layers, { gpu: loaded.gpu_layers, total: loaded.layers })}</span>}
       {speed && <span className="hud-seg">{speed}</span>}
@@ -56,6 +56,11 @@ export function Hud({ st, model, tps, busy, onEscalate, onPrivacy }: Props) {
       {st.verify && (
         <span className="hud-seg is-low" title={fmt(T.verifyHint, { cmd: st.verify })}>
           ✓ {T.verify}
+        </span>
+      )}
+      {st.cost && st.cost.cloud_tokens > 0 && (
+        <span className="hud-seg" title={costHint(st.cost)}>
+          {dollars(st.cost.cloud_usd)}
         </span>
       )}
       <span className="tools-gap" />
@@ -70,3 +75,10 @@ export function Hud({ st, model, tps, busy, onEscalate, onPrivacy }: Props) {
     </div>
   );
 }
+
+/** `$0.42`; under a cent shows as such rather than as nothing. */
+export const dollars = (usd: number) => (usd > 0 && usd < 0.01 ? "<$0.01" : `$${usd.toFixed(2)}`);
+
+/** The cost segment's tooltip: what cloud models cost, and what the local tokens would have. */
+const costHint = (c: Cost) =>
+  fmt(T.costHint, { cloud: dollars(c.cloud_usd), local: dollars(c.local_usd), tokens: c.local_tokens, ref: c.reference });

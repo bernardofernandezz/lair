@@ -125,7 +125,7 @@ export function ModelChip({ models, value, onChange, effort, onEffort, disabled,
             {groups.map(([node, ms]) => [
               groups.length > 1 && (
                 <li key={`h-${node}`} role="presentation" className="group-head">
-                  {node ? fmt(T.on, { node }) : T.here}
+                  {node ? fmt(ms[0]?.cloud ? T.onCloud : T.on, { node }) : T.here}
                 </li>
               ),
               ...ms.map((m) => {

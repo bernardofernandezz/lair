@@ -61,7 +61,8 @@
         "hint": "Model terpasang mana yang cocok untuk coding dan mana untuk jawaban cepat.",
         "prompt": "Model mana yang terpasang di mesin ini yang terbaik untuk coding vs jawaban cepat, dan kenapa?"
       }
-    }
+    },
+    "routed": "{model}: {why}."
   },
   "code": {
     "workspace": "Ruang kerja",
@@ -130,7 +131,8 @@
     "reasoning": "Penalaran",
     "more": "Kelola & unduh model…",
     "used": "{used} dari {size} token konteks terpakai",
-    "autoHint": "lair memilih per pesan: model terbesar yang cepat saat ini, di sini atau di mesin lainmu"
+    "autoHint": "lair memilih per pesan: model terbesar yang cepat saat ini, di sini atau di mesin lainmu",
+    "onCloud": "{node} · cloud"
   },
   "gate": {
     "ask": "Token akses diperlukan",
@@ -161,7 +163,8 @@
     "escalate": "Model lebih besar",
     "escalateHint": "Coba ulang prompt terakhir di model terbesar yang tersedia, di sini atau di peer",
     "privacy": "Apa yang keluar dari mesin ini; buka Privasi",
-    "undoHintOne": "Mengembalikan edit ini"
+    "undoHintOne": "Mengembalikan edit ini",
+    "costHint": "{cloud} untuk model cloud di sesi ini. {tokens} token lokal akan menghabiskan {local} di {ref}."
   },
   "modelTags": {
     "thinks": "Berpikir",
@@ -333,7 +336,8 @@
       "web": "Web (pencarian, halaman)",
       "peers": "Mesin tailnet milikmu",
       "update": "Pemeriksaan pembaruan",
-      "skills": "Unduhan skill"
+      "skills": "Unduhan skill",
+      "cloud": "Model cloud"
     },
     "requests": {
       "other": "{n} permintaan"
@@ -441,7 +445,13 @@
     "flags2": " untuk sisanya.",
     "language": "Bahasa",
     "languageSystem": "Bawaan sistem",
-    "languageHint": "Langsung berlaku dan disimpan di browser ini."
+    "languageHint": "Langsung berlaku dan disimpan di browser ini.",
+    "offline": "Mode pesawat",
+    "offlineHint": "Menolak setiap permintaan lair ke luar mesin ini: model cloud, pencarian web, Hugging Face, unduhan skill, pembaruan. Mesin tailnet dan LAN milik Anda tetap terjangkau.",
+    "offlineGaps": "Server MCP dan perintah agen menjangkau jaringan sendiri kecuali sandbox ketat.",
+    "offlineOn": "Mode pesawat aktif: tidak ada yang keluar dari mesin ini.",
+    "offlineOff": "Mode pesawat nonaktif.",
+    "sent": "{size} terkirim"
   },
   "sidebar": {
     "rename": "Ganti nama {title}",
@@ -582,5 +592,37 @@
     "copy": "Salin",
     "copied": "Disalin",
     "code": "kode"
+  },
+  "cloud": {
+    "title": "Model cloud",
+    "intro": "Mati sampai Anda menambahkan penyedia. Modelnya tampil sebagai model@provider dan menerima prompt serta hasil alat Anda, dengan kunci Anda sendiri; setiap permintaan tampil di meteran egress. Lokal tetap jadi bawaan: auto tidak pernah memilih model cloud.",
+    "none": "Belum ada penyedia cloud.",
+    "kind": "Penyedia",
+    "kinds": {
+      "anthropic": "Anthropic",
+      "openai": "Kompatibel OpenAI (OpenAI, OpenRouter, Groq, Together, vLLM…)",
+      "gemini": "Google Gemini"
+    },
+    "name": "Nama",
+    "nameHint": "Modelnya bernama model@nama. Kosong memakai nama penyedia.",
+    "base": "URL dasar",
+    "baseHint": "Kosong memakai milik penyedia. /v1 apa pun yang kompatibel OpenAI bisa.",
+    "key": "Kunci API",
+    "keyHint": "Hanya dikirim ke penyedia ini dan tidak ditampilkan lagi. Kosong memakai {env}.",
+    "keySet": "kunci tersimpan",
+    "keyEnv": "kunci dari {env}",
+    "models": "Model",
+    "modelsHint": "ID model, dipisahkan koma. Kosong menawarkan model Anthropic saat ini.",
+    "add": "Tambah penyedia",
+    "added": "Penyedia disimpan.",
+    "remove": "Hapus",
+    "removed": "Penyedia dihapus.",
+    "router": "Perutean",
+    "routerOff": "Mati: setiap langkah di model obrolan",
+    "routerHybrid": "Hibrida: langkah sulit di model frontier",
+    "routerHint": "Hibrida mengirim langkah sulit agen (yang pertama, dan setelah kegagalan) ke model frontier dan langkah rutin ke model obrolan. Mode pesawat mematikannya.",
+    "frontier": "Model frontier",
+    "routerSaved": "Perutean disimpan.",
+    "save": "Simpan"
   }
 }

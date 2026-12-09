@@ -64,7 +64,8 @@
         "hint": "Hangi kurulu model kodlamaya, hangisi hızlı yanıtlara uygun.",
         "prompt": "Bu makinede kurulu hangi model kodlama, hangisi hızlı yanıtlar için daha iyi ve neden?"
       }
-    }
+    },
+    "routed": "{model}: {why}."
   },
   "code": {
     "workspace": "Çalışma alanı",
@@ -135,7 +136,8 @@
     "reasoning": "Akıl yürütme",
     "more": "Modelleri yönet ve indir…",
     "used": "{size} bağlam tokenının {used} tanesi kullanıldı",
-    "autoHint": "lair her ileti için seçer: şu anda hızlı olan en büyük model, burada veya diğer makinelerinizde"
+    "autoHint": "lair her ileti için seçer: şu anda hızlı olan en büyük model, burada veya diğer makinelerinizde",
+    "onCloud": "{node} · bulut"
   },
   "gate": {
     "ask": "Erişim tokenı gerekli",
@@ -169,7 +171,8 @@
     "escalate": "Daha büyük model",
     "escalateHint": "Son istemi mevcut en büyük modelde yeniden dene, burada veya bir eşte",
     "privacy": "Bu makineden çıkanlar; Gizlilik'i aç",
-    "undoHintOne": "Bu düzenlemeyi geri alır"
+    "undoHintOne": "Bu düzenlemeyi geri alır",
+    "costHint": "Bu oturumda bulut modellerine {cloud}. {tokens} yerel token {ref} üzerinde {local} tutardı."
   },
   "modelTags": {
     "thinks": "Düşünür",
@@ -343,7 +346,8 @@
       "web": "Web (arama, sayfalar)",
       "peers": "Tailnet makineleriniz",
       "update": "Güncelleme denetimi",
-      "skills": "Yetenek indirmeleri"
+      "skills": "Yetenek indirmeleri",
+      "cloud": "Bulut modelleri"
     },
     "requests": {
       "one": "{n} istek",
@@ -454,7 +458,13 @@
     "flags2": " geri kalanı için.",
     "language": "Dil",
     "languageSystem": "Sistem varsayılanı",
-    "languageHint": "Hemen uygulanır ve bu tarayıcıda saklanır."
+    "languageHint": "Hemen uygulanır ve bu tarayıcıda saklanır.",
+    "offline": "Uçak modu",
+    "offlineHint": "lair'in bu makinenin dışına yaptığı her isteği reddeder: bulut modelleri, web araması, Hugging Face, skill indirmeleri, güncellemeler. Kendi tailnet ve LAN makinelerinize erişim sürer.",
+    "offlineGaps": "Korumalı alan katı değilse MCP sunucuları ve ajanın komutları ağa kendileri erişir.",
+    "offlineOn": "Uçak modu açık: bu makineden hiçbir şey çıkmaz.",
+    "offlineOff": "Uçak modu kapalı.",
+    "sent": "{size} gönderildi"
   },
   "sidebar": {
     "rename": "{title} öğesini yeniden adlandır",
@@ -596,5 +606,37 @@
     "copy": "Kopyala",
     "copied": "Kopyalandı",
     "code": "kod"
+  },
+  "cloud": {
+    "title": "Bulut modelleri",
+    "intro": "Bir sağlayıcı ekleyene kadar kapalı. Modelleri model@provider olarak görünür ve istemlerinizi ve araç sonuçlarınızı kendi anahtarınızla alır; her istek çıkış sayacında görünür. Varsayılan yerel kalır: auto asla bulut modeli seçmez.",
+    "none": "Bulut sağlayıcısı eklenmedi.",
+    "kind": "Sağlayıcı",
+    "kinds": {
+      "anthropic": "Anthropic",
+      "openai": "OpenAI uyumlu (OpenAI, OpenRouter, Groq, Together, vLLM…)",
+      "gemini": "Google Gemini"
+    },
+    "name": "Ad",
+    "nameHint": "Modelleri model@ad olarak adlandırılır. Boşsa sağlayıcının adı kullanılır.",
+    "base": "Temel URL",
+    "baseHint": "Boşsa sağlayıcının kendi adresi kullanılır. OpenAI uyumlu her /v1 çalışır.",
+    "key": "API anahtarı",
+    "keyHint": "Yalnızca bu sağlayıcıya gönderilir ve bir daha gösterilmez. Boşsa {env} kullanılır.",
+    "keySet": "anahtar kayıtlı",
+    "keyEnv": "anahtar {env} içinden",
+    "models": "Modeller",
+    "modelsHint": "Virgülle ayrılmış model kimlikleri. Boşsa Anthropic'in güncel modelleri sunulur.",
+    "add": "Sağlayıcı ekle",
+    "added": "Sağlayıcı kaydedildi.",
+    "remove": "Kaldır",
+    "removed": "Sağlayıcı kaldırıldı.",
+    "router": "Yönlendirme",
+    "routerOff": "Kapalı: her adım sohbetin modelinde",
+    "routerHybrid": "Hibrit: zor adımlar öncü modelde",
+    "routerHint": "Hibrit, ajanın zor adımlarını (ilki ve bir hatadan sonrakiler) öncü modele, rutin adımları sohbetin modeline gönderir. Uçak modu onu kapatır.",
+    "frontier": "Öncü model",
+    "routerSaved": "Yönlendirme kaydedildi.",
+    "save": "Kaydet"
   }
 }
