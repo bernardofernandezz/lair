@@ -146,7 +146,12 @@ fn edit(workspace: &std::path::Path, c: &crate::checkpoint::Checkpoint) -> Edit 
     Edit {
         call: c.call.clone(),
         tool: c.tool.clone(),
-        path: c.path.strip_prefix(workspace).unwrap_or(&c.path).display().to_string(),
+        // The jail records canonical paths (`\\?\C:\...` on Windows), so the workspace is tried both ways.
+        path: (c.path.strip_prefix(workspace).ok())
+            .or_else(|| c.path.strip_prefix(workspace.canonicalize().ok()?).ok())
+            .unwrap_or(&c.path)
+            .display()
+            .to_string(),
         created: c.before.is_none(),
         ago: c.time.elapsed().as_secs(),
         lines: c.lines_delta(),
