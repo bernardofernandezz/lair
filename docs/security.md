@@ -77,6 +77,8 @@ Tools that only read local state run without interrupting the conversation. Ever
 
 Approved `run_command` executions are wrapped in an OS-level sandbox according to the `sandbox` setting (`auto` by default, configurable via `PATCH /lair/v1/settings` or `--sandbox` as `auto`, `strict`, or `off`). `/lair/v1/settings` reports the live state under `system.sandbox` (`mode`, `active`, `backend`, `detail`) so clients and the UI can verify whether isolation is active.
 
+The language servers the agent starts for diagnostics after each edit (see [lsp.md](lsp.md)) run under the same sandbox and mode: they read the workspace and may build it, so in `strict` mode they get no network either.
+
 | Mode | Behavior |
 | --- | --- |
 | `auto` *(default)* | Uses the detected OS sandbox (`bubblewrap` on Linux, `seatbelt` on macOS) with writes confined to the workspace, `/tmp` and package-manager download caches, and **network on**, so the agent can install dependencies and test the servers it starts. Falls back cleanly to the plain shell if no working backend is available. |
