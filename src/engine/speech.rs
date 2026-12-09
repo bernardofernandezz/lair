@@ -367,13 +367,25 @@ mod tests {
             })
             .unwrap();
         let spoken = pcm.len() as f32 / rate as f32;
-        eprintln!("tts: {spoken:.1}s of audio in {:.1}s", started.elapsed().as_secs_f32());
+        eprintln!("tts, cold: {spoken:.1}s of audio in {:.1}s", started.elapsed().as_secs_f32());
+        let (started, mut first) = (std::time::Instant::now(), None);
+        engine.speak(&tts, "And now a second sentence, with the model warm.", "en", |_, _| {
+            first.get_or_insert(started.elapsed());
+            true
+        })
+        .unwrap();
+        eprintln!("tts, warm: first audio after {:?}, done in {:?}", first.unwrap_or_default(), started.elapsed());
         assert!(spoken > 1.0, "only {spoken}s of audio");
         let wav = voice::wav(&pcm, rate);
         let started = std::time::Instant::now();
         let text = engine.transcribe(&stt, Audio::File(&wav), "", Some("en")).unwrap();
-        eprintln!("stt: {text:?} in {:.1}s", started.elapsed().as_secs_f32());
+        eprintln!("stt, cold: {text:?} in {:.1}s", started.elapsed().as_secs_f32());
         let t = text.to_lowercase();
         assert!(t.contains("test") && t.contains("folder"), "heard {text:?}");
+        let started = std::time::Instant::now();
+        let again = engine.transcribe(&stt, Audio::File(&wav), "", None).unwrap();
+        eprintln!("stt, warm and detecting the language: {again:?} in {:.1}s", started.elapsed().as_secs_f32());
+        assert_eq!(again.to_lowercase(), t, "the detected language changed the words");
+
     }
 }
