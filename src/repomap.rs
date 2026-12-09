@@ -87,13 +87,15 @@ pub fn render(ws: &Path, request: &str, budget: usize) -> Option<String> {
     let recent = by_age.get(9).copied().unwrap_or(SystemTime::UNIX_EPOCH);
     let asked = words(request);
     let uses = words(&referenced);
-    let mut ranked: Vec<(usize, &(String, SystemTime, Vec<Symbol>))> = found
+    let mut ranked: Vec<(usize, &str, &[Symbol])> = found
         .iter()
-        .map(|f| (score(&f.0, &f.2, request, &asked, &uses, changed.contains(&f.0), f.1 >= recent), f))
+        .map(|(rel, at, s)| {
+            (score(rel, s, request, &asked, &uses, changed.contains(rel), *at >= recent), rel.as_str(), s.as_slice())
+        })
         .collect();
     // Best first; among equals, the file defining more sits higher, then by path for a stable order.
-    ranked.sort_by(|a, b| b.0.cmp(&a.0).then(b.1.2.len().cmp(&a.1.2.len())).then(a.1.0.cmp(&b.1.0)));
-    let ranked: Vec<(&str, &[Symbol])> = ranked.iter().map(|(_, f)| (f.0.as_str(), f.2.as_slice())).collect();
+    ranked.sort_by(|a, b| b.0.cmp(&a.0).then(b.2.len().cmp(&a.2.len())).then(a.1.cmp(b.1)));
+    let ranked: Vec<(&str, &[Symbol])> = ranked.into_iter().map(|(_, rel, s)| (rel, s)).collect();
     Some(fit(&ranked, budget * 3))
 }
 
