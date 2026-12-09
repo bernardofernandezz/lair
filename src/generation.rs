@@ -83,6 +83,11 @@ pub struct Params {
     /// The prompt is the messages' text as it is, with no chat template: plain completion.
     #[serde(default)]
     pub raw: bool,
+    /// Thinking tokens before the thought is closed, overriding what `reasoning` allows (unlimited for
+    /// `Deep`): agent steps bound even a deep thought, since a weak model thinking for thousands of
+    /// tokens per step was where an agent's time went.
+    #[serde(default)]
+    pub think_budget: Option<usize>,
 }
 
 impl Default for Params {
@@ -101,6 +106,7 @@ impl Default for Params {
             grammar: None,
             grammar_triggers: Vec::new(),
             raw: false,
+            think_budget: None,
         }
     }
 }

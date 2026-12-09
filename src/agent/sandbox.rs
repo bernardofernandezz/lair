@@ -1,10 +1,12 @@
 //! OS-level sandboxing for the agent's `run_command` tool.
 //!
-//! When enabled, shell commands run inside a platform sandbox that keeps writes inside the workspace
-//! (plus ephemeral `/tmp`) and blocks outbound network access:
-//! - Linux: `bwrap` (bubblewrap) with a read-only root, writable workspace bind, and `--unshare-net`.
-//! - macOS: `/usr/bin/sandbox-exec` (Seatbelt) denying file writes outside the workspace and outbound
-//!   network connections.
+//! When enabled, shell commands run inside a platform sandbox that keeps writes inside the workspace,
+//! ephemeral `/tmp` and the package managers' download caches. `auto` keeps the network so the agent
+//! can install dependencies and talk to the servers it starts; `strict` also blocks the network:
+//! - Linux: `bwrap` (bubblewrap) with a read-only root, writable workspace bind, and in strict mode
+//!   `--unshare-net`.
+//! - macOS: `/usr/bin/sandbox-exec` (Seatbelt) denying file writes outside the workspace and, in strict
+//!   mode, outbound network connections.
 //! - Windows / environments without a working backend: `auto` falls back to the plain shell; `strict`
 //!   refuses to run commands until a sandbox is available (or lair runs inside Docker).
 
@@ -27,10 +29,10 @@ const STRICT_UNAVAILABLE: &str = "sandbox mode is strict, but no OS sandbox was 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum SandboxMode {
-    /// Use the OS sandbox when available, otherwise fall back to the plain shell.
+    /// Use the OS sandbox when available (writes confined, network on), otherwise the plain shell.
     #[default]
     Auto,
-    /// Require an OS sandbox; refuse to run commands if none is available.
+    /// Require an OS sandbox with no network; refuse to run commands if none is available.
     Strict,
     /// Disable OS sandboxing and run commands directly in the shell.
     Off,
@@ -123,6 +125,7 @@ fn bwrap_available() -> bool {
                 "--tmpfs",
                 "/tmp",
                 "--unshare-net",
+                "--unshare-pid",
                 "--die-with-parent",
                 "--new-session",
                 "--",
@@ -151,17 +154,15 @@ fn status_for(mode: SandboxMode, backend: Option<Backend>) -> Status {
             backend: None,
             detail: "sandboxing is off; commands run directly as your user".into(),
         },
-        (SandboxMode::Auto | SandboxMode::Strict, Some(b @ Backend::Bubblewrap)) => Status {
+        (_, Some(b)) => Status {
             mode,
             active: true,
             backend: Some(b.name()),
-            detail: "commands run inside bubblewrap (read-only root, writable workspace, no network)".into(),
-        },
-        (SandboxMode::Auto | SandboxMode::Strict, Some(b @ Backend::Seatbelt)) => Status {
-            mode,
-            active: true,
-            backend: Some(b.name()),
-            detail: "commands run inside macOS sandbox-exec (writable workspace, no outbound network)".into(),
+            detail: format!(
+                "commands run inside {} (writes only in the workspace, /tmp and package caches; {})",
+                b.name(),
+                if mode == SandboxMode::Strict { "no network" } else { "network on" }
+            ),
         },
         (SandboxMode::Auto, None) => Status {
             mode,
@@ -184,13 +185,13 @@ fn build_command(ws: &Path, cmd: &str, mode: SandboxMode, backend: Option<Backen
     match mode {
         SandboxMode::Off => Ok(plain_command(ws, cmd)),
         SandboxMode::Auto => match backend {
-            Some(Backend::Bubblewrap) => bwrap_command(ws, cmd),
-            Some(Backend::Seatbelt) => seatbelt_command(ws, cmd),
+            Some(Backend::Bubblewrap) => bwrap_command(ws, cmd, true),
+            Some(Backend::Seatbelt) => seatbelt_command(ws, cmd, true),
             None => Ok(plain_command(ws, cmd)),
         },
         SandboxMode::Strict => match backend {
-            Some(Backend::Bubblewrap) => bwrap_command(ws, cmd),
-            Some(Backend::Seatbelt) => seatbelt_command(ws, cmd),
+            Some(Backend::Bubblewrap) => bwrap_command(ws, cmd, false),
+            Some(Backend::Seatbelt) => seatbelt_command(ws, cmd, false),
             None => bail!("{STRICT_UNAVAILABLE}"),
         },
     }
@@ -204,25 +205,50 @@ fn plain_command(ws: &Path, cmd: &str) -> Command {
     c
 }
 
-fn bwrap_command(ws: &Path, cmd: &str) -> Result<Command> {
+/// Download caches under the home folder that package managers must write to (npm, pip, uv, cargo,
+/// go, bun, maven, gradle, pnpm, yarn). Never folders on PATH such as `~/.cargo/bin`.
+const CACHES: &[&str] = &[
+    ".npm",
+    ".cache",
+    ".cargo/registry",
+    ".cargo/git",
+    ".bun/install/cache",
+    "go/pkg/mod",
+    ".m2/repository",
+    ".gradle/caches",
+    ".local/share/pnpm",
+    ".yarn",
+];
+
+/// The caches as absolute paths, with the two every JS/Python setup needs created so they can be bound.
+fn caches() -> Vec<std::path::PathBuf> {
+    let Some(home) = std::env::var_os("HOME").map(std::path::PathBuf::from) else { return Vec::new() };
+    for dir in [".npm", ".cache"] {
+        let _ = std::fs::create_dir_all(home.join(dir));
+    }
+    CACHES.iter().map(|c| home.join(c)).collect()
+}
+
+fn bwrap_command(ws: &Path, cmd: &str, net: bool) -> Result<Command> {
     let ws = ws.canonicalize().with_context(|| format!("workspace {} is not available", ws.display()))?;
     let mut c = Command::new("bwrap");
-    c.args(bwrap_args(&ws, cmd));
+    c.args(bwrap_args(&ws, cmd, net, &caches()));
     Ok(c)
 }
 
-fn seatbelt_command(ws: &Path, cmd: &str) -> Result<Command> {
+fn seatbelt_command(ws: &Path, cmd: &str, net: bool) -> Result<Command> {
     // Canonicalize so symlinks such as `/tmp` -> `/private/tmp` match Seatbelt's real-path rules.
     let ws = ws.canonicalize().with_context(|| format!("workspace {} is not available", ws.display()))?;
     let mut c = Command::new(SEATBELT_BIN);
-    c.args(["-p", &seatbelt_profile(&ws), "sh", "-c", cmd]).current_dir(&ws);
+    c.args(["-p", &seatbelt_profile(&ws, net, &caches()), "sh", "-c", cmd]).current_dir(&ws);
     Ok(c)
 }
 
-/// Arguments passed to `bwrap`: read-only root, ephemeral `/tmp`, writable `ws`, isolated network.
-pub fn bwrap_args(ws: &Path, cmd: &str) -> Vec<OsString> {
+/// Arguments passed to `bwrap`: read-only root, ephemeral `/tmp`, writable `ws` and `caches` (those
+/// that exist), and with `net` off an isolated network.
+pub fn bwrap_args(ws: &Path, cmd: &str, net: bool, caches: &[std::path::PathBuf]) -> Vec<OsString> {
     let ws = ws.as_os_str();
-    vec![
+    let mut args: Vec<OsString> = vec![
         "--ro-bind".into(),
         "/".into(),
         "/".into(),
@@ -237,14 +263,17 @@ pub fn bwrap_args(ws: &Path, cmd: &str) -> Vec<OsString> {
         ws.to_owned(),
         "--chdir".into(),
         ws.to_owned(),
-        "--unshare-net".into(),
-        "--die-with-parent".into(),
-        "--new-session".into(),
-        "--".into(),
-        "sh".into(),
-        "-c".into(),
-        cmd.into(),
-    ]
+    ];
+    for c in caches {
+        args.extend(["--bind-try".into(), c.into(), c.into()]);
+    }
+    if !net {
+        args.push("--unshare-net".into());
+    }
+    // Its own PID namespace: when lair stops the command, everything it started dies with it.
+    args.extend(["--unshare-pid", "--die-with-parent", "--new-session", "--", "sh", "-c"].map(OsString::from));
+    args.push(cmd.into());
+    args
 }
 
 fn escape_seatbelt(s: &str) -> String {
@@ -261,10 +290,15 @@ fn escape_seatbelt(s: &str) -> String {
     out
 }
 
-/// Seatbelt profile passed to macOS `sandbox-exec -p`: writes stay in `ws` and `/tmp`, outbound
-/// network access is denied.
-pub fn seatbelt_profile(ws: &Path) -> String {
+/// Seatbelt profile passed to macOS `sandbox-exec -p`: writes stay in `ws`, `/tmp` and `caches`; without
+/// `net`, outbound network access is denied.
+pub fn seatbelt_profile(ws: &Path, net: bool, caches: &[std::path::PathBuf]) -> String {
     let ws = escape_seatbelt(&ws.to_string_lossy());
+    let caches: String = caches
+        .iter()
+        .map(|c| format!("           (subpath \"{}\")\n", escape_seatbelt(&c.to_string_lossy())))
+        .collect();
+    let network = if net { "" } else { "(deny network-outbound)\n" };
     format!(
         "(version 1)\n\
          (allow default)\n\
@@ -274,8 +308,9 @@ pub fn seatbelt_profile(ws: &Path) -> String {
            (subpath \"/tmp\")\n\
            (subpath \"/private/tmp\")\n\
            (subpath \"/dev/null\")\n\
-           (subpath \"/dev/tty\"))\n\
-         (deny network-outbound)\n"
+           (subpath \"/dev/tty\")\n\
+         {caches})\n\
+         {network}"
     )
 }
 
@@ -310,7 +345,7 @@ mod tests {
     fn bwrap_args_enforce_read_only_root_writable_workspace_and_no_network() {
         let ws = Path::new("/home/me/workspace");
         let args: Vec<String> =
-            bwrap_args(ws, "ls -la").into_iter().map(|s| s.to_string_lossy().into_owned()).collect();
+            bwrap_args(ws, "ls -la", false, &[]).into_iter().map(|s| s.to_string_lossy().into_owned()).collect();
         assert_eq!(
             args,
             [
@@ -329,6 +364,7 @@ mod tests {
                 "--chdir",
                 "/home/me/workspace",
                 "--unshare-net",
+                "--unshare-pid",
                 "--die-with-parent",
                 "--new-session",
                 "--",
@@ -340,8 +376,21 @@ mod tests {
     }
 
     #[test]
+    fn auto_mode_keeps_the_network_and_binds_package_caches() {
+        let caches = [std::path::PathBuf::from("/home/me/.npm")];
+        let args: Vec<String> = bwrap_args(Path::new("/w"), "npm i", true, &caches)
+            .into_iter()
+            .map(|s| s.to_string_lossy().into_owned())
+            .collect();
+        assert!(!args.contains(&"--unshare-net".to_owned()), "{args:?}");
+        assert!(args.windows(3).any(|w| w == ["--bind-try", "/home/me/.npm", "/home/me/.npm"]), "{args:?}");
+        let profile = seatbelt_profile(Path::new("/w"), true, &caches);
+        assert!(!profile.contains("network-outbound") && profile.contains(r#"(subpath "/home/me/.npm")"#));
+    }
+
+    #[test]
     fn seatbelt_profile_escapes_paths_and_restricts_writes_and_network() {
-        let profile = seatbelt_profile(Path::new(r#"/tmp/ws "quoted"\sub"#));
+        let profile = seatbelt_profile(Path::new(r#"/tmp/ws "quoted"\sub"#), false, &[]);
         assert!(profile.contains("(version 1)"));
         assert!(profile.contains("(allow default)"));
         assert!(profile.contains("(deny file-write*)"));

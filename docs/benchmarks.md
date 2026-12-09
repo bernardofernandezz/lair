@@ -95,3 +95,18 @@ Release build, 2026-12-07, i7-12700T (20 threads), 15 GB RAM, WSL2 (Linux 6.18),
 | 286 ms (190–2542) | 0.4 ms / 1.6 ms (p95 up to 140) | 0.0 % | 0 | 56 MB | 3.3–7.1 GB (the mapped model; varies with the page cache) |
 
 The idle TUI redraws nothing and uses no measurable CPU: it only wakes for input, turn events, or while a spinner or toast is on screen.
+
+## Agent
+
+`scripts/agent-bench.py <lair binary> <model> [task ...] [--runs N] [--json out.json]` runs real agent tasks with `lair chat -p` in fresh temporary folders and checks the result itself (it never trusts the agent's word): **express** (build a Node/Express API, install it, start it; the bench curls both endpoints), **debug** (fix a Python project with five bugs without touching its tests), **wordfreq** (write a CLI and its unit tests from nothing; the bench runs the tool on its own sample and runs the tests). With `LAIR_TRACE=1` lair prints one JSON line per generation, tool call and engine pass, which the bench sums into time reading prompts, generating and running tools, thinking vs answer size, tokens, KV-cache reuse and speculative guesses kept.
+
+2026-12-09, RTX 3050 8 GB, Qwen3-8B Q4_K_M, the same three tasks before and after the speed work. Single runs vary a lot (the same task can take 2–4× longer when the model takes a wrong turn), so these are several passes each.
+
+| | Tasks held | Wall per pass | Thinking per pass | express (median) | wordfreq (median) | debug (median) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Before (3 passes) | 8/9 | 1337 s | 175k chars | 143 s | 315 s | 644 s |
+| After (2 passes) | 5/6 | 1127 s | 129k chars | 116 s | 157 s | 854 s (1 of 2 held) |
+
+After: 86% of prompt tokens come from the KV cache, time to first token after the first step is 60–130 ms, generation runs at 32 tok/s, and speculation keeps 53% of its guessed tokens. The failed debug run ended with lair's own note that the project's tests still fail, not with a claim that they pass.
+
+What these numbers say: the time goes into generating tokens (95%), and most generated text is thinking. Cutting thinking where a step is routine and copying text the model repeats (speculation) make the routine tasks about 1.2–2× faster; a hard debugging task is bounded by how many attempts the model needs, which speed work doesn't change.

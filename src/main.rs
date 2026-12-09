@@ -10,6 +10,7 @@ mod desktop;
 mod download;
 mod egress;
 mod engine;
+mod exec;
 mod generation;
 mod gguf;
 mod hub;
@@ -194,7 +195,7 @@ struct TuiArgs {
     /// Base URL of a SearXNG instance for the agent's web search, e.g. http://localhost:8888
     #[arg(long, env = "LAIR_SEARXNG")]
     searxng: Option<String>,
-    /// Tool steps the agent may take in one reply (default: 20)
+    /// Tool steps the agent may take in one reply (default: 100)
     #[arg(long, env = "LAIR_MAX_STEPS")]
     max_steps: Option<usize>,
     /// Command that checks the agent's edits before it answers, e.g. "cargo check" (failures go back to the model)
@@ -209,6 +210,10 @@ struct TuiArgs {
     /// Start in pure chat mode with agent tools disabled (toggle anytime with Shift+Tab)
     #[arg(long, conflicts_with = "auto")]
     no_agent: bool,
+    /// Run this one task without a screen and exit: the answer goes to stdout, tool steps to stderr.
+    /// Every tool call is allowed (commands still run in the sandbox, files stay in the workspace)
+    #[arg(short = 'p', long = "prompt", value_name = "TASK")]
+    prompt: Option<String>,
     /// Resume the most recent conversation
     #[arg(short = 'c', long = "continue", conflicts_with = "resume")]
     continue_last: bool,
@@ -238,7 +243,7 @@ struct ServeArgs {
     /// Base URL of a SearXNG instance for the agent's web search, e.g. http://localhost:8888
     #[arg(long, env = "LAIR_SEARXNG")]
     searxng: Option<String>,
-    /// Tool steps the agent may take in one reply (default: 20)
+    /// Tool steps the agent may take in one reply (default: 100)
     #[arg(long, env = "LAIR_MAX_STEPS")]
     max_steps: Option<usize>,
     /// Command that checks the agent's edits before it answers, e.g. "cargo check" (failures go back to the model)
@@ -505,6 +510,7 @@ async fn run_serve(
         })
     });
     let res = server::run(lair, args.token, format!("{}:{}", args.host, args.port)).await;
+    agent::process::stop_all();
     if let Some(task) = open_task {
         task.abort();
     }
@@ -560,6 +566,9 @@ async fn run_tui(mut args: TuiArgs, data: Option<PathBuf>, hf_token: Option<Stri
         http,
         mcp: agent::mcp::Live::new(data.join("mcp.json")),
     })?);
+    if let Some(prompt) = args.prompt {
+        return exec::run(lair, model, prompt, !args.no_agent, args.system).await;
+    }
     let effort = lair.params().reasoning;
     let mode = if args.auto {
         tui::state::Mode::Auto
@@ -579,7 +588,7 @@ async fn main() -> Result<()> {
     match cmd {
         Cmd::Tui { tui } => run_tui(tui, data, token).await,
         Cmd::Chat { mut tui, plain } => {
-            if !plain && std::io::stdin().is_terminal() && std::io::stdout().is_terminal() {
+            if tui.prompt.is_some() || !plain && std::io::stdin().is_terminal() && std::io::stdout().is_terminal() {
                 return run_tui(tui, data, token).await;
             }
             tui.model.prepare(&config::data_dir(data)?, token.as_deref()).await?;

@@ -96,7 +96,7 @@ VRAM model picks, laptop-to-desktop Tailscale setup, and troubleshooting: [docs/
 1. **Picks and tunes for your hardware** — Probes CPU, RAM, and every GPU (Metal, Vulkan, CUDA, CPU), ranks live trending and curated Hugging Face GGUF repos against your machine, estimates `~tok/s` before you download (scaling MoE models like `Qwen3-30B-A3B` by active weights per token), fits GPU layers and 8k–32k context per model, keeps multiple models loaded concurrently with LRU eviction, and verifies speed with reproducible `lair bench --compare-ollama` ([docs/benchmarks.md](docs/benchmarks.md)).
 2. **All your machines, one AI** — Nodes on your [Tailscale](https://tailscale.com) network discover each other automatically and trust requests via `tailscale whois`. Pick any remote model as `model@machine`, download or manage models on another node (`lair pull <repo> --node <box>` or **Settings → Models**), or use `auto` to route each message to the biggest fast model across your machines while chat history, files, and agent tools stay local.
 3. **Works with every tool you already use** — OpenAI (`/v1`), Ollama (`/api`), and Anthropic (`/v1/messages`) on one port with CORS, tool calling on any chat model (even without a native tool template), grammar-constrained JSON output (`response_format` / `format`), local embeddings (`/v1/embeddings`, `/api/embed`), inline base64 images, and controllable reasoning modes (`none` / `low` / `high`). Ready-to-paste configs for Continue, Zed, Open WebUI, Aider, Cline, and SDKs in [docs/integrations.md](docs/integrations.md).
-4. **Agent, memory & desktop UX** — Persistent SQLite chats searchable and citable with `@`, local hybrid semantic memory (FTS5 + local `bge-m3` embeddings over chats and workspace PDFs/code/Markdown), agent mode with workspace tools, `update_plan`, up to 20 tool steps, and hot-reloaded `mcp.json` servers, plus `lair app`, background autostart (`lair service install`), PWA install, and lightweight native tray helpers ([docs/desktop.md](docs/desktop.md)).
+4. **Agent, memory & desktop UX** — Persistent SQLite chats searchable and citable with `@`, local hybrid semantic memory (FTS5 + local `bge-m3` embeddings over chats and workspace PDFs/code/Markdown), agent mode that builds, runs and checks its work (it re-runs failing tests after each edit and won't let an answer claim a check passes when it doesn't), `update_plan`, up to 100 tool steps, and hot-reloaded `mcp.json` servers, plus `lair app`, background autostart (`lair service install`), PWA install, and lightweight native tray helpers ([docs/desktop.md](docs/desktop.md)).
 
 ## Usage
 
@@ -106,6 +106,7 @@ lair app                                 # start lair in the background and open
 lair tui [name]                          # full-screen TUI with local models, agent tools, and persistent chats
 lair run [name]                          # launches the TUI in interactive terminals (pass --plain for line mode)
 lair tui --verify "cargo check"          # agent edits are checked before it answers; failures go back to it
+lair chat -p "add a /health route and test it"  # one agent task without a screen: answer on stdout, steps on stderr
 lair audit                               # what the agent did: every tool call, with status and sandbox mode
 lair pull Qwen/Qwen3-8B-GGUF             # pick the best quant for this machine (or :Q5_K_M, qwen3, URL)
 lair pull Qwen/Qwen3-8B-GGUF --node box  # download onto tailnet node `box`, fitted for its hardware
@@ -125,7 +126,7 @@ Models live in `~/.local/share/lair/models` (`%LOCALAPPDATA%\lair\models` on Win
 - **No hidden network traffic:** all UI assets and fonts are embedded in the binary (no external CDNs), chats and memory stay in local SQLite, and every optional outbound request is documented in our network audit (including air-gapped startup).
 - **Workspace path jail (`src/jail.rs`):** agent file tools only accept relative paths inside `<data>/workspace` and reject `..` traversal and symlinks pointing outside the root.
 - **Explicit approvals:** read-only tools (`list_dir`, `read_file`, `search_memory`, `search_conversations`, `read_conversation`, `update_plan`) run seamlessly; anything that writes files, runs commands, accesses the network (`web_search`, `fetch_url`), saves skills, or calls an MCP server (`mcp__*`) shows the exact arguments and waits for **Allow once**, **Allow for this chat**, or **Deny**.
-- **OS-level `run_command` sandboxing:** `--sandbox auto|strict|off` (`LAIR_SANDBOX`, default `auto`) wraps approved shell commands in `bwrap` (bubblewrap) on Linux and `/usr/bin/sandbox-exec` (Seatbelt) on macOS — restricting writes to the workspace and ephemeral `/tmp` and blocking outbound network access. On Windows or Linux hosts without `bwrap`, `auto` falls back to the shell and `strict` fails closed; review commands carefully or run lair in Docker.
+- **OS-level `run_command` sandboxing:** `--sandbox auto|strict|off` (`LAIR_SANDBOX`, default `auto`) wraps approved shell commands in `bwrap` (bubblewrap) on Linux and `/usr/bin/sandbox-exec` (Seatbelt) on macOS — restricting writes to the workspace, ephemeral `/tmp` and package-manager caches; `auto` keeps the network so the agent can install dependencies and test servers, `strict` also blocks it. On Windows or Linux hosts without `bwrap`, `auto` falls back to the shell and `strict` fails closed; review commands carefully or run lair in Docker.
 - **Verified downloads & build provenance:** Hugging Face downloads check LFS SHA-256 hashes; `install.sh`, `install.ps1`, and `lair update` require matching `SHA256SUMS`; and GitHub Releases publish verifiable SLSA build provenance (`gh attestation verify <asset>.tar.gz --repo bernardofernandezz/lair`).
 
 Read the full threat model and network audit in [docs/security.md](docs/security.md), and report vulnerabilities privately via [SECURITY.md](SECURITY.md).
@@ -174,7 +175,9 @@ Run `lair serve --help` for the full flag list. Common environment variables:
 | `HF_TOKEN` | unset | Hugging Face token for gated or private models (sent only to `huggingface.co`) |
 | `LAIR_SEARXNG` | unset | SearXNG base URL for the agent's `web_search` tool (JSON output enabled) |
 | `LAIR_PEERS` | unset | Extra lair nodes as comma-separated `host:port` entries |
-| `LAIR_MAX_STEPS` | `20` | Maximum agent tool steps per reply (`--max-steps`) |
+| `LAIR_MAX_STEPS` | `100` | Maximum agent tool steps per reply (`--max-steps`) |
+| `LAIR_SPECULATE` | on | `0` turns off speculative decoding from the context (guessed tokens are verified, so output is unchanged) |
+| `LAIR_TRACE` | unset | Print one JSON line per generation, tool call and engine pass to stderr (timings, tokens, cache use) |
 | `LAIR_SANDBOX` | `auto` | OS sandbox for `run_command`: `auto`, `strict`, or `off` (`--sandbox`) |
 
 Key flags: `--port` (`8080`), `--host` (`127.0.0.1`), `--open`, `--reasoning` (`none` / `low` / `high`), and per-model overrides `--ctx`, `--gpu-layers` (`0` for CPU only), and `--threads`.
@@ -232,8 +235,9 @@ src/bench.rs         `lair bench` local calibration and side-by-side Ollama comp
 src/memory.rs        hybrid SQLite FTS5 + embedding semantic memory over chats and workspace docs
 src/peers.rs         Tailscale peer discovery, `tailscale whois` trust, remote generation
 src/store/           SQLite persistence for conversations, settings, benchmarks, and chunks
-src/turn.rs          conversation turn orchestration: history, `@` citations, skills, agent loop
-src/agent/           tool protocol/parser, workspace tools, approvals, MCP client, OS sandbox (`sandbox.rs`)
+src/turn.rs          conversation turn orchestration: history, `@` citations, skills, agent loop and its evidence rules
+src/agent/           tool protocol/parser, workspace tools, background processes (`process.rs`), what runs prove
+                     (`evidence.rs`), approvals, MCP client, OS sandbox (`sandbox.rs`)
 src/skills/          skill catalog and URL/zip/GitHub installer
 src/server/          HTTP adapters (OpenAI, Ollama, Anthropic, native UI), CORS, auth, settings
 src/desktop.rs       `lair app`, `--open`, and `lair service` (systemd, LaunchAgent, Windows Startup)

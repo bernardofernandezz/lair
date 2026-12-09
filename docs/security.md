@@ -78,8 +78,8 @@ Approved `run_command` executions are wrapped in an OS-level sandbox according t
 
 | Mode | Behavior |
 | --- | --- |
-| `auto` *(default)* | Uses the detected OS sandbox (`bubblewrap` on Linux, `seatbelt` on macOS). Falls back cleanly to the plain shell if no working backend is available. |
-| `strict` | Uses the detected OS sandbox, or refuses to execute `run_command` with an actionable error if no backend is available. |
+| `auto` *(default)* | Uses the detected OS sandbox (`bubblewrap` on Linux, `seatbelt` on macOS) with writes confined to the workspace, `/tmp` and package-manager download caches, and **network on**, so the agent can install dependencies and test the servers it starts. Falls back cleanly to the plain shell if no working backend is available. |
+| `strict` | Same confinement with the **network cut off**, or refuses to execute `run_command` with an actionable error if no backend is available. |
 | `off` | Disables OS sandboxing and runs commands directly in `sh` (Unix) or `powershell` (Windows). |
 
 #### Platform Backends
@@ -87,11 +87,12 @@ Approved `run_command` executions are wrapped in an OS-level sandbox according t
 - **Linux — `bubblewrap` (`bwrap`):**
   - Detected once at runtime by probing `bwrap` with the actual isolation flags. If `bwrap` is missing, or if unprivileged user/network namespaces are blocked (for example inside an unprivileged container or under restrictive AppArmor policies), detection cleanly reports unavailable so `auto` does not break and `strict` fails closed.
   - Invoked with:
-    `bwrap --ro-bind / / --dev /dev --proc /proc --tmpfs /tmp --bind <ws> <ws> --chdir <ws> --unshare-net --die-with-parent --new-session -- sh -c <cmd>`
-  - Guarantees: root filesystem is read-only; only the canonical workspace and a fresh ephemeral `/tmp` are writable; outbound network is cut off in an isolated network namespace; processes terminate when lair exits or times out (`--die-with-parent`); terminal injection via `TIOCSTI` is blocked (`--new-session`).
+    `bwrap --ro-bind / / --dev /dev --proc /proc --tmpfs /tmp --bind <ws> <ws> --chdir <ws> [--bind-try <cache> <cache>]… [--unshare-net] --unshare-pid --die-with-parent --new-session -- sh -c <cmd>`
+  - Caches (bound only if they exist): `~/.npm`, `~/.cache`, `~/.cargo/registry`, `~/.cargo/git`, `~/.bun/install/cache`, `~/go/pkg/mod`, `~/.m2/repository`, `~/.gradle/caches`, `~/.local/share/pnpm`, `~/.yarn`. Never folders on `PATH` such as `~/.cargo/bin`.
+  - Guarantees: root filesystem is read-only; only the canonical workspace, a fresh ephemeral `/tmp` and those caches are writable; in `strict` mode outbound network is cut off in an isolated network namespace (`--unshare-net`); each command gets its own PID namespace, so stopping it (timeout, `stop_process`, lair exiting) stops everything it started (`--unshare-pid`, `--die-with-parent`); terminal injection via `TIOCSTI` is blocked (`--new-session`).
 - **macOS — Seatbelt (`/usr/bin/sandbox-exec`):**
-  - Invoked with a generated SBPL profile (`(version 1) (allow default) (deny file-write*) (allow file-write* (subpath "<ws>") (subpath "/tmp") (subpath "/private/tmp") (subpath "/dev/null") (subpath "/dev/tty")) (deny network-outbound)`), with path quotes/backslashes escaped and the workspace canonicalized so `/tmp` and `/var` symlinks match kernel real paths.
-  - Guarantees: writes are restricted to the workspace, `/tmp`, `/private/tmp`, `/dev/null`, and `/dev/tty`; outbound network connections are denied.
+  - Invoked with a generated SBPL profile (`(version 1) (allow default) (deny file-write*) (allow file-write* (subpath "<ws>") (subpath "/tmp") (subpath "/private/tmp") (subpath "/dev/null") (subpath "/dev/tty") <caches>) [(deny network-outbound)]`), with path quotes/backslashes escaped and the workspace canonicalized so `/tmp` and `/var` symlinks match kernel real paths.
+  - Guarantees: writes are restricted to the workspace, `/tmp`, `/private/tmp`, `/dev/null`, `/dev/tty` and the package caches listed above; in `strict` mode outbound network connections are denied.
 - **Docker:**
   - Running lair via `compose.yaml` isolates the entire process inside a container with only the models directory and data volume mounted (and `init: true` to reap child processes). Inside unprivileged Docker containers where nested user namespaces are disabled, the container boundary itself provides filesystem isolation; set `sandbox: "auto"` (or `"off"`) inside Docker unless running with user-namespace support.
 - **Windows & hosts without `bwrap`:**

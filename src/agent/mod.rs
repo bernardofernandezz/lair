@@ -5,7 +5,9 @@
 //! also accepts the pythonic `[name(arg='value')]` calls some families emit natively (LFM, Llama 3.2).
 //! Results return in a `<tool_response>` user message, since older chat templates have no `tool` role.
 
+pub mod evidence;
 pub mod mcp;
+pub mod process;
 pub mod sandbox;
 pub mod tools;
 
@@ -25,8 +27,8 @@ const CLOSE: &str = "</tool_call>";
 pub const PROTOCOL: &str = "# Tools\n\
      You can act by using tools. To use one, write exactly\n\
      <tool_call>{\"name\": \"NAME\", \"arguments\": {...}}</tool_call>\n\
-     and stop. The result arrives in a <tool_response> message. Use one tool at a time, \
-     only when needed. If you say you will do something, make the call right away, in the same \
+     and stop. The result arrives in a <tool_response> message. Use one tool at a time. \
+     If you say you will do something, make the call right away, in the same \
      reply; don't end the reply just announcing it. With the result in hand, answer the user \
      normally, without <tool_call>, in the user's language.\n";
 
@@ -34,7 +36,7 @@ pub const PROTOCOL: &str = "# Tools\n\
 pub const FORMAT_HINT: &str = "Use the format <tool_call>{\"name\": ..., \"arguments\": {...}}</tool_call>.";
 
 /// Tool steps allowed in one reply before lair stops the loop, unless `--max-steps` says otherwise.
-pub const MAX_STEPS: usize = 20;
+pub const MAX_STEPS: usize = 100;
 const APPROVAL_TIMEOUT: Duration = Duration::from_secs(600);
 
 #[derive(Debug, PartialEq)]
@@ -156,6 +158,25 @@ fn parse_json(body: &str) -> Result<Call, String> {
         serde_json::from_str(body.trim()).map_err(|e| format!("the call is not valid JSON ({e}): {}", body.trim()))?;
     let arguments = if raw.arguments.is_null() { Value::Object(Default::default()) } else { raw.arguments };
     Ok(Call { name: raw.name, arguments })
+}
+
+/// A call written as bare JSON instead of inside `<tool_call>` (`{"name": "write_file", "arguments": {...}}`,
+/// often in a code fence, or with `"parameters"` as Llama-style models write it), when it names a tool in
+/// `known`. Returns where it starts and ends in `text`, so the text before it stays the reply.
+pub fn stray_call(text: &str, known: impl Fn(&str) -> bool) -> Option<(usize, usize, Call)> {
+    for (start, _) in text.match_indices('{') {
+        let mut values = serde_json::Deserializer::from_str(&text[start..]).into_iter::<Value>();
+        let Some(Ok(Value::Object(mut object))) = values.next() else { continue };
+        let end = start + values.byte_offset();
+        let Some(Value::String(name)) = object.remove("name") else { continue };
+        let arguments = object.remove("arguments").or_else(|| object.remove("parameters"));
+        if let Some(arguments @ Value::Object(_)) = arguments
+            && known(&name)
+        {
+            return Some((start, end, Call { name, arguments }));
+        }
+    }
+    None
 }
 
 /// Byte index just past the first top-level `name(...)` in `s`, once its closing `)` has arrived.
@@ -324,6 +345,10 @@ pub struct Decision {
     pub always: bool,
 }
 
+impl Decision {
+    pub const ALLOW: Decision = Decision { allow: true, always: false };
+}
+
 /// Calls waiting for the user, and the tools a conversation already allowed for good.
 #[derive(Default)]
 pub struct Approvals {
@@ -353,6 +378,18 @@ impl Approvals {
         self.always.lock().unwrap().entry(conv.to_owned()).or_default().insert(tool.to_owned());
     }
 
+    /// Delivers an answer decided before the question is asked (auto mode): the client may see the call
+    /// before the turn starts waiting on it, so retry briefly instead of losing the answer.
+    pub async fn answer_when_asked(&self, id: &str, decision: Decision) -> bool {
+        for _ in 0..500 {
+            if self.answer(id, decision) {
+                return true;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        false
+    }
+
     /// Delivers the user's answer; false when no call with that id is waiting.
     pub fn answer(&self, id: &str, decision: Decision) -> bool {
         self.pending.lock().unwrap().remove(id).is_some_and(|tx| tx.send(decision).is_ok())
@@ -369,6 +406,22 @@ impl Drop for Withdraw<'_> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn calls_written_as_bare_json_are_found() {
+        let known = |n: &str| n == "write_file";
+        let text = "I'll create it.\n```json\n{\"name\": \"write_file\", \"parameters\": {\"path\": \"a.txt\", \"content\": \"hi\"}}\n```";
+        let (start, end, call) = stray_call(text, known).unwrap();
+        assert_eq!(&text[..start], "I'll create it.\n```json\n");
+        assert!(text[start..end].starts_with('{') && text[start..end].ends_with('}'));
+        assert_eq!(
+            call,
+            Call { name: "write_file".into(), arguments: serde_json::json!({"path": "a.txt", "content": "hi"}) }
+        );
+        assert!(stray_call("Use {\"name\": \"rm_rf\", \"arguments\": {}} carefully", known).is_none(), "unknown tool");
+        assert!(stray_call("The config is {\"name\": \"write_file\"} only", known).is_none(), "no arguments");
+        assert!(stray_call("a {broken json and {\"name\": \"write_file\", \"arguments\": {}}", known).is_some());
+    }
+
     use super::*;
 
     fn call(name: &str, arguments: Value) -> Result<Call, String> {

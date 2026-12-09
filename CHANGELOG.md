@@ -1,5 +1,35 @@
 # Changelog
 
+## Unreleased
+
+### Autonomous agent
+
+- **The agent builds instead of answering with code.** Agent mode knows it works on real files and a real shell, and gets the machine and project up front: OS, working folder, git state, installed toolchains, package.json scripts, top-level files, running processes, and `AGENTS.md` / `LAIR.md` / `CLAUDE.md`. It is sent back when it pastes code instead of writing files, stops mid-reply, or ends on "Let me…" without doing it.
+- **Answers rest on evidence, not on the model's word.**
+  - When a test or check command fails (the model's own `pytest`, `npm test`, `cargo check`…), lair re-runs it after every code change and attaches the result to that change. The model sees at once whether its fix worked, and which failure it still has.
+  - Before a turn that changed code ends, lair checks it with the project's own check (`--verify`, or what it detects: `npm test`, `tsc`, `cargo check`, `go test`, pytest or unittest), or else with the test command that failed. After a failure, an answer is checked again even with no new edits: a claim is not a fix.
+  - A turn that runs out of fix rounds ends with lair's note that the check still fails, with its output, never with "the tests pass".
+  - Code changed and never run since gets one request to run it, or to say plainly that it is untested. A server started and never contacted gets one request to curl it.
+  - Failures point at the code: the project's own lines named by a traceback or `file:line` (Python, Node, Rust, Go, TypeScript) are shown, numbered.
+- **Completion check:** before a turn that acted (changed files or ran commands) ends, the model checks each thing the user asked for against what it actually saw work, and goes back to finish or verify what is missing.
+- **Installs and servers work in the sandbox:** `auto` keeps the network and makes package-manager caches writable (`strict` still cuts the network), so `npm install`, `pip install` and `cargo build` work. `run_command` takes `"background": true` for servers and watchers, plus `check_process` / `stop_process`. A server started in the foreground moves to the background once it announces its address; a command that hangs without serving is stopped and reported as hung. Background processes end with the session, along with everything they started (own PID namespace).
+- **Commands:** 120 s default timeout, up to 600 with `"timeout"`; output kept when a command times out; failed commands count as failed steps; long output keeps its start and its end (where errors are); progress bars and colors are stripped; common failures (read-only file system, missing module, port in use, command not found) come with what to do instead.
+- **Tools that forgive weak models, in any model's format:**
+  - Names and arguments from other agents (`bash`, `str_replace`, `file_path`, `old_string`…) are understood.
+  - A call written as bare JSON (`{"name": …, "arguments"|"parameters": {…}}`, as Llama- and Mistral-style models write it) is run like a `<tool_call>`.
+  - `edit_file` matches ignoring indentation and keeps the file's indentation. It reads `\n` written as two characters as a line break, says so when `find` is a regular expression, and on a miss shows the most similar lines. An edit identical to one already applied is refused instead of stacking copies.
+  - Writes are syntax-checked at once (JSON, Python, JS, shell, PHP, Ruby), and the error shows the numbered lines it names. A whole-file write with a `// ... existing code ...` placeholder is refused instead of deleting code.
+  - `write_file` can `append` to write long files in parts; a new `search_files` tool; `list_dir` shows a tree; `read_file` reads line ranges.
+- **Recovery:** a call repeated three times, or failing twice, gets a note to change approach; a call cut off by the length limit says how to split it; agent steps get up to 16k reply tokens so a whole file fits; up to 100 steps per reply (was 20).
+- **Faster agent turns:**
+  - Routine steps (after a tool that worked) think at most 256 tokens; steps after a failure or after reading code think fully.
+  - The prompt cache carries across steps: 60–130 ms to first token after the first step.
+  - Prompt-lookup speculative decoding checks tokens guessed from the context in one pass, with a guess length that grows while guesses hold. Output is unchanged; `LAIR_SPECULATE=0` turns it off.
+  - The tool grammar is checked against the sampled token instead of filtering the whole vocabulary.
+  - `LAIR_TRACE=1` prints timings, tokens and cache use per step. Measured in docs/benchmarks.md.
+- **`lair chat -p "task"`:** runs one agent task without a screen (answer on stdout, steps on stderr), for scripts and CI.
+- **`scripts/agent-bench.py`:** real agent tasks (an Express API, a Python and a Node bug hunt, a CLI with tests) checked independently of what the agent says.
+
 ## 1.0.0
 
 First major release. lair now reads your hardware, picks and tunes the right GGUF models automatically, shares them across your Tailscale machines, speaks OpenAI, Ollama, and Anthropic APIs on one port, runs an OS-sandboxed MCP-capable agent with local semantic memory, and integrates smoothly into desktop workflows.

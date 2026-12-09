@@ -108,6 +108,13 @@ impl Drop for TerminalGuard {
 
 /// Launches the full-screen interactive TUI backed directly by `lair`.
 pub async fn run(lair: Arc<Lair>, opts: TuiOpts) -> Result<()> {
+    let result = run_inner(lair, opts).await;
+    // Servers the agent started in the background end with the session.
+    crate::agent::process::stop_all();
+    result
+}
+
+async fn run_inner(lair: Arc<Lair>, opts: TuiOpts) -> Result<()> {
     // Hydrate an existing conversation when resuming; fresh sessions persist lazily on first prompt.
     let (conv, initial_messages) = open_conversation(&lair, &opts)?;
     let initial_model = conv.as_ref().and_then(|c| c.model.clone()).unwrap_or_else(|| opts.model.clone());
@@ -478,7 +485,8 @@ fn process_turn_event(out: Out, app: &mut App, lair: &Arc<Lair>, turn_rx: &mut O
     match app.apply_turn_event(out) {
         TurnEffect::None => {}
         TurnEffect::AutoApprove(id) => {
-            lair.approvals.answer(&id, Decision { allow: true, always: false });
+            let lair = lair.clone();
+            tokio::spawn(async move { lair.approvals.answer_when_asked(&id, Decision::ALLOW).await });
         }
         TurnEffect::TurnFinished => {
             *turn_rx = None;

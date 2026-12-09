@@ -3,6 +3,7 @@
 //! mode the reply can be several steps: the model calls tools, lair runs them and feeds back results.
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use anyhow::{Result, bail};
 use serde::{Deserialize, Serialize};
@@ -24,6 +25,63 @@ const REF_CHARS: usize = 4500;
 const MAX_VERIFY: usize = 3;
 /// What the model reads after a failed verify, below the command's output.
 const VERIFY_FIX: &str = "The verify command failed on your changes. Fix the problems above, then answer again.";
+/// What the model reads when the check lair found for the project fails after its changes.
+const AUTO_VERIFY_FIX: &str = "lair ran the project's checks after your changes and they fail. Fix the problems \
+above, then answer again. If a failure was already there before your changes and has nothing to do with the \
+task, leave it and say so in your answer.";
+/// Times one turn pushes back on an answer that stopped short (see [`pushback`]); past it, the answer stands.
+const MAX_PUSHBACK: usize = 3;
+/// Lines in a fenced block that make an answer a code dump rather than an illustration.
+const DUMP_LINES: usize = 8;
+const PASTED: &str = "You put code in your reply instead of in the project. You work directly in the user's \
+workspace: create or change the files with write_file or edit_file, run them with run_command, fix what fails, \
+then reply with a short summary. If the user only asked a question and wants no files changed, answer in one \
+short sentence.";
+const CUT: &str = "Your reply was cut off by the length limit. Continue exactly where it stopped. To write a long \
+file, write it in parts: write_file with the first part, then write_file with \"append\": true for each next part.";
+const ANNOUNCED: &str = "You announced what you would do but stopped before doing it. Make the tool call now.";
+/// Added to a call that was cut off by the length limit and so could not be read.
+const CUT_CALL: &str = "The call was cut off by the length limit because it was too long. Write long files in \
+parts: write_file with the first part, then write_file with \"append\": true for each next part.";
+/// What a model that checked its work and found it complete replies.
+const DONE: &str = "DONE";
+/// Times one turn asks the model to check its work before its answer stands.
+const MAX_DONE_CHECKS: usize = 1;
+/// Characters of the user's request repeated in the check.
+const REQUEST_CHARS: usize = 1500;
+
+/// What a reply to the check says besides a leading DONE (and nothing while it may still become one).
+fn after_done(text: &str) -> &str {
+    let t = text.trim_start();
+    if DONE.starts_with(t.trim_end()) {
+        return "";
+    }
+    match t.strip_prefix(DONE) {
+        Some(rest) => rest.trim_start_matches(|c: char| c.is_whitespace() || ".!:,;-—".contains(c)),
+        None => text,
+    }
+}
+
+/// Asks the model, before it ends a turn in which it used tools, whether it did and saw working everything
+/// the user asked for. Weak models stop at "here is how to run it"; this sends them back to run it.
+fn done_check(request: &str) -> String {
+    format!(
+        "Before you finish, check your work against the request:\n<request>\n{request}\n</request>\n\
+         For each thing it asks for: did you do it, and did you see it work with a tool in this turn (ran the \
+         program, the tests, a build, or curl)? If anything is missing, broken or unverified, or you said you \
+         would do something you have not done, do it now with tools. If everything is done and verified, \
+         reply with only the word {DONE}."
+    )
+}
+
+/// Calls this many times the same (or failed twice the same) get a note telling the model to change course.
+const REPEATS: usize = 3;
+/// Thinking tokens for a routine agent step, after a tool that worked: enough to pick the next action.
+const ROUTINE_THINK_BUDGET: usize = 256;
+/// Thinking tokens an agent step may use even when it thinks deeply (first look, after a failure).
+const AGENT_THINK_BUDGET: usize = 2048;
+/// Reply tokens an agent step may use at most, so a whole file fits in one call.
+const AGENT_MAX_TOKENS: usize = 16384;
 
 #[derive(Deserialize)]
 pub struct Input {
@@ -133,6 +191,7 @@ async fn run_inner(lair: &Lair, conv: &str, input: Input, out: &mpsc::UnboundedS
     if input.content.trim().is_empty() && input.attachments.is_empty() {
         bail!("message must not be empty");
     }
+    let request: String = input.content.chars().take(REQUEST_CHARS).collect();
     let settings = Settings { model: input.model, effort: input.effort, agent: input.agent, ..Default::default() };
     let Some(c) = lair.store.update(conv, settings)? else {
         bail!("conversation {conv} not found");
@@ -175,6 +234,12 @@ async fn run_inner(lair: &Lair, conv: &str, input: Input, out: &mpsc::UnboundedS
     if !refs.is_empty() {
         context.push(reference_context(lair, &refs)?);
     }
+    let workspace = input.workspace.unwrap_or_else(|| lair.workspace.clone());
+    if c.agent {
+        // With the question, not in the system prompt: it changes between turns (files, git, processes),
+        // and anything that changes early in the prompt makes the model re-read everything after it.
+        context.push(format!("{}\n", tools::environment(&workspace, &lair.config()).trim_start()));
+    }
     let mut history = to_prompt(&lair.store.messages(conv)?);
     let last = history.last_mut().expect("the question was just saved");
     last.content = with_context(&context, &last.content);
@@ -188,7 +253,8 @@ async fn run_inner(lair: &Lair, conv: &str, input: Input, out: &mpsc::UnboundedS
     }
     let mcp = if c.agent { lair.mcp.get().await } else { Default::default() };
     if c.agent {
-        let mut system = tools::system_prompt(&lair.config());
+        let config = lair.config();
+        let mut system = tools::system_prompt(&config);
         for t in mcp.tools() {
             system.push_str(&format!("- {}: {}\n", t.name, t.usage));
         }
@@ -206,8 +272,10 @@ async fn run_inner(lair: &Lair, conv: &str, input: Input, out: &mpsc::UnboundedS
         let builtin = tools::SPECS.iter().filter(|s| s.ready(&config).is_ok()).map(|s| s.name);
         params.grammar = Some(agent::call_grammar(builtin.chain(mcp.tools().iter().map(|t| t.name.as_str())))?);
         params.grammar_triggers = vec![agent::OPEN.into()];
+        // A file written in one call can be long; half the context at most, the other half is the prompt.
+        let room = (lair.models.ctx(&model) as usize / 2).min(AGENT_MAX_TOKENS);
+        params.max_tokens = params.max_tokens.max(room);
     }
-    let workspace = input.workspace.unwrap_or_else(|| lair.workspace.clone());
     let mut step = Step {
         lair,
         conv,
@@ -220,29 +288,148 @@ async fn run_inner(lair: &Lair, conv: &str, input: Input, out: &mpsc::UnboundedS
         sources: 0,
         mcp,
         changed: false,
+        wrote: false,
+        hold: false,
+        separate: false,
         workspace,
     };
     let max_steps = lair.config().max_steps.unwrap_or(agent::MAX_STEPS);
     let budget = lair.models.ctx(&step.model) as usize * 3 / 2;
-    let mut verified = 0;
+    let (mut verified, mut pushed, mut checked) = (0, 0, 0);
+    // How long the model may think: what the user chose for the first look at the request, then less for
+    // routine steps and all of it again after a failure, when there is something to work out.
+    let ceiling = params.reasoning;
+    let mut depth = ceiling;
+    let mut calls: std::collections::HashMap<String, (usize, usize)> = Default::default();
+    let mut applied: std::collections::HashSet<String> = Default::default();
+    let mut evidence = Evidence::default();
+    // What to tell the model about a background process it started this turn and has not tested since.
+    let mut untested: Option<String> = None;
     for _ in 0..max_steps {
         elide(&mut prompt, budget);
+        params.reasoning = at_most(depth, ceiling);
+        // shortcut: one bound for every model; tune per model size if big models need longer thoughts.
+        let thought = if params.reasoning == Reasoning::Deep { AGENT_THINK_BUDGET } else { ROUTINE_THINK_BUDGET };
+        params.think_budget = step.agent.then_some(thought);
         let Generated { text, reasoning, call, finish } = step.generate(prompt.clone(), params.clone()).await?;
+        // A call written as bare JSON is still a call: the model meant to act, in another model's format.
+        let (text, call) = match call {
+            None if step.agent => match agent::stray_call(&text, |n| step.knows(n)) {
+                Some((start, end, found)) => {
+                    let before =
+                        text[..start].trim_end().trim_end_matches("```json").trim_end_matches("```").trim_end();
+                    (before.to_owned(), Some((text[start..end].to_owned(), Ok(found))))
+                }
+                None => (text, None),
+            },
+            call => (text, call),
+        };
+        // Unless something below fails, the next step is routine: a short thought is enough.
+        depth = Reasoning::Light;
         let Some((raw, call)) = call else {
-            let verify = lair.config().verify.filter(|_| step.agent && step.changed && verified < MAX_VERIFY);
+            // After the check, a reply that is only DONE confirms the answer before it, which is already saved.
+            let checking = step.hold;
+            let text = if checking { after_done(&text).to_owned() } else { text };
+            let confirmed = checking && text.trim().is_empty();
+            // An observed fact beats the model's word: a server it started and never contacted is untested.
+            if let Some(why) = untested.take().filter(|_| step.agent) {
+                step.separate = true;
+                step.save(text.clone(), reasoning)?;
+                prompt.push(Msg { role: "assistant".into(), content: text, ..Default::default() });
+                prompt.push(Msg { role: "user".into(), content: why, ..Default::default() });
+                continue;
+            }
+            // While a check fails, code in the answer is a fix shown instead of made.
+            let wrote = step.wrote && evidence.failing.is_none();
+            if let Some(why) =
+                pushback(&text, finish, wrote).filter(|_| step.agent && !confirmed && pushed < MAX_PUSHBACK)
+            {
+                pushed += 1;
+                step.separate = true;
+                step.save(text.clone(), reasoning)?;
+                prompt.push(Msg { role: "assistant".into(), content: text, ..Default::default() });
+                prompt.push(Msg { role: "user".into(), content: why.into(), ..Default::default() });
+                continue;
+            }
+            // Only a turn that acted (changed files or ran commands) is checked: a question answered by reading is not.
+            let acted = step.wrote || calls.keys().any(|k| k.starts_with("run_command"));
+            if !checking && step.agent && acted && checked < MAX_DONE_CHECKS {
+                checked += 1;
+                step.save(text.clone(), reasoning)?;
+                step.separate = true;
+                prompt.push(Msg { role: "assistant".into(), content: text, ..Default::default() });
+                prompt.push(Msg { role: "user".into(), content: done_check(&request), ..Default::default() });
+                step.hold = true;
+                continue;
+            }
+            // A file left with a syntax error fails like a check: fixed before the answer stands, or said.
+            if step.agent
+                && let Some(problem) = evidence.still_broken(&step.workspace).await
+            {
+                if verified < MAX_VERIFY {
+                    verified += 1;
+                    step.separate = true;
+                    step.save(text.clone(), reasoning)?;
+                    depth = Reasoning::Deep;
+                    prompt.push(Msg { role: "assistant".into(), content: text, ..Default::default() });
+                    let fix = format!("{problem}\nFix them, then answer again.");
+                    prompt.push(Msg { role: "user".into(), content: fix, ..Default::default() });
+                    continue;
+                }
+                let note = format!("\n\n⚠ {problem}");
+                let _ = out.send(Out::Answer { text: note.clone() });
+                return step.finish(format!("{text}{note}"), reasoning, finish);
+            }
+            let set = lair.config().verify;
+            let auto = set.is_none();
+            // No verify command set: the project's own tests or type checker, when lair can tell what they are,
+            // or else the test command the model ran and saw fail.
+            let verify = set.or_else(|| tools::detect_check(&step.workspace)).or_else(|| evidence.check.clone());
+            // After a failed check, an answer is checked again even with no new edits: a claim isn't a fix.
+            let verify = verify.filter(|_| step.agent && (step.changed || evidence.failing.is_some()));
             let Some(command) = verify else {
+                // Nothing to check it with: code changed and never run since is pointed out, once.
+                if step.agent && evidence.unrun && !evidence.asked && pushed < MAX_PUSHBACK {
+                    (evidence.asked, pushed) = (true, pushed + 1);
+                    step.separate = true;
+                    step.save(text.clone(), reasoning)?;
+                    prompt.push(Msg { role: "assistant".into(), content: text, ..Default::default() });
+                    prompt.push(Msg { role: "user".into(), content: UNRUN.into(), ..Default::default() });
+                    continue;
+                }
                 return step.finish(text, reasoning, finish);
             };
+            if verified >= MAX_VERIFY {
+                // Out of fix rounds, the answer stands, but the user sees whether the check still fails.
+                let failed = if step.changed {
+                    let (passed, output) = step.verify(&command).await?;
+                    (!passed && !(auto && no_verdict(&output))).then_some(output)
+                } else {
+                    evidence.failing.take()
+                };
+                let Some(output) = failed else {
+                    return step.finish(text, reasoning, finish);
+                };
+                let note = still_failing(&command, &output);
+                let _ = out.send(Out::Answer { text: note.clone() });
+                return step.finish(format!("{text}{note}"), reasoning, finish);
+            }
             verified += 1;
             step.changed = false;
             // Saved before the check, so the transcript shows the answer, then whether it held.
             step.save(text.clone(), reasoning)?;
+            step.separate = true;
+            let ran = std::time::Instant::now();
             let (passed, output) = step.verify(&command).await?;
-            if passed {
+            // A check lair picked that runs too long gives no verdict; it is not the model's failure.
+            if passed || auto && no_verdict(&output) {
                 return step.finish(String::new(), None, finish);
             }
+            evidence.failed(&command, &output, ran.elapsed());
             prompt.push(Msg { role: "assistant".into(), content: text, ..Default::default() });
-            let fix = format!("{}\n{VERIFY_FIX}", agent::render_result("verify", &output));
+            let why = if auto { AUTO_VERIFY_FIX } else { VERIFY_FIX };
+            depth = Reasoning::Deep;
+            let fix = format!("{}\n{why}", agent::render_result("verify", &output));
             prompt.push(Msg { role: "user".into(), content: fix, ..Default::default() });
             continue;
         };
@@ -250,13 +437,276 @@ async fn run_inner(lair: &Lair, conv: &str, input: Input, out: &mpsc::UnboundedS
             let said = Message { role: "assistant".into(), content: text.clone(), reasoning, ..Default::default() };
             lair.store.append(conv, &said)?;
         }
-        let (name, output) = step.use_tool(&raw, call).await?;
+        let cut = finish == Finish::Length;
+        let call = call.map_err(|e| if cut { format!("{e}\n{CUT_CALL}") } else { e });
+        let key = call.as_ref().map(|c| format!("{}{}", tools::canonical(&c.name), c.arguments)).unwrap_or_default();
+        let args = call.as_ref().map_or(Value::Null, |c| c.arguments.clone());
+        let ran = std::time::Instant::now();
+        // The same edit again would apply it again (a weak model stuck on an error elsewhere stacks copies).
+        let again = call.as_ref().is_ok_and(|c| tools::canonical(&c.name) == "edit_file") && applied.contains(&key);
+        let (name, mut output, status) = if again {
+            let no = "Not done: this exact edit was already applied, so the file has it. Read the file to see what it \
+                      holds now, and change what is actually wrong.";
+            ("edit_file".to_owned(), no.to_owned(), ToolStatus::Error)
+        } else {
+            step.use_tool(&raw, call).await?
+        };
+        if name == "edit_file" && (status == ToolStatus::Ok || output.contains(SYNTAX_ERROR)) {
+            applied.insert(key.clone());
+        }
+        let took = ran.elapsed();
+        if trace() {
+            let ms = took.as_millis();
+            eprintln!(
+                "{}",
+                serde_json::json!({ "trace": "tool", "name": name, "ms": ms, "status": status, "output_chars": output.len() })
+            );
+        }
+        if matches!(name.as_str(), "write_file" | "edit_file")
+            && let Some(path) = tools::str_arg(&args, "path")
+        {
+            evidence.wrote(path, output.contains(SYNTAX_ERROR));
+        }
+        match name.as_str() {
+            "run_command" => evidence.ran(tools::str_arg(&args, "command").unwrap_or_default(), status, &output, took),
+            "write_file" | "edit_file"
+                if status == ToolStatus::Ok
+                    && tools::str_arg(&args, "path").is_some_and(agent::evidence::code_file) =>
+            {
+                evidence.unrun = true;
+                // The check that failed runs again at once: the model sees whether its change worked
+                // without having to ask, and the failure it still has, with the code it points to.
+                if let Some(command) = evidence.check.clone().filter(|_| evidence.fast) {
+                    let (passed, result) = step.verify(&command).await?;
+                    output.push_str(&evidence.retested(&command, passed, &result));
+                }
+            }
+            _ => {}
+        }
+        if matches!(name.as_str(), "run_command" | "fetch_url") {
+            untested = (status == ToolStatus::Ok && output.contains(BACKGROUND)).then(|| untested_note(&output));
+        }
+        let seen = calls.entry(key).or_default();
+        seen.0 += 1;
+        seen.1 += usize::from(status == ToolStatus::Error);
+        // After a failure, or after reading code (where the analysis happens), the next step thinks fully.
+        if status == ToolStatus::Error || name == "read_file" {
+            depth = Reasoning::Deep;
+        }
+        if seen.0 >= REPEATS || seen.1 >= 2 {
+            output.push_str(&format!(
+                "\n[You have made this exact call {} times{}. Doing it again will not change the result: read the \
+                 error, look at the files or the program's --help, and try a different approach.]",
+                seen.0,
+                if seen.1 > 0 { format!(", and it failed {} times", seen.1) } else { String::new() }
+            ));
+        }
         prompt.push(Msg { role: "assistant".into(), content: format!("{text}{raw}"), ..Default::default() });
         prompt.push(Msg { role: "user".into(), content: agent::render_result(&name, &output), ..Default::default() });
     }
     let note = format!("I stopped after {max_steps} tool steps. Ask me to continue if needed.");
     let _ = out.send(Out::Answer { text: note.clone() });
     step.finish(note, None, Finish::Length)
+}
+
+/// How a write_file or edit_file result says the file was written but does not parse (see `tools::checked`).
+const SYNTAX_ERROR: &str = ", but it has a syntax error";
+/// Longest a failed check may take to be re-run after every code change.
+const LIVE_MAX: Duration = Duration::from_secs(20);
+/// Characters of a re-run check's output added to the edit that triggered it.
+const LIVE_TAIL: usize = 2500;
+/// What the model reads when it ends a turn having changed code that nothing ran since.
+const UNRUN: &str = "You changed code but nothing has run it since. Run it, or its tests, and look at the \
+result; if it can't be run here, say plainly in your answer that it is untested.";
+
+/// What ran in this turn. The answer rests on it rather than on the model's word: a check that failed must
+/// pass before the answer stands, and code changed since anything last ran is pointed out.
+#[derive(Default)]
+struct Evidence {
+    /// Output of the last check that failed, until one passes.
+    failing: Option<String>,
+    /// The check that failed: the model's own test command, or the one lair ran.
+    check: Option<String>,
+    /// It runs quickly enough to be re-run after every code change.
+    fast: bool,
+    /// Code changed since anything last ran successfully.
+    unrun: bool,
+    /// The model was already asked to run the code it changed.
+    asked: bool,
+    /// Files whose last write left a syntax error.
+    broken: Vec<String>,
+}
+
+impl Evidence {
+    /// A command the model ran: one that worked is evidence; a test or check that failed is held on to.
+    fn ran(&mut self, command: &str, status: ToolStatus, output: &str, took: Duration) {
+        if output.contains(BACKGROUND) {
+            return; // started, not shown to work: the untested-server rule covers it
+        }
+        if status == ToolStatus::Ok {
+            self.unrun = false;
+            if self.check.as_deref() == Some(command) {
+                self.passed();
+            }
+        } else if status == ToolStatus::Error
+            && agent::evidence::is_check(command)
+            && !agent::evidence::no_tests(output)
+        {
+            self.failed(command, output, took);
+        }
+    }
+
+    /// A file written: one left with a syntax error is held on to until a write fixes it.
+    fn wrote(&mut self, path: &str, broken: bool) {
+        self.broken.retain(|p| p != path);
+        if broken {
+            self.broken.push(path.to_owned());
+        }
+    }
+
+    /// The files that still have a syntax error, checked again now (a command may have fixed them), and
+    /// what is wrong with each.
+    async fn still_broken(&mut self, ws: &std::path::Path) -> Option<String> {
+        let mut report = Vec::new();
+        let mut still = Vec::new();
+        for path in std::mem::take(&mut self.broken) {
+            let file = ws.join(&path);
+            if file.is_file()
+                && let Some(problem) = tools::syntax_check(&file).await
+            {
+                report.push(format!("{path} has a syntax error:\n{problem}"));
+                still.push(path);
+            }
+        }
+        self.broken = still;
+        (!report.is_empty()).then(|| report.join("\n"))
+    }
+
+    fn failed(&mut self, command: &str, output: &str, took: Duration) {
+        self.failing = Some(output.to_owned());
+        self.check = Some(command.to_owned());
+        self.fast = took <= LIVE_MAX;
+    }
+
+    fn passed(&mut self) {
+        (self.failing, self.check, self.unrun) = (None, None, false);
+    }
+
+    /// What the model reads after a code change made lair re-run the failing check.
+    fn retested(&mut self, command: &str, passed: bool, output: &str) -> String {
+        if passed {
+            self.passed();
+            return format!("\n[lair re-ran `{command}` after this change: it passes now]");
+        }
+        self.failing = Some(output.to_owned());
+        format!(
+            "\n[lair re-ran `{command}` after this change; it still fails:]\n{}",
+            agent::evidence::tail(output, LIVE_TAIL)
+        )
+    }
+}
+
+/// Added to an answer that ends while the project's check still fails, so a claim that it passes can't stand.
+fn still_failing(command: &str, output: &str) -> String {
+    let lines: Vec<&str> = output.lines().collect();
+    let tail = lines[lines.len().saturating_sub(12)..].join("\n");
+    format!("\n\n⚠ lair's check `{command}` still fails, so this is not finished:\n```\n{tail}\n```")
+}
+
+/// The lesser of two reasoning depths: a step never thinks more than the user allowed.
+fn at_most(a: Reasoning, b: Reasoning) -> Reasoning {
+    let rank = |r| match r {
+        Reasoning::Off => 0,
+        Reasoning::Light => 1,
+        Reasoning::Deep => 2,
+    };
+    if rank(a) <= rank(b) { a } else { b }
+}
+
+/// `LAIR_TRACE` set: every generation of a turn prints a JSON line of timings to stderr.
+fn trace() -> bool {
+    static ON: std::sync::LazyLock<bool> = std::sync::LazyLock::new(|| std::env::var_os("LAIR_TRACE").is_some());
+    *ON
+}
+
+/// How a run_command result says the process keeps running (see `agent::process`).
+const BACKGROUND: &str = "in the background as process ";
+
+/// The push back for a background process nothing has contacted: which one, and where to reach it.
+fn untested_note(output: &str) -> String {
+    let id: String =
+        output.split(BACKGROUND).nth(1).unwrap_or_default().chars().take_while(char::is_ascii_digit).collect();
+    let lower = output.to_lowercase();
+    let port = ["localhost:", "127.0.0.1:", "0.0.0.0:", "port "].iter().find_map(|p| {
+        let digits: String = lower.split(p).nth(1)?.trim_start().chars().take_while(char::is_ascii_digit).collect();
+        digits.parse::<u16>().ok().filter(|&n| n > 0)
+    });
+    let target = port.map_or("the address it serves".to_owned(), |p| format!("http://localhost:{p}/"));
+    format!(
+        "Process {id} is running in the background, but nothing has tested it since it started. Test it now with \
+         run_command (for example curl -s {target}) and check that each response is what the user asked for. \
+         Then answer."
+    )
+}
+
+/// A check lair picked that says nothing about the work: it ran too long, or found no tests to run.
+fn no_verdict(output: &str) -> bool {
+    output.starts_with("[stopped after") || output.contains("NO TESTS RAN") || output.contains("no tests ran")
+}
+
+/// Why an agent's final answer is not done yet, when it plainly isn't: it pasted code instead of writing
+/// files, it was cut off, or it announced an action (ending on a colon) and stopped. Weak models do all
+/// three often; one more step fixes it.
+fn pushback(text: &str, finish: Finish, wrote: bool) -> Option<&'static str> {
+    if finish == Finish::Length {
+        return Some(CUT);
+    }
+    if !wrote && longest_block(text) >= DUMP_LINES {
+        return Some(PASTED);
+    }
+    let end = text.trim_end();
+    (end.ends_with(':') || end.ends_with('：') || announces(end)).then_some(ANNOUNCED)
+}
+
+/// The reply's last sentence says what the model will do next ("Let me look at…", "I'll run…"): with no
+/// tool call after it, the work it names was never done.
+fn announces(text: &str) -> bool {
+    let text = text.trim_end_matches(['.', '!', ' ']);
+    // A sentence ends at punctuation and a space, so `core.py` stays whole.
+    let from = [". ", "! ", "? ", "\n"].iter().filter_map(|b| text.rfind(b).map(|i| i + b.len())).max().unwrap_or(0);
+    let last = &text[from..];
+    let last = last.trim().trim_start_matches(['*', '-', ' ']).to_lowercase();
+    let next = [
+        "let me ",
+        "let's ",
+        "i'll ",
+        "i will ",
+        "now i'll ",
+        "next, i'll ",
+        "next i'll ",
+        "i'm going to ",
+        "now let's ",
+    ];
+    next.iter().any(|s| last.starts_with(s)) && !last.starts_with("let me know")
+}
+
+/// Lines in the longest fenced code block of `text`; an unclosed block counts to the end.
+fn longest_block(text: &str) -> usize {
+    let (mut best, mut current) = (0, None);
+    for line in text.lines() {
+        if line.trim_start().starts_with("```") {
+            current = match current {
+                Some(n) => {
+                    best = best.max(n);
+                    None
+                }
+                None => Some(0),
+            };
+        } else if let Some(n) = current.as_mut() {
+            *n += usize::from(!line.trim().is_empty());
+        }
+    }
+    best.max(current.unwrap_or(0))
 }
 
 /// The model for this turn: the one the conversation names, or one lair picks when it names none or the
@@ -315,6 +765,13 @@ struct Step<'a> {
     mcp: std::sync::Arc<crate::agent::mcp::Mcp>,
     /// A file-changing tool succeeded since the last verify.
     changed: bool,
+    /// A file-changing tool succeeded in this turn.
+    wrote: bool,
+    /// The model was asked to check its work: from then on, an answer is held back while it is still
+    /// just [`DONE`].
+    hold: bool,
+    /// An answer was already streamed in this turn: the next one starts on a new paragraph.
+    separate: bool,
     /// Where the tools work.
     workspace: std::path::PathBuf,
 }
@@ -323,6 +780,10 @@ impl Step<'_> {
     /// One generation, streamed to the client. In agent mode it stops at the first tool call.
     async fn generate(&mut self, prompt: Vec<Msg>, params: Params) -> Result<Generated> {
         let sent = Sent { model: self.model.clone(), prompt: prompt.clone(), params: params.clone() };
+        let prompt_chars: usize = prompt.iter().map(|m| m.content.len()).sum();
+        let depth = params.reasoning;
+        let started = std::time::Instant::now();
+        let mut first: Option<std::time::Duration> = None;
         self.lair.remember_prompt(self.conv, sent);
         let mut rx = self.lair.models.generate(&self.model, prompt, params);
         let mut split = self.agent.then(|| {
@@ -332,6 +793,7 @@ impl Step<'_> {
         let mut call = None;
         let mut finish = Finish::Stop;
         let mut gone = false;
+        let mut held = self.hold;
         let mut stopping = self.lair.stopping.subscribe();
         loop {
             let event = tokio::select! {
@@ -344,6 +806,7 @@ impl Step<'_> {
                     break;
                 }
             };
+            first.get_or_insert_with(|| started.elapsed());
             let pieces = match event {
                 Event::Thinking { text } => {
                     reasoning.push_str(&text);
@@ -372,7 +835,14 @@ impl Step<'_> {
                 match piece {
                     Piece::Text(t) => {
                         text.push_str(&t);
-                        gone |= self.out.send(Out::Answer { text: t }).is_err();
+                        // Held while it may still be just DONE; what follows a leading DONE is shown.
+                        let shown = if held { after_done(&text).to_owned() } else { t };
+                        if held && shown.trim().is_empty() {
+                            continue;
+                        }
+                        held = false;
+                        let sep = if std::mem::take(&mut self.separate) { "\n\n" } else { "" };
+                        gone |= self.out.send(Out::Answer { text: format!("{sep}{shown}") }).is_err();
                     }
                     // One tool per step: what the model wrote after its first call is dropped.
                     Piece::Call { raw, parsed } => {
@@ -390,14 +860,36 @@ impl Step<'_> {
             self.save(text, reasoning)?;
             bail!(Gone);
         }
+        if trace() {
+            // One line per generation, for `scripts/agent-bench.py`: where an agent turn's time goes.
+            let line = serde_json::json!({
+                "trace": "generation",
+                "prompt_chars": prompt_chars,
+                "first_ms": first.map(|d| d.as_millis()),
+                "total_ms": started.elapsed().as_millis(),
+                "thinking_chars": reasoning.as_ref().map_or(0, String::len),
+                "text_chars": text.len(),
+                "call": call.as_ref().map(|(raw, _)| raw.len()),
+                "finish": finish,
+                "reasoning": depth,
+            });
+            eprintln!("{line}");
+        }
         Ok(Generated { text, reasoning, call, finish })
     }
 
     /// Asks for approval when needed, runs the tool and saves the step. Returns what the model reads back.
-    async fn use_tool(&mut self, raw: &str, call: Result<agent::Call, String>) -> Result<(String, String)> {
+    /// Whether `name` is a tool this turn can run (a built-in under any of its names, or an MCP tool).
+    fn knows(&self, name: &str) -> bool {
+        tools::spec(tools::canonical(name)).is_some() || self.mcp.has(name)
+    }
+
+    async fn use_tool(&mut self, raw: &str, call: Result<agent::Call, String>) -> Result<(String, String, ToolStatus)> {
         let id = crate::util::random_id();
         let (name, arguments) = match &call {
-            Ok(c) => (c.name.clone(), c.arguments.clone()),
+            // A name from another agent's tool set means the built-in one, unless an MCP tool has it.
+            Ok(c) if self.mcp.has(&c.name) => (c.name.clone(), c.arguments.clone()),
+            Ok(c) => (tools::canonical(&c.name).to_owned(), c.arguments.clone()),
             Err(_) => ("?".to_owned(), Value::Null),
         };
         let spec = tools::spec(&name);
@@ -423,7 +915,14 @@ impl Step<'_> {
 
         let (status, output) = match (call, spec) {
             (Err(e), _) => (ToolStatus::Error, format!("{e}. {}", agent::FORMAT_HINT)),
-            (Ok(_), None) if !mcp => (ToolStatus::Error, format!("tool {name} does not exist")),
+            (Ok(_), None) if !mcp => {
+                let known: Vec<&str> = tools::SPECS
+                    .iter()
+                    .map(|s| s.name)
+                    .chain(self.mcp.tools().iter().map(|t| t.name.as_str()))
+                    .collect();
+                (ToolStatus::Error, format!("tool {name} does not exist; the tools are: {}", known.join(", ")))
+            }
             (Ok(_), Some(_)) if let Some(Err(off)) = ready => (ToolStatus::Error, off.to_owned()),
             (Ok(_), spec) => {
                 let allowed = if needs_approval {
@@ -462,7 +961,11 @@ impl Step<'_> {
                 }
             }
         };
-        self.changed |= status == ToolStatus::Ok && matches!(name.as_str(), "write_file" | "edit_file");
+        // A write that reports a syntax error still changed the file.
+        let wrote = matches!(name.as_str(), "write_file" | "edit_file")
+            && (status == ToolStatus::Ok || output.contains(SYNTAX_ERROR));
+        self.changed |= wrote;
+        self.wrote |= wrote;
         let sandbox = (name == "run_command").then(|| self.lair.config().sandbox().to_string());
         crate::audit::record(self.conv, &name, &subject, &arguments, status, sandbox);
         let _ = self.out.send(Out::ToolResult { id: id.clone(), status, output: output.clone() });
@@ -471,7 +974,7 @@ impl Step<'_> {
             self.conv,
             &Message { role: "tool".into(), content: output.clone(), tool: Some(tool), ..Default::default() },
         )?;
-        Ok((name, output))
+        Ok((name, output, status))
     }
 
     /// Runs the user's verify command, unasked since they set it, shown and saved as a tool step.
@@ -490,12 +993,23 @@ impl Step<'_> {
         if self.out.send(shown).is_err() {
             bail!(Gone);
         }
+        let started = std::time::Instant::now();
         let ran = tools::run_command_with(&self.workspace, command, self.lair.config().sandbox()).await;
         let (status, output) = match ran {
             Ok(text) if text.starts_with("[exit code 0]") => (ToolStatus::Ok, tools::shorten(text)),
-            Ok(text) => (ToolStatus::Error, tools::shorten(text)),
+            Ok(text) => {
+                let places = agent::evidence::locations(&text, &self.workspace);
+                (ToolStatus::Error, format!("{}{places}", tools::shorten(text)))
+            }
             Err(e) => (ToolStatus::Error, format!("{e:#}")),
         };
+        if trace() {
+            let ms = started.elapsed().as_millis();
+            eprintln!(
+                "{}",
+                serde_json::json!({ "trace": "tool", "name": name, "ms": ms, "status": status, "output_chars": output.len() })
+            );
+        }
         let _ = self.out.send(Out::ToolResult { id: id.clone(), status, output: output.clone() });
         let tool = ToolStep {
             id,
@@ -576,8 +1090,10 @@ fn reference_context(lair: &Lair, refs: &[Ref]) -> Result<String> {
 /// overflow the context. The last two stay whole: the model is working from them.
 fn elide(prompt: &mut [Msg], max_chars: usize) {
     let mut size: usize = prompt.iter().map(|m| m.content.chars().count()).sum();
+    // The plan stays: it is short, and it is what keeps a long task on course.
     let results: Vec<usize> = (0..prompt.len())
         .filter(|&i| prompt[i].role == "user" && prompt[i].content.starts_with("<tool_response"))
+        .filter(|&i| !prompt[i].content.starts_with("<tool_response name=\"update_plan\""))
         .collect();
     for &i in &results[..results.len().saturating_sub(2)] {
         let m = &mut prompt[i];
@@ -685,6 +1201,82 @@ mod tests {
         assert!(p[2].content.contains("<tool_response name=\"list_dir\">\na.md\n</tool_response>"));
     }
 
+    #[test]
+    fn answers_that_stop_short_are_pushed_back() {
+        let dump = format!("Here it is:\n```js\n{}```\nRun it.", "line();\n".repeat(DUMP_LINES));
+        assert_eq!(pushback(&dump, Finish::Stop, false), Some(PASTED));
+        assert_eq!(pushback(&dump, Finish::Stop, true), None, "code shown after writing files is a summary");
+        assert_eq!(pushback("Use `x.reverse()`:\n```py\nx.reverse()\n```", Finish::Stop, false), None);
+        assert_eq!(pushback("Now I will create the server:", Finish::Stop, true), Some(ANNOUNCED));
+        let announced = "I'll start by examining the test file. Let me look at the contents of `tests/test_core.py`.";
+        assert_eq!(pushback(announced, Finish::Stop, false), Some(ANNOUNCED));
+        assert_eq!(pushback("All 5 tests pass. Let me know if you want more.", Finish::Stop, true), None);
+        assert_eq!(pushback("I fixed the bug, and I'll note the tests pass now.\n\nDone.", Finish::Stop, true), None);
+        let note = still_failing("npm test", "a\nFAIL x");
+        assert!(note.contains("`npm test` still fails") && note.contains("FAIL x"), "{note}");
+        assert_eq!(pushback("Done. Run `npm start`.", Finish::Stop, true), None);
+        assert_eq!(pushback("half a sente", Finish::Length, true), Some(CUT));
+        assert_eq!(longest_block("```\na\n\nb\n"), 2, "an unclosed block counts to the end");
+        assert_eq!((after_done("DO"), after_done(" DONE.\n")), ("", ""), "held while it may be just DONE");
+        assert_eq!(after_done("DONE. All 5 tests pass."), "All 5 tests pass.");
+        assert_eq!(after_done("Doing one more fix"), "Doing one more fix");
+        let started = "[still running, so it now runs in the background as process 12]\nServer running on port 3000";
+        let note = untested_note(started);
+        assert!(note.starts_with("Process 12 ") && note.contains("curl -s http://localhost:3000/"), "{note}");
+        assert!(
+            untested_note("[running in the background as process 2]\n(no output yet)")
+                .contains("the address it serves")
+        );
+    }
+
+    #[test]
+    fn evidence_holds_a_failed_check_until_it_passes() {
+        let quick = Duration::from_secs(1);
+        let mut e = Evidence::default();
+        e.ran("npm install", ToolStatus::Error, "ERR! network", quick);
+        assert!(e.check.is_none(), "an install that fails is not a check");
+        e.ran("npm test", ToolStatus::Error, "Error: no test specified", quick);
+        assert!(e.check.is_none(), "the placeholder test script tests nothing");
+        e.ran("python3 -m pytest -q", ToolStatus::Error, "1 failed", quick);
+        assert_eq!(
+            (e.check.as_deref(), e.fast, e.failing.as_deref()),
+            (Some("python3 -m pytest -q"), true, Some("1 failed"))
+        );
+        let note = e.retested("python3 -m pytest -q", false, "E   assert 3 == 4");
+        assert!(note.contains("still fails") && note.contains("assert 3 == 4") && e.check.is_some(), "{note}");
+        e.unrun = true;
+        let note = e.retested("python3 -m pytest -q", true, "1 passed");
+        assert!(note.contains("passes now") && e.check.is_none() && e.failing.is_none() && !e.unrun, "{note}");
+        e.ran("cargo check", ToolStatus::Error, "error[E0308]", Duration::from_secs(90));
+        assert!(e.check.is_some() && !e.fast, "a slow check is verified at the end but not re-run after every edit");
+        e.unrun = true;
+        e.ran(
+            "node server.js",
+            ToolStatus::Ok,
+            "[still running, so it now runs in the background as process 1]",
+            quick,
+        );
+        assert!(e.unrun, "a server that started is not shown to work");
+        e.ran("cargo check", ToolStatus::Ok, "", quick);
+        assert!(e.check.is_none() && !e.unrun, "the same check passing clears it");
+    }
+
+    #[tokio::test]
+    async fn a_file_left_broken_is_reported_until_it_parses() {
+        let ws = std::env::temp_dir().join(format!("lair-broken-{}", std::process::id()));
+        std::fs::create_dir_all(&ws).unwrap();
+        std::fs::write(ws.join("a.json"), "{\"a\": ").unwrap();
+        let mut e = Evidence::default();
+        e.wrote("a.json", true);
+        e.wrote("b.json", true);
+        e.wrote("b.json", false);
+        let report = e.still_broken(&ws).await.unwrap();
+        assert!(report.starts_with("a.json has a syntax error") && !report.contains("b.json"), "{report}");
+        std::fs::write(ws.join("a.json"), "{\"a\": 1}").unwrap();
+        assert!(e.still_broken(&ws).await.is_none(), "fixed by other means, it is no longer reported");
+        std::fs::remove_dir_all(&ws).ok();
+    }
+
     #[tokio::test]
     async fn verify_runs_unasked_and_is_saved_as_a_tool_step() {
         let lair = crate::server::tests::state(None).lair.clone();
@@ -702,6 +1294,9 @@ mod tests {
             sources: 0,
             mcp: Default::default(),
             changed: true,
+            wrote: false,
+            hold: false,
+            separate: false,
             workspace: lair.workspace.clone(),
         };
         let (passed, output) = step.verify("echo broken; exit 2").await.unwrap();
