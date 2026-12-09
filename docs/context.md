@@ -16,7 +16,7 @@ To compact on demand:
 
 ## Repo map
 
-In agent mode, each turn starts with an outline of the workspace's source files: the types, functions and classes each one defines, with their signatures. Files come first when your request names them or what they define, when they changed since the last commit, when changed files use names they define, or when they were edited recently. The map gets a sixteenth of the context window (512 tokens on an 8k model, 2048 from 32k up). On this repository it fills about 2,040 tokens (127 lines) at a 2k budget and about 4,090 tokens (263 lines) at 4k.
+In agent mode, each turn starts with an outline of the workspace's source files: the types, functions and classes each one defines, with their signatures. Files come first when your request names them or what they define, when they changed since the last commit, when changed files use names they define, or when they were edited recently. The map gets a sixteenth of the context window (512 tokens on an 8k model, 2048 from 32k up). On this repository it fills about 2,040 tokens at a 2k budget and about 4,090 tokens at 4k.
 
 The outline comes from a per-language heuristic (Rust, TypeScript/JavaScript, Python, Go, C/C++, and a keyword fallback for Java, Kotlin, C#, Ruby, PHP, Swift, Scala and Lua), not a full parser. It's cached by file modification time. In a git repository the file list comes from git, so `.gitignore` is respected.
 
