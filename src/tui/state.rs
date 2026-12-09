@@ -29,6 +29,8 @@ pub const MAX_POPUP_ITEMS: usize = 7;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Mode {
+    /// Agent mode with only the read-only tools, asked for a plan the user approves before it runs.
+    Plan,
     /// Agent mode with inline confirmation before writes, commands, network, and MCP calls.
     Agent,
     /// Agent mode with automatic tool approval for the active session (like Claude Code's auto mode).
@@ -40,18 +42,20 @@ pub enum Mode {
 impl Mode {
     pub fn cycle(self) -> Self {
         match self {
+            Self::Plan => Self::Agent,
             Self::Agent => Self::Auto,
             Self::Auto => Self::Chat,
-            Self::Chat => Self::Agent,
+            Self::Chat => Self::Plan,
         }
     }
 
     pub fn uses_agent(self) -> bool {
-        matches!(self, Self::Agent | Self::Auto)
+        matches!(self, Self::Plan | Self::Agent | Self::Auto)
     }
 
     pub fn label(self) -> (&'static str, &'static str, ratatui::style::Color) {
         match self {
+            Self::Plan => ("◈", "plan mode · read-only", ACCENT_BRIGHT),
             Self::Auto => ("▸▸", "auto mode on", WARN),
             Self::Agent => ("▸", "agent · ask", ACCENT),
             Self::Chat => ("◇", "chat mode", ACCENT_SOFT),
@@ -60,6 +64,7 @@ impl Mode {
 
     pub fn parse(s: &str) -> Option<Self> {
         match s.trim().to_ascii_lowercase().as_str() {
+            "plan" => Some(Self::Plan),
             "auto" => Some(Self::Auto),
             "agent" | "ask" => Some(Self::Agent),
             "chat" | "off" => Some(Self::Chat),
@@ -79,7 +84,8 @@ pub struct SlashCommand {
 pub static COMMANDS: &[SlashCommand] = &[
     SlashCommand { name: "model", aliases: &["m"], args: "[name|auto]", desc: "Switch local or peer model" },
     SlashCommand { name: "effort", aliases: &["reasoning"], args: "[none|low|high]", desc: "Set reasoning effort" },
-    SlashCommand { name: "mode", aliases: &[], args: "[agent|auto|chat]", desc: "Switch interaction mode" },
+    SlashCommand { name: "mode", aliases: &[], args: "[plan|agent|auto|chat]", desc: "Switch interaction mode" },
+    SlashCommand { name: "approve", aliases: &[], args: "", desc: "Approve the plan and run it in agent mode" },
     SlashCommand { name: "new", aliases: &["clear", "reset"], args: "", desc: "Start a new conversation" },
     SlashCommand { name: "resume", aliases: &["history"], args: "", desc: "Browse & resume saved chats" },
     SlashCommand { name: "think", aliases: &[], args: "", desc: "Toggle expanded thinking & tool details" },
@@ -402,6 +408,8 @@ pub struct App {
     pub force_full_redraw: bool,
     /// A `/best` run waiting for `/best apply` or `/best discard`.
     pub best: Option<super::best::Run>,
+    /// A plan-mode turn ended with a plan the user can approve (ctrl+g, `/approve`).
+    pub plan_ready: bool,
     /// This node's name, for the HUD.
     pub node_name: String,
     /// `(model, gpu_layers, layers)` of each locally loaded model, refreshed in the background.
@@ -464,6 +472,7 @@ impl App {
             dirty: true,
             force_full_redraw: false,
             best: None,
+            plan_ready: false,
             node_name: String::new(),
             loaded_layers: Vec::new(),
         }
@@ -1227,9 +1236,12 @@ mod tests {
 
     #[test]
     fn mode_cycles_in_clean_order_and_parses() {
+        assert_eq!(Mode::Plan.cycle(), Mode::Agent);
         assert_eq!(Mode::Agent.cycle(), Mode::Auto);
         assert_eq!(Mode::Auto.cycle(), Mode::Chat);
-        assert_eq!(Mode::Chat.cycle(), Mode::Agent);
+        assert_eq!(Mode::Chat.cycle(), Mode::Plan);
+        assert_eq!(Mode::parse("plan"), Some(Mode::Plan));
+        assert!(Mode::Plan.uses_agent() && !Mode::Chat.uses_agent());
         assert_eq!(Mode::parse("auto"), Some(Mode::Auto));
         assert_eq!(Mode::parse("chat"), Some(Mode::Chat));
         assert_eq!(Mode::parse("agent"), Some(Mode::Agent));

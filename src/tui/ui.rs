@@ -207,7 +207,7 @@ fn welcome_lines(app: &App, w: usize) -> Vec<Line<'static>> {
     let text = |t: &'static str| Span::styled(t, theme::muted());
     let tips = [
         vec![key("/"), text(" commands  "), key("@"), text(" mention a file  "), key("?"), text(" shortcuts")],
-        vec![key("shift+tab"), text(" switches agent, auto and chat modes")],
+        vec![key("shift+tab"), text(" switches plan, agent, auto and chat modes")],
         vec![key("ctrl+p"), text(" picks a model  "), key("ctrl+r"), text(" resumes a chat")],
     ];
 
@@ -884,7 +884,8 @@ const SHORTCUTS: &[(&str, &str)] = &[
     ("↑ / ↓", "move in the draft, then prompt history"),
     ("/  @", "command palette · mention a file"),
     ("!  #", "run a shell command · add to project instructions"),
-    ("shift+tab", "cycle agent, auto and chat mode"),
+    ("shift+tab", "cycle plan, agent, auto and chat mode"),
+    ("ctrl+g", "approve the plan and run it"),
     ("alt+e", "cycle reasoning effort"),
     ("ctrl+p / ctrl+r", "switch model · resume a chat"),
     ("ctrl+o", "expand the latest tool output"),

@@ -99,6 +99,9 @@ pub struct Input {
     /// Optional custom system prompt layered before the conversation (used by CLI `--system`).
     #[serde(default)]
     pub system: Option<String>,
+    /// Plan mode: an agent turn offered only the read-only tools, asked for a plan to approve.
+    #[serde(default)]
+    pub plan: bool,
     /// Where this turn's tools work instead of the workspace (`/best` attempts in throwaway worktrees).
     /// Never read from a request: an API client must not pick the folder.
     #[serde(skip)]
@@ -308,10 +311,12 @@ async fn run_inner(lair: &Lair, conv: &str, mut input: Input, out: &mpsc::Unboun
     if let Some(sys) = input.system.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
         prompt = with_system(&prompt, sys);
     }
-    let mcp = if c.agent { lair.mcp.get().await } else { Default::default() };
+    let plan = c.agent && input.plan;
+    // MCP tools may change anything; plan mode offers none of them.
+    let mcp = if c.agent && !plan { lair.mcp.get().await } else { Default::default() };
     if c.agent {
         let config = lair.config();
-        let mut system = tools::system_prompt(&config);
+        let mut system = tools::system_prompt(&config, plan);
         for t in mcp.tools() {
             system.push_str(&format!("- {}: {}\n", t.name, t.usage));
         }
@@ -326,10 +331,10 @@ async fn run_inner(lair: &Lair, conv: &str, mut input: Input, out: &mpsc::Unboun
     if c.agent {
         // Free text until the model opens a Hermes call, then only a well-formed call to an offered tool.
         let config = lair.config();
-        let builtin = tools::SPECS.iter().filter(|s| s.ready(&config).is_ok()).map(|s| s.name);
+        let builtin = tools::SPECS.iter().filter(|s| tools::offered(s, &config, plan)).map(|s| s.name);
         params.grammar = Some(agent::call_grammar(builtin.chain(mcp.tools().iter().map(|t| t.name.as_str())))?);
         params.grammar_triggers = vec![agent::OPEN.into()];
-        let builtin = tools::SPECS.iter().filter(|s| s.ready(&config).is_ok()).map(|s| (s.name, s.usage));
+        let builtin = tools::SPECS.iter().filter(|s| tools::offered(s, &config, plan)).map(|s| (s.name, s.usage));
         let mcp_tools = mcp.tools().iter().map(|t| (t.name.as_str(), t.usage.as_str()));
         params.tools = builtin
             .chain(mcp_tools)
@@ -348,6 +353,7 @@ async fn run_inner(lair: &Lair, conv: &str, mut input: Input, out: &mpsc::Unboun
         tps: 0.0,
         model,
         agent: c.agent,
+        plan,
         sources: 0,
         mcp,
         changed: false,
@@ -440,7 +446,7 @@ async fn run_inner(lair: &Lair, conv: &str, mut input: Input, out: &mpsc::Unboun
             // While a check fails, code in the answer is a fix shown instead of made.
             let wrote = step.wrote && evidence.failing.is_none();
             if let Some(why) =
-                pushback(&text, finish, wrote).filter(|_| step.agent && !confirmed && pushed < MAX_PUSHBACK)
+                pushback(&text, finish, wrote).filter(|_| step.agent && !plan && !confirmed && pushed < MAX_PUSHBACK)
             {
                 pushed += 1;
                 step.separate = true;
@@ -855,6 +861,8 @@ struct Step<'a> {
     model: String,
     /// Agent mode: tool calls in the answer are run.
     agent: bool,
+    /// Plan mode: only the read-only tools run.
+    plan: bool,
     /// Web results numbered so far, for citations.
     sources: usize,
     /// MCP tools as they were when the turn started.
@@ -1004,11 +1012,13 @@ impl Step<'_> {
         // A tool the settings keep from working fails at once: nothing to approve.
         let ready = spec.map(|s| s.ready(&self.lair.config()));
         let mcp = spec.is_none() && self.mcp.has(&name);
-        let runnable = call.is_ok() && (mcp || ready == Some(Ok(())));
+        let barred = self.plan && !tools::READ_ONLY.contains(&name.as_str());
+        let runnable = call.is_ok() && (mcp || ready == Some(Ok(()))) && !barred;
         let pre = if runnable { self.hooks.pre_tool(self.conv, &name, &arguments).await } else { Default::default() };
         let needs_approval = (mcp || spec.is_some_and(|s| s.needs_approval) && ready == Some(Ok(())))
             && (pre.ask || !pre.allow && !self.lair.approvals.allowed(self.conv, &name))
-            && pre.block.is_none();
+            && pre.block.is_none()
+            && !barred;
         let shown = Out::ToolCall {
             id: id.clone(),
             name: name.clone(),
@@ -1032,6 +1042,11 @@ impl Step<'_> {
                 (ToolStatus::Error, format!("tool {name} does not exist; the tools are: {}", known.join(", ")))
             }
             (Ok(_), Some(_)) if let Some(Err(off)) = ready => (ToolStatus::Error, off.to_owned()),
+            // The grammar offers only read-only tools; a call written in another format can still name one.
+            (Ok(_), _) if barred => (
+                ToolStatus::Denied,
+                format!("Plan mode only looks: {name} is not available. Finish the plan with update_plan."),
+            ),
             (Ok(_), _) if let Some(why) = &pre.block => {
                 (ToolStatus::Denied, format!("A PreToolUse hook blocked this call: {why}"))
             }
@@ -1433,6 +1448,7 @@ mod tests {
             tps: 0.0,
             model: String::new(),
             agent: true,
+            plan: false,
             sources: 0,
             mcp: Default::default(),
             changed: false,
@@ -1458,6 +1474,50 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn plan_mode_bars_tools_that_change_things_and_hooks_still_fire() {
+        let lair = crate::server::tests::state(None).lair.clone();
+        let conv = lair.store.create(Settings::default()).unwrap().id;
+        let ws = std::env::temp_dir().join(format!("lair-turn-plan-{}", crate::util::random_id()));
+        std::fs::create_dir_all(&ws).unwrap();
+        std::fs::write(ws.join("a.txt"), "hi").unwrap();
+        let hooks = r#"{"hooks": {"PostToolUse": [{"matcher": "Read", "hooks": [{"type": "command",
+            "command": "echo 'seen' >&2; exit 2"}]}]}}"#;
+        let (tx, mut rx) = mpsc::unbounded_channel();
+        let mut step = Step {
+            lair: &lair,
+            conv: &conv,
+            out: &tx,
+            skill: None,
+            tokens: 0,
+            tps: 0.0,
+            model: String::new(),
+            agent: true,
+            plan: true,
+            sources: 0,
+            mcp: Default::default(),
+            changed: false,
+            wrote: false,
+            hold: false,
+            separate: false,
+            workspace: ws.clone(),
+            hooks: crate::hooks::Hooks::parse(&ws, hooks),
+        };
+        let call = |name: &str, arguments: Value| Ok(agent::Call { name: name.into(), arguments });
+        let args = serde_json::json!({"path": "a.txt", "content": "changed"});
+        let (_, output, status) = step.use_tool("", call("write_file", args)).await.unwrap();
+        assert_eq!(status, ToolStatus::Denied, "{output}");
+        assert!(matches!(rx.recv().await, Some(Out::ToolCall { needs_approval: false, .. })), "nothing to approve");
+        assert_eq!(std::fs::read_to_string(ws.join("a.txt")).unwrap(), "hi");
+        let (_, output, status) =
+            step.use_tool("", call("read_file", serde_json::json!({"path": "a.txt"}))).await.unwrap();
+        assert_eq!(status, ToolStatus::Ok, "{output}");
+        if cfg!(unix) {
+            assert!(output.contains("[PostToolUse hook: seen]"), "{output}");
+        }
+        std::fs::remove_dir_all(&ws).ok();
+    }
+
+    #[tokio::test]
     async fn verify_runs_unasked_and_is_saved_as_a_tool_step() {
         let lair = crate::server::tests::state(None).lair.clone();
         let conv = lair.store.create(Settings::default()).unwrap().id;
@@ -1471,6 +1531,7 @@ mod tests {
             tps: 0.0,
             model: String::new(),
             agent: true,
+            plan: false,
             sources: 0,
             mcp: Default::default(),
             changed: true,

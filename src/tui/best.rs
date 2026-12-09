@@ -228,6 +228,7 @@ async fn attempt(lair: &Arc<Lair>, k: usize, dir: PathBuf, ws: PathBuf, base: St
         agent: Some(true),
         attachments: Vec::new(),
         system: job.system.clone(),
+        plan: false,
         workspace: Some(ws.clone()),
     };
     let (tx, mut rx) = mpsc::unbounded_channel();

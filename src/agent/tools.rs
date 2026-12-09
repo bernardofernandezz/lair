@@ -361,15 +361,48 @@ check something, say so instead of guessing; never invent a file, an API, an out
 For a task with several steps, keep a checklist with update_plan. Ask the user only when the task is \
 really ambiguous.\n";
 
-/// The instructions that turn a chat model into an agent, offering the tools these settings let work.
-pub fn system_prompt(config: &Config) -> String {
+/// The tools that only look, never change anything here: all that plan mode offers.
+pub const READ_ONLY: &[&str] = &[
+    "list_dir",
+    "search_files",
+    "read_file",
+    "diagnostics",
+    "check_process",
+    "web_search",
+    "fetch_url",
+    "search_conversations",
+    "search_memory",
+    "search_code",
+    "read_conversation",
+    "update_plan",
+    "list_skills",
+];
+
+/// What the model reads in plan mode, after the rest of the instructions.
+const PLAN: &str = "\n# Plan mode\n\
+You are in plan mode: look, but change nothing. Only the read-only tools listed below work. Learn what the task \
+needs with them, then call update_plan once with the steps you will take, each concrete (which file, what change, \
+how you will check it). Answer with the plan as a numbered list, and any question you need answered first. The \
+user approves the plan before you carry it out.\n";
+
+/// Whether the model is offered `s`: these settings let it work, and in plan mode it only looks.
+pub fn offered(s: &Spec, config: &Config, plan: bool) -> bool {
+    s.ready(config).is_ok() && (!plan || READ_ONLY.contains(&s.name))
+}
+
+/// The instructions that turn a chat model into an agent, offering the tools these settings let work
+/// (only the read-only ones in plan mode).
+pub fn system_prompt(config: &Config, plan: bool) -> String {
     let mut out = format!(
         "{}{WORKFLOW}Paths are relative to the working folder (workspace).\n\
          When you use information from a web search, cite the source with its number in brackets right \
          after the passage, like this: [1]. Only cite numbers the search returned.\n\nTools:\n",
         super::PROTOCOL
     );
-    for s in SPECS.iter().filter(|s| (s.ready)(config).is_ok()) {
+    if plan {
+        out.insert_str(out.len() - "Tools:\n".len(), PLAN);
+    }
+    for s in SPECS.iter().filter(|s| offered(s, config, plan)) {
         out.push_str(&format!("- {}: {}\n", s.name, s.usage));
     }
     out
@@ -1319,11 +1352,18 @@ mod tests {
 
     #[test]
     fn only_tools_the_settings_let_work_are_offered() {
-        let offered = |c: &Config| system_prompt(c).contains("- web_search:");
+        let offered = |c: &Config| system_prompt(c, false).contains("- web_search:");
         assert!(!offered(&Config::default()), "no SearXNG, no web search");
         assert!(offered(&Config { searxng: Some("http://s".into()), ..Default::default() }));
-        let memory = |c: &Config| system_prompt(c).contains("- search_memory:");
+        let memory = |c: &Config| system_prompt(c, false).contains("- search_memory:");
         assert!(memory(&Config::default()) && !memory(&Config { memory: Some(false), ..Default::default() }));
+        let plan = system_prompt(&Config::default(), true);
+        assert!(plan.contains("# Plan mode") && plan.contains("- read_file:") && plan.contains("- update_plan:"));
+        for writes in ["write_file", "edit_file", "delete_file", "run_command", "stop_process", "save_skill"] {
+            assert!(!plan.contains(&format!("- {writes}:")), "plan mode offers no {writes}");
+            assert!(spec(writes).is_some_and(|s| !READ_ONLY.contains(&s.name)));
+        }
+        assert!(READ_ONLY.iter().all(|n| spec(n).is_some()), "every read-only tool exists");
         assert!(SPECS.iter().all(|s| spec(s.name).is_some_and(|f| std::ptr::eq(f, s))), "names are unique");
     }
 
