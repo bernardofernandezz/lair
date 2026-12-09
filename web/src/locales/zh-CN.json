@@ -707,5 +707,29 @@
     "open": "打开",
     "recent": "最近",
     "projects": "项目"
+  },
+  "receipt": {
+    "title": "凭据",
+    "verified": "已验证",
+    "failing": "失败",
+    "unverified": "未验证",
+    "files": "文件:{n}",
+    "checks": "检查:{n}",
+    "exit": "退出码 {code}",
+    "noExit": "无退出码",
+    "after": "在 {path} 之后",
+    "byLair": "由 lair 运行",
+    "lsp": "仍未解决的语言服务器错误:{n}",
+    "answered": "已联系,有响应",
+    "noAnswer": "已联系,无响应",
+    "untouched": "从未联系",
+    "unrun": "编辑后从未运行:{paths}",
+    "ranOn": "运行模型:{models}",
+    "local": "本地",
+    "cloud": "云端",
+    "claim": "证据不支持:“{said}”,{but}",
+    "created": "新建",
+    "deleted": "已删除",
+    "noDiff": "lair 已不再保存此文件的更改(此后已重启)。"
   }
 }

@@ -707,5 +707,29 @@
     "open": "開く",
     "recent": "最近",
     "projects": "プロジェクト"
+  },
+  "receipt": {
+    "title": "レシート",
+    "verified": "検証済み",
+    "failing": "失敗",
+    "unverified": "未検証",
+    "files": "ファイル: {n}",
+    "checks": "チェック: {n}",
+    "exit": "終了コード {code}",
+    "noExit": "終了コードなし",
+    "after": "{path} の後",
+    "byLair": "lair が実行",
+    "lsp": "未解決の言語サーバーエラー: {n}",
+    "answered": "接続済み、応答あり",
+    "noAnswer": "接続済み、応答なし",
+    "untouched": "未接続",
+    "unrun": "編集後に一度も実行されていません: {paths}",
+    "ranOn": "実行モデル: {models}",
+    "local": "ローカル",
+    "cloud": "クラウド",
+    "claim": "証拠に裏付けられていません: 「{said}」、{but}",
+    "created": "新規",
+    "deleted": "削除",
+    "noDiff": "lair はこのファイルの変更をもう保持していません(その後再起動しました)。"
   }
 }

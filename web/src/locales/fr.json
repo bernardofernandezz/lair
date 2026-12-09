@@ -737,5 +737,29 @@
     "open": "Ouvrir",
     "recent": "Récents",
     "projects": "Projets"
+  },
+  "receipt": {
+    "title": "Reçu",
+    "verified": "Vérifié",
+    "failing": "En échec",
+    "unverified": "Non vérifié",
+    "files": "Fichiers : {n}",
+    "checks": "Vérifications : {n}",
+    "exit": "code {code}",
+    "noExit": "pas de code de sortie",
+    "after": "après {path}",
+    "byLair": "lancé par lair",
+    "lsp": "Erreurs du serveur de langage encore ouvertes : {n}",
+    "answered": "contacté, a répondu",
+    "noAnswer": "contacté, pas de réponse",
+    "untouched": "jamais contacté",
+    "unrun": "Jamais exécuté depuis la modification : {paths}",
+    "ranOn": "Exécuté sur {models}",
+    "local": "local",
+    "cloud": "cloud",
+    "claim": "Non étayé par les preuves : « {said} », {but}",
+    "created": "nouveau",
+    "deleted": "supprimé",
+    "noDiff": "lair ne connaît plus la modification de ce fichier (il a redémarré depuis)."
   }
 }

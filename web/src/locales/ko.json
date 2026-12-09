@@ -707,5 +707,29 @@
     "open": "열기",
     "recent": "최근",
     "projects": "프로젝트"
+  },
+  "receipt": {
+    "title": "영수증",
+    "verified": "검증됨",
+    "failing": "실패",
+    "unverified": "검증 안 됨",
+    "files": "파일: {n}",
+    "checks": "검사: {n}",
+    "exit": "종료 코드 {code}",
+    "noExit": "종료 코드 없음",
+    "after": "{path} 이후",
+    "byLair": "lair가 실행",
+    "lsp": "아직 열려 있는 언어 서버 오류: {n}",
+    "answered": "연결됨, 응답함",
+    "noAnswer": "연결됨, 응답 없음",
+    "untouched": "연결한 적 없음",
+    "unrun": "수정 후 한 번도 실행되지 않음: {paths}",
+    "ranOn": "실행 모델: {models}",
+    "local": "로컬",
+    "cloud": "클라우드",
+    "claim": "증거로 뒷받침되지 않음: “{said}”, {but}",
+    "created": "새 파일",
+    "deleted": "삭제됨",
+    "noDiff": "lair가 더 이상 이 파일의 변경을 갖고 있지 않습니다(그 후 다시 시작됨)."
   }
 }

@@ -12,6 +12,8 @@ export type Changes = {
   reject: (call: string, h: Hunk) => Promise<void>;
   /** Bumped whenever files may have changed, so open diffs read again. */
   version: number;
+  /** Every file the conversation changed, before its first change and now. */
+  files: Change[];
 };
 export const ChangesContext = createContext<Changes | null>(null);
 

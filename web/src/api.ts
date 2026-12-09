@@ -76,7 +76,23 @@ export type StoredMessage = {
   tool: (Omit<ToolCall, "needs_approval"> & { status: ToolStatus; raw: string }) | null;
   refs: Ref[];
   attachments: AttachmentInfo[];
+  /** The final reply of an agent turn that acted: what it changed and ran. */
+  receipt?: Receipt | null;
   created: number;
+};
+
+/** What an agent turn changed and ran, and how it ended, as `src/agent/receipt.rs` builds it. */
+export type Receipt = {
+  verdict: "verified" | "failing" | "unverified";
+  why: string;
+  files: { path: string; added: number; removed: number; created: boolean; deleted: boolean }[];
+  checks: { command: string; passed: boolean; exit_code: number | null; tail: string; after: string | null; by_lair: boolean }[];
+  lsp: { path: string; errors: number }[];
+  servers: { command: string; port: number | null; contacted: boolean; answered: boolean }[];
+  unrun: string[];
+  models: { id: string; cloud: boolean }[];
+  cost_usd: number | null;
+  claims: { said: string; but: string }[];
 };
 
 export type Hit = { id: string; title: string; snippet: string };
@@ -236,6 +252,7 @@ export type TurnEvent =
   | { event: "routed"; data: { id: string; why: string } }
   | { event: "recalled"; data: { notes: MemoryHit[] } }
   | { event: "compacted"; data: Compacted }
+  | { event: "receipt"; data: Receipt }
   | { event: "done"; data: { message: number; finish_reason: "stop" | "length"; tokens?: number; model?: string; tps?: number } };
 
 export class AuthError extends Error {}

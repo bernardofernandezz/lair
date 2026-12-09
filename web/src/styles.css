@@ -2797,6 +2797,90 @@ a.ref-chip {
   overflow-wrap: anywhere;
 }
 
+/* The receipt under an agent turn's answer (agent/ReceiptCard.tsx) */
+.receipt.is-verified .tool-dot {
+  background: var(--ok);
+}
+
+.receipt.is-failing .tool-dot {
+  background: var(--danger);
+}
+
+.receipt.is-failing {
+  border-color: color-mix(in oklab, var(--danger) 45%, var(--line-strong));
+}
+
+.receipt-verdict {
+  flex: none;
+  color: var(--ink-muted);
+  font-size: 12.5px;
+}
+
+.receipt.is-verified .receipt-verdict {
+  color: var(--ok);
+}
+
+.receipt.is-failing .receipt-verdict {
+  color: var(--danger);
+}
+
+.receipt-rows {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 8px 13px 10px;
+  border-top: 1px solid var(--line);
+  background: var(--rail);
+  list-style: none;
+}
+
+.receipt-rows li {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  padding: 2px 0;
+  overflow-wrap: anywhere;
+}
+
+.receipt-rows code {
+  font-family: var(--mono);
+  font-size: 12.5px;
+}
+
+.receipt-rows .ws-file {
+  padding: 2px 4px;
+}
+
+.receipt-mark {
+  flex: none;
+  width: 1em;
+  font-family: var(--mono);
+  text-align: center;
+}
+
+.receipt-mark.is-ok {
+  color: var(--ok);
+}
+
+.receipt-mark.is-bad {
+  color: var(--danger);
+}
+
+.receipt-mark.is-info {
+  color: var(--ink-muted);
+}
+
+.receipt-tail {
+  display: block;
+  margin-top: 2px;
+  color: var(--ink-muted);
+}
+
+.receipt-claim {
+  color: var(--danger);
+}
+
 .tool-actions {
   display: flex;
   flex-wrap: wrap;

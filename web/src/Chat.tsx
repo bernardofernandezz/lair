@@ -322,6 +322,9 @@ export function Chat({
               setTokens(e.data.tokens);
               setNote(T.compacted);
               return;
+            case "receipt":
+              reply.receipt = e.data;
+              break;
             case "done":
               setTokens(e.data.tokens ?? 0);
               if (e.data.model) setLast({ model: e.data.model, tps: e.data.tps ?? 0 });
@@ -395,6 +398,7 @@ export function Chat({
           refreshEdits();
         },
         version,
+        files,
       }
     : null;
 

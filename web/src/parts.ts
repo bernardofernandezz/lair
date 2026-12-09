@@ -1,4 +1,4 @@
-import type { Ref, SkillInfo, StoredMessage, ToolCall, ToolResult, ToolStatus } from "./api";
+import type { Receipt, Ref, SkillInfo, StoredMessage, ToolCall, ToolResult, ToolStatus } from "./api";
 
 export type ToolStep = {
   id: string;
@@ -21,7 +21,7 @@ export type Attached = { name: string; image?: boolean; id?: string; src?: strin
 
 export type Turn =
   | { role: "user"; content: string; refs?: Ref[]; attachments?: Attached[] }
-  | { role: "assistant"; parts: Part[]; reasoning?: string; thinkMs?: number; skill?: SkillInfo | null; workMs?: number };
+  | { role: "assistant"; parts: Part[]; reasoning?: string; thinkMs?: number; skill?: SkillInfo | null; workMs?: number; receipt?: Receipt };
 
 export type AssistantTurn = Extract<Turn, { role: "assistant" }>;
 
@@ -78,6 +78,7 @@ export function fromStored(messages: StoredMessage[]): Turn[] {
     if (asked && m.created >= asked) reply.workMs = (m.created - asked) * 1000;
     if (m.reasoning) reply.reasoning = (reply.reasoning ? reply.reasoning + "\n\n" : "") + m.reasoning;
     if (m.skill) reply.skill = m.skill;
+    if (m.receipt) reply.receipt = m.receipt;
     if (m.role === "tool" && m.tool) {
       addCall(reply, m.tool);
       setResult(reply, { id: m.tool.id, status: m.tool.status, output: m.content });

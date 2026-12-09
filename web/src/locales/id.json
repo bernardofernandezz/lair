@@ -707,5 +707,29 @@
     "open": "Buka",
     "recent": "Terbaru",
     "projects": "Proyek"
+  },
+  "receipt": {
+    "title": "Tanda bukti",
+    "verified": "Terverifikasi",
+    "failing": "Gagal",
+    "unverified": "Belum terverifikasi",
+    "files": "Berkas: {n}",
+    "checks": "Pemeriksaan: {n}",
+    "exit": "exit {code}",
+    "noExit": "tanpa kode exit",
+    "after": "setelah {path}",
+    "byLair": "dijalankan oleh lair",
+    "lsp": "Galat language server yang masih terbuka: {n}",
+    "answered": "dihubungi, menjawab",
+    "noAnswer": "dihubungi, tidak menjawab",
+    "untouched": "tidak pernah dihubungi",
+    "unrun": "Belum dijalankan sejak diubah: {paths}",
+    "ranOn": "Berjalan di {models}",
+    "local": "lokal",
+    "cloud": "cloud",
+    "claim": "Tidak didukung bukti: “{said}”, {but}",
+    "created": "baru",
+    "deleted": "dihapus",
+    "noDiff": "lair tidak lagi menyimpan perubahan berkas ini (sudah dimulai ulang sejak itu)."
   }
 }

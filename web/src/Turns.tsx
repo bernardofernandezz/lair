@@ -2,6 +2,7 @@ import { isValidElement, useEffect, useLayoutEffect, useMemo, useRef, useState, 
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { ToolCard } from "./agent/ToolCard";
+import { ReceiptCard } from "./agent/ReceiptCard";
 import { citedIn, domain, linkCitations, sourcesOf, type Source } from "./agent/sources";
 import { MAX_CANVASES, SceneCard } from "./scene/SceneCard";
 import { splitMessage, type Segment } from "./scene/split";
@@ -242,6 +243,7 @@ function Reply({
         </Work>
       )}
       {turn.parts.map((part, j) => (j > lastTool ? renderPart(part, j) : null))}
+      {turn.receipt && <ReceiptCard receipt={turn.receipt} />}
       {!live && listed.length > 0 && (
         <p className="sources" aria-label={T.sources}>
           <span className="sources-label">{T.sources}</span>

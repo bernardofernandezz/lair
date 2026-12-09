@@ -722,5 +722,29 @@
     "open": "Open",
     "recent": "Recent",
     "projects": "Projects"
+  },
+  "receipt": {
+    "title": "Receipt",
+    "verified": "Verified",
+    "failing": "Failing",
+    "unverified": "Not verified",
+    "files": "Files: {n}",
+    "checks": "Checks: {n}",
+    "exit": "exit {code}",
+    "noExit": "no exit code",
+    "after": "after {path}",
+    "byLair": "run by lair",
+    "lsp": "Language-server errors still open: {n}",
+    "answered": "contacted, answered",
+    "noAnswer": "contacted, no answer",
+    "untouched": "never contacted",
+    "unrun": "Never run since edited: {paths}",
+    "ranOn": "Ran on {models}",
+    "local": "local",
+    "cloud": "cloud",
+    "claim": "Not backed by the evidence: “{said}”, {but}",
+    "created": "new",
+    "deleted": "deleted",
+    "noDiff": "lair no longer holds this file's change (it restarted since)."
   }
 }

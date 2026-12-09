@@ -737,5 +737,29 @@
     "open": "Abrir",
     "recent": "Recentes",
     "projects": "Projetos"
+  },
+  "receipt": {
+    "title": "Recibo",
+    "verified": "Verificado",
+    "failing": "Falhando",
+    "unverified": "Não verificado",
+    "files": "Arquivos: {n}",
+    "checks": "Verificações: {n}",
+    "exit": "saída {code}",
+    "noExit": "sem código de saída",
+    "after": "após {path}",
+    "byLair": "executado pelo lair",
+    "lsp": "Erros do servidor de linguagem ainda abertos: {n}",
+    "answered": "contatado, respondeu",
+    "noAnswer": "contatado, sem resposta",
+    "untouched": "nunca contatado",
+    "unrun": "Nunca executado desde a edição: {paths}",
+    "ranOn": "Rodou em {models}",
+    "local": "local",
+    "cloud": "nuvem",
+    "claim": "Sem respaldo nas evidências: “{said}”, {but}",
+    "created": "novo",
+    "deleted": "excluído",
+    "noDiff": "O lair não guarda mais a mudança deste arquivo (ele reiniciou desde então)."
   }
 }

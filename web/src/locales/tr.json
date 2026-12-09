@@ -722,5 +722,29 @@
     "open": "Aç",
     "recent": "Son",
     "projects": "Projeler"
+  },
+  "receipt": {
+    "title": "Makbuz",
+    "verified": "Doğrulandı",
+    "failing": "Başarısız",
+    "unverified": "Doğrulanmadı",
+    "files": "Dosyalar: {n}",
+    "checks": "Denetimler: {n}",
+    "exit": "çıkış {code}",
+    "noExit": "çıkış kodu yok",
+    "after": "{path} sonrası",
+    "byLair": "lair çalıştırdı",
+    "lsp": "Hâlâ açık dil sunucusu hataları: {n}",
+    "answered": "bağlanıldı, yanıt verdi",
+    "noAnswer": "bağlanıldı, yanıt yok",
+    "untouched": "hiç bağlanılmadı",
+    "unrun": "Düzenlendikten sonra hiç çalışmadı: {paths}",
+    "ranOn": "Çalıştığı model: {models}",
+    "local": "yerel",
+    "cloud": "bulut",
+    "claim": "Kanıtla desteklenmiyor: “{said}”, {but}",
+    "created": "yeni",
+    "deleted": "silindi",
+    "noDiff": "lair bu dosyanın değişikliğini artık tutmuyor (o zamandan beri yeniden başladı)."
   }
 }
