@@ -68,6 +68,11 @@ fn usd(price: [f64; 2], input: usize, cached: usize, output: usize) -> f64 {
     (fresh * price[0] + output as f64 * price[1]) / 1e6
 }
 
+/// What one cloud generation cost, when `id` has a price.
+pub fn cloud_usd(id: &str, input: usize, cached: usize, output: usize) -> Option<f64> {
+    price(id).map(|p| usd(p, input, cached, output))
+}
+
 /// Counts one generation's tokens; `cached` of the `input` ones came from a prompt cache.
 pub fn record(id: &str, cloud: bool, input: usize, cached: usize, output: usize) {
     let price = if cloud { price(id) } else { price(&reference()) };

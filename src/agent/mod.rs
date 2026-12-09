@@ -9,6 +9,7 @@ pub mod evidence;
 pub mod lsp;
 pub mod mcp;
 pub mod process;
+pub mod receipt;
 pub mod sandbox;
 pub mod tools;
 

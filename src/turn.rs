@@ -158,6 +158,8 @@ pub enum Out {
         id: String,
         why: String,
     },
+    /// What an agent turn that acted changed and ran, and how it ended; sent just before `Done`.
+    Receipt(agent::receipt::Receipt),
     Done {
         message: i64,
         finish_reason: Finish,
@@ -166,6 +168,8 @@ pub enum Out {
         /// The model that answered, and its tokens per second in the last generation (0 if too short to tell).
         model: String,
         tps: f32,
+        /// Tokens the whole turn spent, and what its cloud steps cost.
+        usage: agent::receipt::Usage,
     },
     Error {
         message: String,
@@ -356,6 +360,9 @@ async fn run_inner(lair: &Lair, conv: &str, mut input: Input, out: &mpsc::Unboun
         separate: false,
         workspace,
         hooks,
+        receipt: Default::default(),
+        answer: String::new(),
+        last_saved: 0,
     };
     let max_steps = lair.config().max_steps.unwrap_or(agent::MAX_STEPS);
     let budget = lair.models.ctx(&step.model) as usize * 3 / 2;
@@ -725,19 +732,14 @@ fn trace() -> bool {
     *ON
 }
 
-/// How a run_command result says the process keeps running (see `agent::process`).
-const BACKGROUND: &str = "in the background as process ";
+use agent::receipt::BACKGROUND;
 
 /// The push back for a background process nothing has contacted: which one, and where to reach it.
 fn untested_note(output: &str) -> String {
     let id: String =
         output.split(BACKGROUND).nth(1).unwrap_or_default().chars().take_while(char::is_ascii_digit).collect();
-    let lower = output.to_lowercase();
-    let port = ["localhost:", "127.0.0.1:", "0.0.0.0:", "port "].iter().find_map(|p| {
-        let digits: String = lower.split(p).nth(1)?.trim_start().chars().take_while(char::is_ascii_digit).collect();
-        digits.parse::<u16>().ok().filter(|&n| n > 0)
-    });
-    let target = port.map_or("the address it serves".to_owned(), |p| format!("http://localhost:{p}/"));
+    let target = agent::receipt::port_of(output)
+        .map_or("the address it serves".to_owned(), |p| format!("http://localhost:{p}/"));
     format!(
         "Process {id} is running in the background, but nothing has tested it since it started. Test it now with \
          run_command (for example curl -s {target}) and check that each response is what the user asked for. \
@@ -872,6 +874,11 @@ struct Step<'a> {
     workspace: std::path::PathBuf,
     /// The user's hooks for this turn.
     hooks: crate::hooks::Hooks,
+    /// What the turn observed, for its receipt.
+    receipt: agent::receipt::Recorder,
+    /// The last answer saved, and its message: what the receipt checks claims against and is kept with.
+    answer: String,
+    last_saved: i64,
 }
 
 impl Step<'_> {
@@ -926,6 +933,10 @@ impl Step<'_> {
                     finish = done.finish_reason;
                     self.tokens = done.prompt_tokens + done.completion_tokens;
                     self.tps = done.tps();
+                    let cloud = self.lair.models.cloud.locate(&self.model).is_some();
+                    let (input, cached, output) = (done.prompt_tokens, done.cached_tokens, done.completion_tokens);
+                    let usd = crate::cost::cloud_usd(&self.model, input, cached, output);
+                    self.receipt.generated(&self.model, cloud, input, output, usd);
                     split.as_mut().and_then(CallSplit::finish).into_iter().collect()
                 }
                 Event::Failed { message } => {
@@ -1086,6 +1097,7 @@ impl Step<'_> {
         self.wrote |= wrote;
         let sandbox = (name == "run_command").then(|| self.lair.config().sandbox().to_string());
         crate::audit::record(self.conv, &name, &subject, &arguments, status, sandbox);
+        self.receipt.tool(&id, &name, &arguments, status, &output);
         let _ = self.out.send(Out::ToolResult { id: id.clone(), status, output: output.clone() });
         let tool = ToolStep { id, name: name.clone(), label, subject, arguments, raw: raw.to_owned(), status };
         self.lair.store.append(
@@ -1128,6 +1140,7 @@ impl Step<'_> {
                 serde_json::json!({ "trace": "tool", "name": name, "ms": ms, "status": status, "output_chars": output.len() })
             );
         }
+        self.receipt.verify(command, status == ToolStatus::Ok, &output);
         let _ = self.out.send(Out::ToolResult { id: id.clone(), status, output: output.clone() });
         let tool = ToolStep {
             id,
@@ -1146,15 +1159,37 @@ impl Step<'_> {
     }
 
     fn finish(&mut self, text: String, reasoning: Option<String>, finish: Finish) -> Result<()> {
-        let message = self.save(text, reasoning)?;
+        let answer = if text.trim().is_empty() { std::mem::take(&mut self.answer) } else { text.clone() };
+        let mut message = self.save(text, reasoning)?;
+        let receipt = self.agent.then(|| self.receipt_now(&answer)).flatten();
+        if let Some(r) = receipt {
+            // Kept with the turn's last reply; a turn that ended on a passing check may have saved none since.
+            match message.max(self.last_saved) {
+                0 => {
+                    let reply = Message { role: "assistant".into(), receipt: Some(r.clone()), ..Default::default() };
+                    message = self.lair.store.append(self.conv, &reply)?;
+                }
+                id => self.lair.store.set_receipt(id, &r)?,
+            }
+            crate::audit::receipt(self.conv, &r);
+            let _ = self.out.send(Out::Receipt(r));
+        }
         let _ = self.out.send(Out::Done {
             message,
             finish_reason: finish,
             tokens: self.tokens,
             model: self.model.clone(),
             tps: self.tps,
+            usage: self.receipt.usage,
         });
         Ok(())
+    }
+
+    /// The turn's receipt as it stands, when it acted.
+    fn receipt_now(&self, answer: &str) -> Option<agent::receipt::Receipt> {
+        let checkpoints = self.lair.checkpoints.list(self.conv);
+        let files = agent::receipt::files(&checkpoints, &self.receipt.calls, &self.workspace);
+        self.receipt.build(files, answer)
     }
 
     /// Saves the final assistant message (with the turn's skill); 0 when there is nothing to save.
@@ -1162,9 +1197,13 @@ impl Step<'_> {
         if content.is_empty() && reasoning.is_none() {
             return Ok(0);
         }
+        if !content.trim().is_empty() {
+            self.answer = content.clone();
+        }
         let reply =
             Message { role: "assistant".into(), content, reasoning, skill: self.skill.take(), ..Default::default() };
-        self.lair.store.append(self.conv, &reply)
+        self.last_saved = self.lair.store.append(self.conv, &reply)?;
+        Ok(self.last_saved)
     }
 }
 
@@ -1441,6 +1480,9 @@ mod tests {
             separate: false,
             workspace: ws.clone(),
             hooks: crate::hooks::Hooks::parse(&ws, hooks),
+            receipt: Default::default(),
+            answer: String::new(),
+            last_saved: 0,
         };
         let call = |name: &str, arguments: Value| Ok(agent::Call { name: name.into(), arguments });
         let (_, output, status) =
@@ -1479,6 +1521,9 @@ mod tests {
             separate: false,
             workspace: lair.workspace.clone(),
             hooks: Default::default(),
+            receipt: Default::default(),
+            answer: String::new(),
+            last_saved: 0,
         };
         let (passed, output) = step.verify("echo broken; exit 2").await.unwrap();
         assert!(!passed && output.starts_with("[exit code 2]") && output.contains("broken"), "{output}");

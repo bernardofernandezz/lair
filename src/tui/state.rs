@@ -262,6 +262,8 @@ pub enum Block {
     Error {
         message: String,
     },
+    /// What an agent turn changed and ran (see `crate::agent::receipt`), collapsed until `ctrl+o`.
+    Receipt(Box<crate::agent::receipt::Receipt>),
 }
 
 struct BlockCache {
@@ -498,12 +500,23 @@ impl App {
     /// Populates the transcript from stored SQLite messages (for `/resume` or `--continue`).
     pub fn hydrate_messages(&mut self, messages: &[Message]) {
         self.blocks.clear();
+        // A receipt is shown at the end of its turn, after the steps saved after its reply.
+        let mut receipt = None;
         for m in messages {
+            if m.role == "user"
+                && let Some(r) = receipt.take()
+            {
+                self.push_block(Block::Receipt(r));
+            }
             match m.role.as_str() {
                 "user" => self.push_block(Block::User { content: m.content.clone() }),
                 "assistant" => {
                     if let Some(skill) = &m.skill {
                         self.push_notice("✦", format!("skill · {}", skill.name), ACCENT_SOFT);
+                    }
+                    receipt = m.receipt.clone().map(Box::new).or(receipt);
+                    if m.content.is_empty() && m.reasoning.is_none() {
+                        continue;
                     }
                     self.push_block(Block::Assistant {
                         thinking: m.reasoning.clone().unwrap_or_default(),
@@ -528,6 +541,9 @@ impl App {
                 }
                 _ => {}
             }
+        }
+        if let Some(r) = receipt {
+            self.push_block(Block::Receipt(r));
         }
         self.auto_follow = true;
         self.dirty = true;
@@ -682,6 +698,11 @@ impl App {
                 }));
                 TurnEffect::TurnFinished
             }
+            Out::Receipt(r) => {
+                // Pushed after the reply, which `Done` (right after) finalizes with its stats.
+                self.push_block(Block::Receipt(Box::new(r)));
+                TurnEffect::None
+            }
             Out::Error { message } => {
                 self.active_turn = None;
                 self.pending_approval = None;
@@ -723,7 +744,10 @@ impl App {
     }
 
     fn finalize_streaming_assistant(&mut self, stats: Option<TurnStats>) {
-        if let Some(last) = self.blocks.last_mut()
+        // The reply is last, or just before the turn's receipt.
+        let from = self.blocks.len().saturating_sub(2);
+        let reply = self.blocks[from..].iter_mut().rev().find(|b| matches!(b.block, Block::Assistant { .. }));
+        if let Some(last) = reply
             && let Block::Assistant { streaming, stats: slot, .. } = &mut last.block
             && *streaming
         {
@@ -743,9 +767,9 @@ impl App {
         })
     }
 
-    /// Toggles the full output of the latest tool call (or reply with thinking); `false` when there is none.
+    /// Toggles the latest receipt or tool call's full output (or reply with thinking); `false` when there is none.
     pub fn toggle_last_expanded(&mut self) -> bool {
-        let tool = self.blocks.iter().rposition(|b| matches!(b.block, Block::Tool { .. }));
+        let tool = self.blocks.iter().rposition(|b| matches!(b.block, Block::Tool { .. } | Block::Receipt(_)));
         let thought = || {
             self.blocks
                 .iter()
@@ -1094,6 +1118,7 @@ fn render_block(block: &Block, width: usize, expanded: bool, tick: u64) -> Vec<L
                 Span::styled(truncate_display(text, width.saturating_sub(6)), theme::subtext()),
             ]));
         }
+        Block::Receipt(r) => lines.extend(super::receipt::render(r, width, expanded)),
         Block::Error { message } => {
             lines.push(Line::default());
             let first =
@@ -1259,14 +1284,23 @@ mod tests {
 
         app.apply_turn_event(Out::ToolResult { id: "t1".into(), status: ToolStatus::Ok, output: "Cargo.toml".into() });
         app.apply_turn_event(Out::Answer { text: "Found Cargo.toml.".into() });
+        let receipt = crate::agent::receipt::Receipt { why: "no check ran".into(), ..Default::default() };
+        app.apply_turn_event(Out::Receipt(receipt));
         let done = app.apply_turn_event(Out::Done {
             message: 1,
             finish_reason: Finish::Stop,
             tokens: 1638,
             model: "Qwen3-8B-Q4_K_M".into(),
             tps: 52.4,
+            usage: Default::default(),
         });
         assert!(matches!(done, TurnEffect::TurnFinished));
+        let n = app.blocks.len();
+        assert!(
+            matches!(&app.blocks[n - 2].block, Block::Assistant { streaming: false, stats: Some(_), .. }),
+            "the reply before the receipt still gets its stats"
+        );
+        assert!(app.toggle_last_expanded() && app.blocks[n - 1].expanded, "ctrl+o opens the receipt");
         assert!(!app.is_busy());
         assert_eq!(app.last_assistant_reply(), Some("Found Cargo.toml."));
         assert_eq!(app.context_pct(), 5);

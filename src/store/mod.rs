@@ -51,6 +51,9 @@ pub struct Message {
     /// A `summary` message (see `crate::compact`): the id of the last message it stands in for.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub covers: Option<i64>,
+    /// The final reply of an agent turn that acted: what it changed and ran (see `crate::agent::receipt`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub receipt: Option<crate::agent::receipt::Receipt>,
     pub created: i64,
 }
 
@@ -139,7 +142,7 @@ const CONFIG_KEY: &str = "runtime";
 
 /// Columns `messages` gained after its first release: added to databases made before them.
 fn migrate(db: &Connection) {
-    for (column, kind) in [("attachments", "TEXT"), ("covers", "INTEGER")] {
+    for (column, kind) in [("attachments", "TEXT"), ("covers", "INTEGER"), ("receipt", "TEXT")] {
         let has = db
             .query_row("SELECT count(*) FROM pragma_table_info('messages') WHERE name = ?1", [column], |r| {
                 r.get::<_, i64>(0)
@@ -185,6 +188,7 @@ CREATE TABLE IF NOT EXISTS messages (
     refs TEXT,
     attachments TEXT,
     covers INTEGER,
+    receipt TEXT,
     created INTEGER NOT NULL
 );
 CREATE TABLE IF NOT EXISTS config (
@@ -338,10 +342,11 @@ impl Store {
         let tool = m.tool.as_ref().map(serde_json::to_string).transpose()?;
         let refs = (!m.refs.is_empty()).then(|| serde_json::to_string(&m.refs)).transpose()?;
         let attachments = (!m.attachments.is_empty()).then(|| serde_json::to_string(&m.attachments)).transpose()?;
+        let receipt = m.receipt.as_ref().map(serde_json::to_string).transpose()?;
         db.execute(
-            "INSERT INTO messages (conv, role, content, reasoning, skill, tool, refs, attachments, covers, created)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
-            params![conv, m.role, m.content, m.reasoning, skill, tool, refs, attachments, m.covers, t],
+            "INSERT INTO messages (conv, role, content, reasoning, skill, tool, refs, attachments, covers, receipt, created)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
+            params![conv, m.role, m.content, m.reasoning, skill, tool, refs, attachments, m.covers, receipt, t],
         )?;
         let id = db.last_insert_rowid();
         let title = if m.role == "user" { title_from(&m.content) } else { String::new() };
@@ -350,6 +355,13 @@ impl Store {
             params![conv, t, title],
         )?;
         Ok(id)
+    }
+
+    /// Keeps `receipt` with message `id`, the reply it is the receipt of.
+    pub fn set_receipt(&self, id: i64, receipt: &crate::agent::receipt::Receipt) -> Result<()> {
+        let json = serde_json::to_string(receipt)?;
+        self.db.lock().unwrap().execute("UPDATE messages SET receipt = ?2 WHERE id = ?1", params![id, json])?;
+        Ok(())
     }
 
     /// Chat messages saved after message `after`, oldest first: `(id, conversation, role, content)`.
@@ -431,6 +443,7 @@ fn message(r: &Row) -> rusqlite::Result<Message> {
         refs: json(r, "refs")?.unwrap_or_default(),
         attachments: json(r, "attachments")?.unwrap_or_default(),
         covers: r.get("covers")?,
+        receipt: json(r, "receipt")?,
         created: r.get("created")?,
     })
 }
@@ -498,6 +511,11 @@ mod tests {
         assert_eq!(msgs[0].refs[0].title, "Outra");
         assert_eq!(msgs[1].reasoning.as_deref(), Some("pensei"));
         assert_eq!(msgs[1].skill.as_ref().unwrap().id, "3d");
+
+        assert!(msgs[1].receipt.is_none());
+        let receipt = crate::agent::receipt::Receipt { why: "no check ran".into(), ..Default::default() };
+        s.set_receipt(msgs[1].id, &receipt).unwrap();
+        assert_eq!(s.messages(&c.id).unwrap()[1].receipt.as_ref(), Some(&receipt));
 
         assert!(s.delete(&c.id).unwrap());
         assert!(s.messages(&c.id).unwrap().is_empty());

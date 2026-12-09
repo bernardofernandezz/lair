@@ -198,7 +198,7 @@ enum Cmd {
         #[arg(long)]
         trust: bool,
     },
-    /// Show the most recent tools the agent ran, from <data>/audit.jsonl
+    /// Show the most recent tools the agent ran and each turn's receipt, from <data>/audit.jsonl
     Audit {
         /// How many entries to show
         #[arg(short = 'n', default_value_t = 50)]
@@ -261,6 +261,10 @@ struct TuiArgs {
     /// Every tool call is allowed (commands still run in the sandbox, files stay in the workspace)
     #[arg(short = 'p', long = "prompt", value_name = "TASK")]
     prompt: Option<String>,
+    /// With -p: `text` (the answer), `json` (one result object with the turn's receipt) or `stream-json`
+    /// (one event per line). Exits 1 when the turn errored or its final check failed
+    #[arg(long, value_enum, default_value_t = exec::Format::Text, requires = "prompt")]
+    output_format: exec::Format,
     /// Resume the most recent conversation
     #[arg(short = 'c', long = "continue", conflicts_with = "resume")]
     continue_last: bool,
@@ -701,7 +705,7 @@ async fn run_tui(mut args: TuiArgs, data: Option<PathBuf>, hf_token: Option<Stri
         mcp: agent::mcp::Live::new(data.join("mcp.json")),
     })?);
     if let Some(prompt) = args.prompt {
-        return exec::run(lair, model, prompt, !args.no_agent, args.system).await;
+        return exec::run(lair, model, prompt, !args.no_agent, args.system, args.output_format).await;
     }
     let effort = lair.params().reasoning;
     let mode = if args.auto {
@@ -970,6 +974,18 @@ mod tests {
             unreachable!()
         };
         assert_eq!((n, json), (5, true));
+    }
+
+    #[test]
+    fn cli_parses_the_output_format_only_with_a_prompt() {
+        let parse = |args: &[&str]| Cli::try_parse_from(args).map(|c| c.cmd);
+        let Ok(Some(Cmd::Chat { tui, .. })) =
+            parse(&["lair", "chat", "-p", "fix it", "--output-format", "stream-json"])
+        else {
+            unreachable!()
+        };
+        assert_eq!(tui.output_format, exec::Format::StreamJson);
+        assert!(parse(&["lair", "chat", "--output-format", "json"]).is_err(), "needs -p");
     }
 
     #[test]

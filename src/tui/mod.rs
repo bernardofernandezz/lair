@@ -7,6 +7,7 @@
 mod best;
 pub mod input;
 pub mod markdown;
+mod receipt;
 pub mod state;
 pub mod theme;
 pub mod ui;
