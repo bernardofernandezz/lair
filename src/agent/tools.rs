@@ -350,7 +350,7 @@ const TOOLCHAINS: &[&str] = &[
     "dotnet", "gcc", "make", "cmake", "docker", "ruby", "php", "git", "curl",
 ];
 /// Files a project keeps instructions for agents in, read in this order; the first found is used.
-const INSTRUCTIONS: &[&str] = &["AGENTS.md", "LAIR.md", "CLAUDE.md", ".github/copilot-instructions.md"];
+pub(crate) const INSTRUCTIONS: &[&str] = &["AGENTS.md", "LAIR.md", "CLAUDE.md", ".github/copilot-instructions.md"];
 const INSTRUCTION_CHARS: usize = 3000;
 
 fn on_path(program: &str) -> bool {

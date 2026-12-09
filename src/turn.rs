@@ -29,6 +29,8 @@ const VERIFY_FIX: &str = "The verify command failed on your changes. Fix the pro
 const AUTO_VERIFY_FIX: &str = "lair ran the project's checks after your changes and they fail. Fix the problems \
 above, then answer again. If a failure was already there before your changes and has nothing to do with the \
 task, leave it and say so in your answer.";
+/// Times one turn's Stop hooks may send the model back to work; past it, the answer stands.
+const MAX_STOP_HOOKS: usize = 3;
 /// Times one turn pushes back on an answer that stopped short (see [`pushback`]); past it, the answer stands.
 const MAX_PUSHBACK: usize = 3;
 /// Lines in a fenced block that make an answer a code dump rather than an illustration.
@@ -187,10 +189,29 @@ impl std::fmt::Display for Gone {
 
 impl std::error::Error for Gone {}
 
-async fn run_inner(lair: &Lair, conv: &str, input: Input, out: &mpsc::UnboundedSender<Out>) -> Result<()> {
+async fn run_inner(lair: &Lair, conv: &str, mut input: Input, out: &mpsc::UnboundedSender<Out>) -> Result<()> {
     if input.content.trim().is_empty() && input.attachments.is_empty() {
         bail!("message must not be empty");
     }
+    let workspace = input.workspace.take().unwrap_or_else(|| lair.workspace.clone());
+    // `/review 42`: a custom slash command's prompt is what the model reads and what is saved.
+    if let Some(cmd) = crate::commands::expand(&workspace, &input.content) {
+        input.content = cmd.prompt;
+        input.agent = if cmd.agent { Some(true) } else { input.agent };
+    }
+    let hooks = crate::hooks::Hooks::load(&workspace);
+    let mut hook_context = Vec::new();
+    if lair.store.messages(conv)?.is_empty() {
+        let started =
+            hooks.fire(crate::hooks::SESSION_START, conv, None, serde_json::json!({ "source": "startup" })).await;
+        hook_context.extend(started.context);
+    }
+    let fields = serde_json::json!({ "prompt": input.content });
+    let submitted = hooks.fire(crate::hooks::USER_PROMPT_SUBMIT, conv, None, fields).await;
+    if let Some(why) = submitted.block {
+        bail!("a UserPromptSubmit hook blocked this message: {why}");
+    }
+    hook_context.extend(submitted.context);
     let request: String = input.content.chars().take(REQUEST_CHARS).collect();
     let settings = Settings { model: input.model, effort: input.effort, agent: input.agent, ..Default::default() };
     let Some(c) = lair.store.update(conv, settings)? else {
@@ -223,7 +244,7 @@ async fn run_inner(lair: &Lair, conv: &str, input: Input, out: &mpsc::UnboundedS
     lair.store.append(conv, &question)?;
 
     // What lair adds before the question, nearest to it last.
-    let mut context = Vec::new();
+    let mut context = hook_context;
     if let Some((notes, used)) = crate::memory::context(lair, &input.content, conv, MEMORY_CHARS).await {
         context.push(notes);
         let _ = out.send(Out::Recalled { notes: used });
@@ -234,11 +255,11 @@ async fn run_inner(lair: &Lair, conv: &str, input: Input, out: &mpsc::UnboundedS
     if !refs.is_empty() {
         context.push(reference_context(lair, &refs)?);
     }
-    let workspace = input.workspace.unwrap_or_else(|| lair.workspace.clone());
     if c.agent {
         // With the question, not in the system prompt: it changes between turns (files, git, processes),
         // and anything that changes early in the prompt makes the model re-read everything after it.
         context.push(format!("{}\n", tools::environment(&workspace, &lair.config()).trim_start()));
+        context.extend(crate::import::user_instructions());
     }
     let mut history = to_prompt(&lair.store.messages(conv)?);
     let last = history.last_mut().expect("the question was just saved");
@@ -292,10 +313,30 @@ async fn run_inner(lair: &Lair, conv: &str, input: Input, out: &mpsc::UnboundedS
         hold: false,
         separate: false,
         workspace,
+        hooks,
     };
     let max_steps = lair.config().max_steps.unwrap_or(agent::MAX_STEPS);
     let budget = lair.models.ctx(&step.model) as usize * 3 / 2;
-    let (mut verified, mut pushed, mut checked) = (0, 0, 0);
+    let (mut verified, mut pushed, mut checked, mut stops) = (0, 0, 0, 0);
+    // Ends the turn with this answer, unless a Stop hook sends the model back to work with its reason.
+    macro_rules! finish {
+        ($text:expr, $reasoning:expr, $finish:expr) => {{
+            let (text, reasoning, finish): (String, Option<String>, Finish) = ($text, $reasoning, $finish);
+            if stops < MAX_STOP_HOOKS {
+                let fields = serde_json::json!({ "stop_hook_active": stops > 0, "last_assistant_message": text });
+                let stopped = step.hooks.fire(crate::hooks::STOP, conv, None, fields).await;
+                if let Some(why) = stopped.block.or_else(|| (!stopped.context.is_empty()).then(|| stopped.context.join("\n"))) {
+                    stops += 1;
+                    step.separate = true;
+                    step.save(text.clone(), reasoning)?;
+                    prompt.push(Msg { role: "assistant".into(), content: text, ..Default::default() });
+                    prompt.push(Msg { role: "user".into(), content: format!("Stop hook feedback:\n{why}"), ..Default::default() });
+                    continue;
+                }
+            }
+            return step.finish(text, reasoning, finish);
+        }};
+    }
     // How long the model may think: what the user chose for the first look at the request, then less for
     // routine steps and all of it again after a failure, when there is something to work out.
     let ceiling = params.reasoning;
@@ -378,7 +419,7 @@ async fn run_inner(lair: &Lair, conv: &str, input: Input, out: &mpsc::UnboundedS
                 }
                 let note = format!("\n\n⚠ {problem}");
                 let _ = out.send(Out::Answer { text: note.clone() });
-                return step.finish(format!("{text}{note}"), reasoning, finish);
+                finish!(format!("{text}{note}"), reasoning, finish)
             }
             let set = lair.config().verify;
             let auto = set.is_none();
@@ -397,7 +438,7 @@ async fn run_inner(lair: &Lair, conv: &str, input: Input, out: &mpsc::UnboundedS
                     prompt.push(Msg { role: "user".into(), content: UNRUN.into(), ..Default::default() });
                     continue;
                 }
-                return step.finish(text, reasoning, finish);
+                finish!(text, reasoning, finish)
             };
             if verified >= MAX_VERIFY {
                 // Out of fix rounds, the answer stands, but the user sees whether the check still fails.
@@ -407,12 +448,10 @@ async fn run_inner(lair: &Lair, conv: &str, input: Input, out: &mpsc::UnboundedS
                 } else {
                     evidence.failing.take()
                 };
-                let Some(output) = failed else {
-                    return step.finish(text, reasoning, finish);
-                };
+                let Some(output) = failed else { finish!(text, reasoning, finish) };
                 let note = still_failing(&command, &output);
                 let _ = out.send(Out::Answer { text: note.clone() });
-                return step.finish(format!("{text}{note}"), reasoning, finish);
+                finish!(format!("{text}{note}"), reasoning, finish)
             }
             verified += 1;
             step.changed = false;
@@ -423,7 +462,7 @@ async fn run_inner(lair: &Lair, conv: &str, input: Input, out: &mpsc::UnboundedS
             let (passed, output) = step.verify(&command).await?;
             // A check lair picked that runs too long gives no verdict; it is not the model's failure.
             if passed || auto && no_verdict(&output) {
-                return step.finish(String::new(), None, finish);
+                finish!(String::new(), None, finish)
             }
             evidence.failed(&command, &output, ran.elapsed());
             prompt.push(Msg { role: "assistant".into(), content: text, ..Default::default() });
@@ -774,6 +813,8 @@ struct Step<'a> {
     separate: bool,
     /// Where the tools work.
     workspace: std::path::PathBuf,
+    /// The user's hooks for this turn.
+    hooks: crate::hooks::Hooks,
 }
 
 impl Step<'_> {
@@ -899,8 +940,11 @@ impl Step<'_> {
         // A tool the settings keep from working fails at once: nothing to approve.
         let ready = spec.map(|s| s.ready(&self.lair.config()));
         let mcp = spec.is_none() && self.mcp.has(&name);
+        let runnable = call.is_ok() && (mcp || ready == Some(Ok(())));
+        let pre = if runnable { self.hooks.pre_tool(self.conv, &name, &arguments).await } else { Default::default() };
         let needs_approval = (mcp || spec.is_some_and(|s| s.needs_approval) && ready == Some(Ok(())))
-            && !self.lair.approvals.allowed(self.conv, &name);
+            && (pre.ask || !pre.allow && !self.lair.approvals.allowed(self.conv, &name))
+            && pre.block.is_none();
         let shown = Out::ToolCall {
             id: id.clone(),
             name: name.clone(),
@@ -924,6 +968,9 @@ impl Step<'_> {
                 (ToolStatus::Error, format!("tool {name} does not exist; the tools are: {}", known.join(", ")))
             }
             (Ok(_), Some(_)) if let Some(Err(off)) = ready => (ToolStatus::Error, off.to_owned()),
+            (Ok(_), _) if let Some(why) = &pre.block => {
+                (ToolStatus::Denied, format!("A PreToolUse hook blocked this call: {why}"))
+            }
             (Ok(_), spec) => {
                 let allowed = if needs_approval {
                     let mut stopping = self.lair.stopping.subscribe();
@@ -961,6 +1008,13 @@ impl Step<'_> {
                 }
             }
         };
+        let mut output = output;
+        if status == ToolStatus::Ok {
+            let post = self.hooks.post_tool(self.conv, &name, &arguments, &output).await;
+            for note in post.block.iter().chain(&post.context) {
+                output.push_str(&format!("\n[PostToolUse hook: {note}]"));
+            }
+        }
         // A write that reports a syntax error still changed the file.
         let wrote = matches!(name.as_str(), "write_file" | "edit_file")
             && (status == ToolStatus::Ok || output.contains(SYNTAX_ERROR));
@@ -1298,6 +1352,7 @@ mod tests {
             hold: false,
             separate: false,
             workspace: lair.workspace.clone(),
+            hooks: Default::default(),
         };
         let (passed, output) = step.verify("echo broken; exit 2").await.unwrap();
         assert!(!passed && output.starts_with("[exit code 2]") && output.contains("broken"), "{output}");
