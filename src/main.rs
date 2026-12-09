@@ -109,18 +109,15 @@ enum Cmd {
     /// Review a branch or pull request: the agent reads the diff and the code around it (it only reads)
     /// and prints findings ranked by severity
     Review {
-        /// Compare against this branch or commit (default: where this branch left the default branch)
-        #[arg(conflicts_with = "pr")]
+        /// Compare against this branch or commit (default: where this branch left the default branch).
+        /// With --pr, the one name given is the model
         base: Option<String>,
-        /// Review this GitHub pull request instead (needs the GitHub CLI, gh)
+        /// Review this GitHub pull request instead (needs the GitHub CLI, gh): `lair review --pr 42 [MODEL]`
         #[arg(long)]
         pr: Option<u64>,
         /// Print the findings as JSON
         #[arg(long)]
         json: bool,
-        /// Model to review with: any part of its name, `auto`, `model@node` or `model@provider`
-        #[arg(long)]
-        model: Option<String>,
         #[command(flatten)]
         tui: TuiArgs,
     },
@@ -809,8 +806,10 @@ async fn run(cmd: Cmd, data: Option<PathBuf>, token: Option<String>) -> Result<(
             })
         }
         Cmd::Acp { tui } => run_tui(tui, data, token, Front::Acp).await,
-        Cmd::Review { base, pr, json, model, mut tui } => {
-            tui.target = model.or(tui.target);
+        Cmd::Review { mut base, pr, json, mut tui } => {
+            if pr.is_some() && tui.target.is_none() {
+                tui.target = base.take();
+            }
             run_tui(tui, data, token, Front::Review { base, pr, json }).await
         }
         Cmd::Update => update::run().await,
@@ -1012,6 +1011,28 @@ mod tests {
             unreachable!()
         };
         assert_eq!((n, json), (5, true));
+    }
+
+    #[test]
+    fn cli_parses_review_and_acp() {
+        use clap::CommandFactory;
+        Cli::command().debug_assert();
+        let Cli { cmd: Some(Cmd::Review { base, pr, json, tui }), .. } =
+            Cli::try_parse_from(["lair", "review", "--pr", "42", "qwen", "--json"]).unwrap()
+        else {
+            unreachable!()
+        };
+        assert_eq!((base.as_deref(), pr, json, tui.target), (Some("qwen"), Some(42), true, None));
+        let Cli { cmd: Some(Cmd::Review { base, tui, .. }), .. } =
+            Cli::try_parse_from(["lair", "review", "main", "qwen"]).unwrap()
+        else {
+            unreachable!()
+        };
+        assert_eq!((base.as_deref(), tui.target.as_deref()), (Some("main"), Some("qwen")));
+        let Cli { cmd: Some(Cmd::Acp { tui }), .. } = Cli::try_parse_from(["lair", "acp", "auto"]).unwrap() else {
+            unreachable!()
+        };
+        assert_eq!(tui.target.as_deref(), Some("auto"));
     }
 
     #[test]
