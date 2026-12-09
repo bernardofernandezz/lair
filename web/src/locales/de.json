@@ -118,6 +118,7 @@
     "tooMany": "Bis zu {n} Anhänge pro Nachricht.",
     "drop": "Dateien zum Anhängen ablegen",
     "cite": "Chat zitieren",
+    "commands": "Befehle",
     "placeholder": "Frag irgendetwas, lege Dateien ab oder tippe @, um einen Chat zu zitieren...",
     "message": "Nachricht",
     "attach": "Datei anhängen",

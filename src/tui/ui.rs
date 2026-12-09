@@ -874,6 +874,7 @@ const SHORTCUTS: &[(&str, &str)] = &[
     ("shift+enter", "new line (also alt+enter, ctrl+j)"),
     ("↑ / ↓", "move in the draft, then prompt history"),
     ("/  @", "command palette · mention a file"),
+    ("!  #", "run a shell command · add to project instructions"),
     ("shift+tab", "cycle agent, auto and chat mode"),
     ("alt+e", "cycle reasoning effort"),
     ("ctrl+p / ctrl+r", "switch model · resume a chat"),

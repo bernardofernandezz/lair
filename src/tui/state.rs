@@ -99,13 +99,33 @@ pub static COMMANDS: &[SlashCommand] = &[
     SlashCommand { name: "exit", aliases: &["quit", "q"], args: "", desc: "Exit lair" },
 ];
 
+/// Custom slash commands (`crate::commands`), listed after the built-in ones; set once at start.
+pub static CUSTOM: std::sync::OnceLock<Vec<SlashCommand>> = std::sync::OnceLock::new();
+
+/// Lists custom commands in the palette. Their names are leaked: it happens once per run.
+pub fn set_custom(commands: Vec<crate::commands::Command>) {
+    let leak = |s: String| -> &'static str { Box::leak(s.into_boxed_str()) };
+    let builtin = |name: &str| COMMANDS.iter().any(|c| c.name == name || c.aliases.contains(&name));
+    let list = commands
+        .into_iter()
+        .filter(|c| !builtin(&c.name))
+        .map(|c| SlashCommand {
+            name: leak(c.name),
+            aliases: &[],
+            args: leak(c.argument_hint),
+            desc: leak(c.description),
+        })
+        .collect();
+    let _ = CUSTOM.set(list);
+}
+
 pub fn filter_commands(query: &str) -> Vec<&'static SlashCommand> {
     let q = query.trim().to_ascii_lowercase();
+    let all = || COMMANDS.iter().chain(CUSTOM.get().into_iter().flatten());
     if q.is_empty() {
-        return COMMANDS.iter().collect();
+        return all().collect();
     }
-    let mut matches: Vec<(&'static SlashCommand, usize)> = COMMANDS
-        .iter()
+    let mut matches: Vec<(&'static SlashCommand, usize)> = all()
         .filter_map(|cmd| {
             if cmd.name.starts_with(&q) {
                 Some((cmd, 0))

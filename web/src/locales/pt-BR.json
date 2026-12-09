@@ -123,6 +123,7 @@
     "tooMany": "Até {n} anexos por mensagem.",
     "drop": "Solte arquivos para anexar",
     "cite": "Citar conversa",
+    "commands": "Comandos",
     "placeholder": "Pergunte algo, solte arquivos ou digite @ para citar uma conversa...",
     "message": "Mensagem",
     "attach": "Anexar arquivo",

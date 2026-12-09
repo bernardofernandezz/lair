@@ -67,7 +67,7 @@ impl State {
 
     pub fn trusts(&self, ws: &Path) -> bool {
         let ws = canonical(ws);
-        self.trusted.iter().any(|t| *t == ws)
+        self.trusted.contains(&ws)
     }
 
     fn trust(&mut self, ws: &Path) {
@@ -132,7 +132,7 @@ pub fn command_dirs(ws: &Path) -> Vec<PathBuf> {
     dirs
 }
 
-/// Files whose `hooks` apply in `ws`, as (file, from a project folder).
+/// Settings files whose `hooks` apply in `ws`, least specific first.
 pub fn hook_files(ws: &Path) -> Vec<PathBuf> {
     let Some(data) = data() else { return Vec::new() };
     hook_files_in(data, Homes::find().as_ref(), ws, &State::load(data))

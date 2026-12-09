@@ -113,6 +113,7 @@
     "tooMany": "Maksimal {n} lampiran per pesan.",
     "drop": "Jatuhkan file untuk dilampirkan",
     "cite": "Kutip chat",
+    "commands": "Perintah",
     "placeholder": "Tanya apa saja, jatuhkan file, atau ketik @ untuk mengutip chat...",
     "message": "Pesan",
     "attach": "Lampirkan file",
