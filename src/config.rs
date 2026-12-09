@@ -48,6 +48,10 @@ pub struct Config {
     /// Shell command that checks the agent's edits (e.g. `cargo check`); a failure goes back to the model.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub verify: Option<String>,
+    /// Language servers whose errors come back with the agent's edits (see `agent::lsp`); unset means
+    /// the ones found on PATH, errors only.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub lsp: Option<crate::agent::lsp::Settings>,
 }
 
 impl Config {

@@ -1,4 +1,4 @@
-//! OS-level sandboxing for the agent's `run_command` tool.
+//! OS-level sandboxing for the agent's `run_command` tool and the language servers it starts (`lsp.rs`).
 //!
 //! When enabled, shell commands run inside a platform sandbox that keeps writes inside the workspace,
 //! ephemeral `/tmp` and the package managers' download caches. `auto` keeps the network so the agent
@@ -178,10 +178,15 @@ fn status_for(mode: SandboxMode, backend: Option<Backend>) -> Status {
 
 /// Builds the `tokio::process::Command` to run `cmd` in workspace `ws` under `mode`.
 pub fn command(ws: &Path, cmd: &str, mode: SandboxMode) -> Result<Command> {
+    Ok(build_command(ws, cmd, mode, detect())?.into())
+}
+
+/// The same as a `std` command, for a long-lived process lair talks to from its own threads (language servers).
+pub fn std_command(ws: &Path, cmd: &str, mode: SandboxMode) -> Result<std::process::Command> {
     build_command(ws, cmd, mode, detect())
 }
 
-fn build_command(ws: &Path, cmd: &str, mode: SandboxMode, backend: Option<Backend>) -> Result<Command> {
+fn build_command(ws: &Path, cmd: &str, mode: SandboxMode, backend: Option<Backend>) -> Result<std::process::Command> {
     match mode {
         SandboxMode::Off => Ok(plain_command(ws, cmd)),
         SandboxMode::Auto => match backend {
@@ -197,10 +202,10 @@ fn build_command(ws: &Path, cmd: &str, mode: SandboxMode, backend: Option<Backen
     }
 }
 
-fn plain_command(ws: &Path, cmd: &str) -> Command {
+fn plain_command(ws: &Path, cmd: &str) -> std::process::Command {
     let shell = if cfg!(windows) { "powershell" } else { "sh" };
     let flags: &[&str] = if cfg!(windows) { &["-NoProfile", "-NonInteractive", "-Command"] } else { &["-c"] };
-    let mut c = Command::new(shell);
+    let mut c = std::process::Command::new(shell);
     c.args(flags).arg(cmd).current_dir(ws);
     c
 }
@@ -229,17 +234,17 @@ fn caches() -> Vec<std::path::PathBuf> {
     CACHES.iter().map(|c| home.join(c)).collect()
 }
 
-fn bwrap_command(ws: &Path, cmd: &str, net: bool) -> Result<Command> {
+fn bwrap_command(ws: &Path, cmd: &str, net: bool) -> Result<std::process::Command> {
     let ws = ws.canonicalize().with_context(|| format!("workspace {} is not available", ws.display()))?;
-    let mut c = Command::new("bwrap");
+    let mut c = std::process::Command::new("bwrap");
     c.args(bwrap_args(&ws, cmd, net, &caches()));
     Ok(c)
 }
 
-fn seatbelt_command(ws: &Path, cmd: &str, net: bool) -> Result<Command> {
+fn seatbelt_command(ws: &Path, cmd: &str, net: bool) -> Result<std::process::Command> {
     // Canonicalize so symlinks such as `/tmp` -> `/private/tmp` match Seatbelt's real-path rules.
     let ws = ws.canonicalize().with_context(|| format!("workspace {} is not available", ws.display()))?;
-    let mut c = Command::new(SEATBELT_BIN);
+    let mut c = std::process::Command::new(SEATBELT_BIN);
     c.args(["-p", &seatbelt_profile(&ws, net, &caches()), "sh", "-c", cmd]).current_dir(&ws);
     Ok(c)
 }
@@ -415,18 +420,18 @@ mod tests {
         // Off always uses the plain shell, even when a backend is available.
         let off = build_command(&ws, "echo hi", SandboxMode::Off, Some(Backend::Bubblewrap)).unwrap();
         let expected_shell = if cfg!(windows) { "powershell" } else { "sh" };
-        assert_eq!(off.as_std().get_program(), expected_shell);
-        assert_eq!(off.as_std().get_current_dir(), Some(ws.as_path()));
+        assert_eq!(off.get_program(), expected_shell);
+        assert_eq!(off.get_current_dir(), Some(ws.as_path()));
 
         // Auto falls back to the plain shell when no backend exists.
         let fallback = build_command(&ws, "echo hi", SandboxMode::Auto, None).unwrap();
-        assert_eq!(fallback.as_std().get_program(), expected_shell);
+        assert_eq!(fallback.get_program(), expected_shell);
 
         // Bubblewrap is used in both Auto and Strict when available.
         for mode in [SandboxMode::Auto, SandboxMode::Strict] {
             let cmd = build_command(&ws, "echo hi", mode, Some(Backend::Bubblewrap)).unwrap();
-            assert_eq!(cmd.as_std().get_program(), "bwrap");
-            let args: Vec<&std::ffi::OsStr> = cmd.as_std().get_args().collect();
+            assert_eq!(cmd.get_program(), "bwrap");
+            let args: Vec<&std::ffi::OsStr> = cmd.get_args().collect();
             assert_eq!(args.last().copied(), Some(std::ffi::OsStr::new("echo hi")));
             assert!(args.contains(&canon.as_os_str()), "canonical workspace is bound");
         }
@@ -434,12 +439,12 @@ mod tests {
         // Seatbelt is used in both Auto and Strict when available.
         for mode in [SandboxMode::Auto, SandboxMode::Strict] {
             let cmd = build_command(&ws, "echo hi", mode, Some(Backend::Seatbelt)).unwrap();
-            assert_eq!(cmd.as_std().get_program(), SEATBELT_BIN);
-            let args: Vec<String> = cmd.as_std().get_args().map(|s| s.to_string_lossy().into_owned()).collect();
+            assert_eq!(cmd.get_program(), SEATBELT_BIN);
+            let args: Vec<String> = cmd.get_args().map(|s| s.to_string_lossy().into_owned()).collect();
             assert_eq!(args[0], "-p");
             assert!(args[1].contains(&escape_seatbelt(&canon.to_string_lossy())));
             assert_eq!(&args[2..], ["sh", "-c", "echo hi"]);
-            assert_eq!(cmd.as_std().get_current_dir(), Some(canon.as_path()));
+            assert_eq!(cmd.get_current_dir(), Some(canon.as_path()));
         }
 
         let _ = std::fs::remove_dir_all(&ws);

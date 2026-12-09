@@ -255,11 +255,12 @@ pub fn running() -> Vec<(u32, String)> {
     v
 }
 
-/// Stops every background process; called when lair exits.
+/// Stops every background process and language server; called when lair exits.
 pub fn stop_all() {
     for (_, mut p) in PROCS.lock().unwrap().drain() {
         kill(&mut p.child);
     }
+    super::lsp::stop_all();
 }
 
 #[cfg(all(test, unix))]

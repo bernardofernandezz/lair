@@ -105,8 +105,14 @@ pub static SPECS: &[Spec] = &[
         ready: always,
         run: |c, a| {
             Box::pin(async move {
-                let append = a.get("append").and_then(Value::as_bool).unwrap_or(false);
-                write_file(c.workspace, req(a, "path")?, req(a, "content")?, append).await
+                let (path, append) = (req(a, "path")?, a.get("append").and_then(Value::as_bool).unwrap_or(false));
+                // A file written in parts is only half there: the language server waits for the last part.
+                let lsp = (!append).then(|| super::lsp::watch(c.workspace, path, &c.lair.config())).flatten();
+                let done = write_file(c.workspace, path, req(a, "content")?, append).await?;
+                Ok(match lsp {
+                    Some(w) => w.after(done).await,
+                    None => done,
+                })
             })
         },
     },
@@ -119,7 +125,13 @@ pub static SPECS: &[Spec] = &[
         ready: always,
         run: |c, a| {
             Box::pin(async move {
-                edit_file(c.workspace, req(a, "path")?, req(a, "find")?, str_arg(a, "replace").unwrap_or("")).await
+                let path = req(a, "path")?;
+                let lsp = super::lsp::watch(c.workspace, path, &c.lair.config());
+                let done = edit_file(c.workspace, path, req(a, "find")?, str_arg(a, "replace").unwrap_or("")).await?;
+                Ok(match lsp {
+                    Some(w) => w.after(done).await,
+                    None => done,
+                })
             })
         },
     },
@@ -166,6 +178,17 @@ pub static SPECS: &[Spec] = &[
                 // A failed command is a failed step: the UI marks it and the turn counts it as an error.
                 if ok { Ok(text) } else { Err(anyhow::anyhow!(text)) }
             })
+        },
+    },
+    Spec {
+        name: "diagnostics",
+        label: "Diagnostics",
+        subject: "path",
+        usage: r#"the compiler and type errors a language server finds in a file, or without "path" all it has reported in the workspace. Edits get them on their own; use this to check a file you did not edit. {"path": "src/app.ts"}"#,
+        needs_approval: false,
+        ready: super::lsp::available,
+        run: |c, a| {
+            Box::pin(async move { super::lsp::diagnostics(c.workspace, str_arg(a, "path"), &c.lair.config()).await })
         },
     },
     Spec {
@@ -353,7 +376,7 @@ const TOOLCHAINS: &[&str] = &[
 const INSTRUCTIONS: &[&str] = &["AGENTS.md", "LAIR.md", "CLAUDE.md", ".github/copilot-instructions.md"];
 const INSTRUCTION_CHARS: usize = 3000;
 
-fn on_path(program: &str) -> bool {
+pub(crate) fn on_path(program: &str) -> bool {
     let Some(path) = std::env::var_os("PATH") else { return false };
     std::env::split_paths(&path)
         .any(|dir| dir.join(program).is_file() || (cfg!(windows) && dir.join(format!("{program}.exe")).is_file()))
@@ -489,7 +512,15 @@ impl Spec {
 
     /// Runs one call; the text is what the model reads back, already shortened.
     pub async fn run(&self, c: &mut Ctx<'_>, args: &Value) -> Result<String> {
-        Ok(shorten((self.run)(c, args).await?))
+        let ran = (self.run)(c, args).await;
+        // What a language server reported since the last step (it was still indexing then) comes with this one.
+        let late = super::lsp::late(c.workspace, &c.lair.config());
+        match ran {
+            Ok(text) if late.is_empty() => Ok(shorten(text)),
+            Ok(text) => Ok(shorten(format!("{text}\n{late}"))),
+            Err(e) if late.is_empty() => Err(e),
+            Err(e) => Err(anyhow::anyhow!("{e:#}\n{late}")),
+        }
     }
 }
 

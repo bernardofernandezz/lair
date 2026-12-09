@@ -6,6 +6,7 @@
 //! Results return in a `<tool_response>` user message, since older chat templates have no `tool` role.
 
 pub mod evidence;
+pub mod lsp;
 pub mod mcp;
 pub mod process;
 pub mod sandbox;
