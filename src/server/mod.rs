@@ -124,11 +124,15 @@ pub async fn run(lair: Lair, token: Option<String>, addr: String, lan: bool) -> 
     Ok(())
 }
 
-/// Resolves on Ctrl+C or SIGTERM, which is what `docker stop` sends.
+/// Lets the desktop window stop the server the same way Ctrl+C does when it closes.
+pub static STOP: tokio::sync::Notify = tokio::sync::Notify::const_new();
+
+/// Resolves on Ctrl+C, SIGTERM (what `docker stop` sends) or [`STOP`].
 async fn shutdown() {
     tokio::select! {
         _ = tokio::signal::ctrl_c() => {}
         _ = terminated() => {}
+        _ = STOP.notified() => {}
     }
     println!("shutting down");
 }

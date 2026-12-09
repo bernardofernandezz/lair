@@ -21,7 +21,7 @@ use crate::turn::Out;
 use super::input::InputBox;
 use super::markdown::{render_markdown, render_mini_diff, truncate_display, wrap_plain};
 use super::theme::{
-    self, ACCENT, ACCENT_BRIGHT, ACCENT_SOFT, DANGER, INK, MUTED, OK, RULE, SPINNER, SUBTEXT, SURFACE_HI, WARN,
+    self, ACCENT, ACCENT_BRIGHT, ACCENT_SOFT, DANGER, INK, MUTED, OK, RAISED, SPINNER, SUBTEXT, SURFACE_HI, WARN,
 };
 
 /// Maximum autocomplete rows shown in the floating `/` or `@` popup.
@@ -221,7 +221,6 @@ pub enum Block {
     Tool {
         id: String,
         name: String,
-        label: String,
         subject: String,
         arguments: Value,
         state: ToolRunState,
@@ -246,12 +245,14 @@ struct BlockCache {
 
 pub struct CachedBlock {
     pub block: Block,
+    /// Shown expanded even while `App::expand_thinking` is off (`ctrl+o` on the latest tool call).
+    pub expanded: bool,
     cache: Option<BlockCache>,
 }
 
 impl CachedBlock {
     pub fn new(block: Block) -> Self {
-        Self { block, cache: None }
+        Self { block, expanded: false, cache: None }
     }
 
     pub fn invalidate(&mut self) {
@@ -267,6 +268,7 @@ impl CachedBlock {
 
     /// Returns cached rendered lines for `(width, expanded)`, recomputing only when dirty.
     pub fn lines(&mut self, width: usize, expanded: bool, tick: u64) -> &[Line<'static>] {
+        let expanded = expanded || self.expanded;
         let frame = self.is_animated().then_some((tick as usize) % SPINNER.len());
         let valid =
             self.cache.as_ref().is_some_and(|c| c.width == width && c.expanded == expanded && c.spinner_frame == frame);
@@ -347,6 +349,8 @@ pub struct App {
     pub input: InputBox,
     pub active_turn: Option<ActiveTurn>,
     pub pending_approval: Option<PendingApproval>,
+    /// Highlighted choice in the approval box: 0 allow once, 1 allow for this chat, 2 deny.
+    pub approval_selected: usize,
     pub overlay: Option<Overlay>,
     pub popup_selected: usize,
     pub workspace_files: Vec<String>,
@@ -412,6 +416,7 @@ impl App {
             input: InputBox::default(),
             active_turn: None,
             pending_approval: None,
+            approval_selected: 0,
             overlay: None,
             popup_selected: 0,
             workspace_files: Vec::new(),
@@ -478,11 +483,9 @@ impl App {
                 }
                 "tool" => {
                     if let Some(t) = &m.tool {
-                        let label = if t.label.is_empty() { t.name.clone() } else { t.label.clone() };
                         self.push_block(Block::Tool {
                             id: t.id.clone(),
                             name: t.name.clone(),
-                            label,
                             subject: t.subject.clone(),
                             arguments: t.arguments.clone(),
                             state: ToolRunState::Done(t.status),
@@ -584,7 +587,6 @@ impl App {
                 self.push_block(Block::Tool {
                     id: id.clone(),
                     name: name.clone(),
-                    label: label.clone(),
                     subject: subject.clone(),
                     arguments: arguments.clone(),
                     state: ToolRunState::Running,
@@ -595,6 +597,7 @@ impl App {
                         return TurnEffect::AutoApprove(id);
                     }
                     self.pending_approval = Some(PendingApproval { id, name, label, subject, arguments });
+                    self.approval_selected = 0;
                 }
                 TurnEffect::None
             }
@@ -699,12 +702,31 @@ impl App {
         })
     }
 
-    /// Computes total lines across all cached blocks and extracts ONLY the visible window
+    /// Toggles the full output of the latest tool call (or reply with thinking); `false` when there is none.
+    pub fn toggle_last_expanded(&mut self) -> bool {
+        let tool = self.blocks.iter().rposition(|b| matches!(b.block, Block::Tool { .. }));
+        let thought = || {
+            self.blocks
+                .iter()
+                .rposition(|b| matches!(&b.block, Block::Assistant { thinking, .. } if !thinking.is_empty()))
+        };
+        let Some(b) = tool.or_else(thought).map(|i| &mut self.blocks[i]) else { return false };
+        b.expanded = !b.expanded;
+        self.dirty = true;
+        true
+    }
+
+    /// Computes total lines across `header` and all cached blocks and extracts ONLY the visible window
     /// `[scroll .. scroll + viewport_h]`, keeping per-frame work strictly O(viewport_h).
-    pub fn visible_transcript(&mut self, width: usize, viewport_h: usize) -> (Vec<Line<'static>>, usize, usize) {
+    pub fn visible_transcript(
+        &mut self,
+        width: usize,
+        viewport_h: usize,
+        header: Vec<Line<'static>>,
+    ) -> (Vec<Line<'static>>, usize, usize) {
         let expanded = self.expand_thinking;
         let tick = self.tick;
-        let mut total = 0usize;
+        let mut total = header.len();
         for b in &mut self.blocks {
             total += b.lines(width, expanded, tick).len();
         }
@@ -721,8 +743,12 @@ impl App {
         let start = self.scroll;
         let end = (start + viewport_h).min(total);
         let mut out = Vec::with_capacity(end.saturating_sub(start));
-        let mut cursor = 0usize;
+        let mut cursor = header.len();
+        out.extend(header.into_iter().skip(start).take(end.saturating_sub(start)));
         for b in &mut self.blocks {
+            if cursor >= end {
+                break;
+            }
             let blines = b.lines(width, expanded, tick);
             let blen = blines.len();
             let b_end = cursor + blen;
@@ -872,10 +898,12 @@ fn render_block(block: &Block, width: usize, expanded: bool, tick: u64) -> Vec<L
     match block {
         Block::User { content } => {
             lines.push(Line::default());
-            let first = vec![Span::styled(" ❯ ", Style::default().fg(ACCENT_BRIGHT).add_modifier(Modifier::BOLD))];
-            let cont = vec![Span::styled(" ┃ ", Style::default().fg(RULE))];
-            let style = Style::default().fg(INK).add_modifier(Modifier::BOLD);
-            lines.extend(wrap_plain(content, width, style, first, cont));
+            let bg = Style::default().bg(RAISED);
+            let first = vec![Span::styled(" ❯ ", bg.fg(ACCENT_BRIGHT).add_modifier(Modifier::BOLD))];
+            let cont = vec![Span::styled("   ", bg)];
+            for line in wrap_plain(content, width.saturating_sub(1), bg.fg(INK), first, cont) {
+                lines.push(pad_to(line, width, bg));
+            }
         }
         Block::Assistant { thinking, think_elapsed, content, streaming, stats } => {
             lines.push(Line::default());
@@ -888,7 +916,7 @@ fn render_block(block: &Block, width: usize, expanded: bool, tick: u64) -> Vec<L
                     let spin = SPINNER[(tick as usize) % SPINNER.len()];
                     let chars = thinking.chars().count();
                     Line::from(vec![
-                        Span::raw("  "),
+                        Span::raw(" "),
                         Span::styled(format!("{spin} "), Style::default().fg(ACCENT_SOFT)),
                         Span::styled("Thinking", Style::default().fg(ACCENT_SOFT).add_modifier(Modifier::BOLD)),
                         Span::styled(format!(" · {chars} chars"), theme::muted()),
@@ -898,7 +926,7 @@ fn render_block(block: &Block, width: usize, expanded: bool, tick: u64) -> Vec<L
                     let dur = think_elapsed.map(|d| format!(" for {}", theme::format_duration(d))).unwrap_or_default();
                     let hint = if expanded { "ctrl+t to collapse" } else { "ctrl+t to expand" };
                     Line::from(vec![
-                        Span::raw("  "),
+                        Span::raw(" "),
                         Span::styled(format!("{arrow} Thought{dur}"), Style::default().fg(ACCENT_SOFT)),
                         Span::styled(format!(" ({hint})"), theme::muted()),
                     ])
@@ -906,7 +934,7 @@ fn render_block(block: &Block, width: usize, expanded: bool, tick: u64) -> Vec<L
                 lines.push(header);
 
                 if expanded || is_thinking_live {
-                    let pref = vec![Span::raw("  "), Span::styled("│ ", Style::default().fg(theme::ACCENT_DIM))];
+                    let pref = vec![Span::raw(" "), Span::styled("│ ", Style::default().fg(theme::ACCENT_DIM))];
                     let body = wrap_plain(thinking.trim(), width, think_style, pref.clone(), pref);
                     if expanded {
                         lines.extend(body);
@@ -915,7 +943,7 @@ fn render_block(block: &Block, width: usize, expanded: bool, tick: u64) -> Vec<L
                         let skip = body.len().saturating_sub(3);
                         if skip > 0 {
                             lines.push(Line::from(vec![
-                                Span::raw("  "),
+                                Span::raw(" "),
                                 Span::styled("│ ", Style::default().fg(theme::ACCENT_DIM)),
                                 Span::styled(format!("… ({skip} earlier lines · ctrl+t to expand)"), theme::muted()),
                             ]));
@@ -927,6 +955,9 @@ fn render_block(block: &Block, width: usize, expanded: bool, tick: u64) -> Vec<L
 
             // Assistant Markdown reply
             if !content.is_empty() {
+                if !thinking.is_empty() {
+                    lines.push(Line::default());
+                }
                 let mut md = render_markdown(content, width, 3);
                 // Add a crisp accent bullet on the first visible content line.
                 if let Some(first) = md.first_mut()
@@ -980,7 +1011,8 @@ fn render_block(block: &Block, width: usize, expanded: bool, tick: u64) -> Vec<L
                 lines.push(Line::from(meta));
             }
         }
-        Block::Tool { name, label, subject, arguments, state, output, .. } => {
+        Block::Tool { name, subject, arguments, state, output, .. } => {
+            lines.push(Line::default());
             let (badge, badge_color) = match state {
                 ToolRunState::Running => (SPINNER[(tick as usize) % SPINNER.len()], WARN),
                 ToolRunState::Done(ToolStatus::Ok) => ("●", OK),
@@ -988,75 +1020,21 @@ fn render_block(block: &Block, width: usize, expanded: bool, tick: u64) -> Vec<L
                 ToolRunState::Done(ToolStatus::Denied) => ("⊘", WARN),
             };
             let mut header = vec![
-                Span::raw("  "),
+                Span::raw(" "),
                 Span::styled(format!("{badge} "), Style::default().fg(badge_color)),
-                Span::styled(label.clone(), Style::default().fg(INK).add_modifier(Modifier::BOLD)),
+                Span::styled(name.clone(), Style::default().fg(INK).add_modifier(Modifier::BOLD)),
             ];
             if !subject.is_empty() {
-                let subj_max = width.saturating_sub(label.len() + 8).max(12);
-                header.push(Span::styled(
-                    format!("  {}", truncate_display(subject, subj_max)),
-                    Style::default().fg(ACCENT_BRIGHT),
-                ));
+                let room = width.saturating_sub(name.chars().count() + 5).max(8);
+                let shown = truncate_display(&subject.replace('\n', " "), room);
+                header.push(Span::styled(format!("({shown})"), theme::subtext()));
             }
             lines.push(Line::from(header));
-
-            // Special rich previews for edit_file (mini diff) and update_plan (checklist)
-            if name == "edit_file"
-                && let (Some(find), Some(replace)) =
-                    (arguments.get("find").and_then(Value::as_str), arguments.get("replace").and_then(Value::as_str))
-            {
-                let limit = if expanded { 20 } else { 4 };
-                lines.extend(render_mini_diff(find, replace, width, 4, limit));
-            }
-
-            if !output.is_empty() {
-                if name == "update_plan" {
-                    for line in output.lines() {
-                        let (mark, style) = if line.starts_with("- [x] ") {
-                            ("✓ ", Style::default().fg(OK))
-                        } else if line.starts_with("- [ ] ") {
-                            ("○ ", theme::subtext())
-                        } else {
-                            ("  ", theme::subtext())
-                        };
-                        let text = line.strip_prefix("- [x] ").or_else(|| line.strip_prefix("- [ ] ")).unwrap_or(line);
-                        lines.push(Line::from(vec![
-                            Span::raw("    "),
-                            Span::styled(mark, style),
-                            Span::styled(truncate_display(text, width.saturating_sub(8)), style),
-                        ]));
-                    }
-                } else {
-                    let out_lines: Vec<&str> = output.lines().collect();
-                    let max_show = if expanded { 24 } else { 3 };
-                    let text_style = match state {
-                        ToolRunState::Done(ToolStatus::Error) => theme::danger(),
-                        ToolRunState::Done(ToolStatus::Denied) => theme::warn(),
-                        _ => theme::muted(),
-                    };
-                    for &l in out_lines.iter().take(max_show) {
-                        lines.push(Line::from(vec![
-                            Span::raw("    "),
-                            Span::styled("⎿ ", Style::default().fg(RULE)),
-                            Span::styled(truncate_display(l, width.saturating_sub(8)), text_style),
-                        ]));
-                    }
-                    if out_lines.len() > max_show {
-                        lines.push(Line::from(vec![
-                            Span::raw("      "),
-                            Span::styled(
-                                format!("… +{} lines (ctrl+t to toggle)", out_lines.len() - max_show),
-                                theme::muted(),
-                            ),
-                        ]));
-                    }
-                }
-            }
+            lines.extend(elbow(tool_body(name, arguments, state, output, width.saturating_sub(6), expanded)));
         }
         Block::Notice { icon, text, accent } => {
             lines.push(Line::from(vec![
-                Span::raw("  "),
+                Span::raw(" "),
                 Span::styled(format!("{icon} "), Style::default().fg(*accent)),
                 Span::styled(truncate_display(text, width.saturating_sub(6)), theme::subtext()),
             ]));
@@ -1064,12 +1042,98 @@ fn render_block(block: &Block, width: usize, expanded: bool, tick: u64) -> Vec<L
         Block::Error { message } => {
             lines.push(Line::default());
             let first =
-                vec![Span::raw("  "), Span::styled("✗ ", Style::default().fg(DANGER).add_modifier(Modifier::BOLD))];
-            let cont = vec![Span::raw("    ")];
+                vec![Span::raw(" "), Span::styled("✗ ", Style::default().fg(DANGER).add_modifier(Modifier::BOLD))];
+            let cont = vec![Span::raw("   ")];
             lines.extend(wrap_plain(message, width, Style::default().fg(DANGER).bg(SURFACE_HI), first, cont));
         }
     }
     lines
+}
+
+/// Indents a tool call's body under its header, the first line behind a `⎿`.
+fn elbow(body: Vec<Line<'static>>) -> Vec<Line<'static>> {
+    body.into_iter()
+        .enumerate()
+        .map(|(i, mut line)| {
+            let lead = if i == 0 { "   ⎿  " } else { "      " };
+            line.spans.insert(0, Span::styled(lead, Style::default().fg(MUTED)));
+            line
+        })
+        .collect()
+}
+
+/// Pads `line` to `width` columns with `fill`, so a background reads as one band.
+fn pad_to(mut line: Line<'static>, width: usize, fill: Style) -> Line<'static> {
+    let gap = width.saturating_sub(line.width());
+    if gap > 0 {
+        line.spans.push(Span::styled(" ".repeat(gap), fill));
+    }
+    line
+}
+
+/// Lines a collapsed tool call shows of its output; expanded shows up to `EXPANDED_LINES`.
+const COLLAPSED_LINES: usize = 3;
+const EXPANDED_LINES: usize = 400;
+
+/// A tool call's result summary (first lines and `+N lines`), plus a compact diff for file edits.
+fn tool_body(
+    name: &str,
+    arguments: &Value,
+    state: &ToolRunState,
+    output: &str,
+    w: usize,
+    expanded: bool,
+) -> Vec<Line<'static>> {
+    let mut body = Vec::new();
+    let max_show = if expanded { EXPANDED_LINES } else { COLLAPSED_LINES };
+    if name == "update_plan" {
+        for line in output.lines() {
+            let (mark, style) = if line.starts_with("- [x] ") {
+                ("✓ ", Style::default().fg(OK))
+            } else if line.starts_with("- [ ] ") {
+                ("○ ", theme::subtext())
+            } else {
+                ("  ", theme::subtext())
+            };
+            let text = line.strip_prefix("- [x] ").or_else(|| line.strip_prefix("- [ ] ")).unwrap_or(line);
+            body.push(Line::from(vec![
+                Span::styled(mark, style),
+                Span::styled(truncate_display(text, w.saturating_sub(2)), style),
+            ]));
+        }
+    } else if !output.is_empty() {
+        let style = match state {
+            ToolRunState::Done(ToolStatus::Error) => theme::danger(),
+            ToolRunState::Done(ToolStatus::Denied) => theme::warn(),
+            _ => theme::subtext(),
+        };
+        let out_lines: Vec<&str> = output.trim_end().lines().collect();
+        for &l in out_lines.iter().take(max_show) {
+            body.push(Line::from(Span::styled(truncate_display(l, w), style)));
+        }
+        if out_lines.len() > max_show {
+            let hint = format!("… +{} lines (ctrl+t to expand)", out_lines.len() - max_show);
+            body.push(Line::from(Span::styled(hint, theme::muted())));
+        }
+    }
+
+    let limit = if expanded { 40 } else { 4 };
+    let str_arg = |k: &str| arguments.get(k).and_then(Value::as_str);
+    let diff = match (name, str_arg("find"), str_arg("replace"), str_arg("content")) {
+        ("edit_file", Some(find), Some(replace), _) => render_mini_diff(find, replace, w, 0, limit),
+        ("write_file", _, _, Some(content)) => render_mini_diff("", content, w, 0, limit),
+        _ => Vec::new(),
+    };
+    for line in diff {
+        let fill =
+            line.spans.last().map_or_else(Style::default, |s| Style::default().bg(s.style.bg.unwrap_or_default()));
+        body.push(pad_to(line, w, fill));
+    }
+
+    if body.is_empty() && matches!(state, ToolRunState::Running) {
+        body.push(Line::from(Span::styled("running…", theme::muted())));
+    }
+    body
 }
 
 #[cfg(test)]
@@ -1183,14 +1247,14 @@ mod tests {
                 stats: None,
             });
         }
-        let (vis, total, max_scroll) = app.visible_transcript(60, 10);
+        let (vis, total, max_scroll) = app.visible_transcript(60, 10, Vec::new());
         assert_eq!(vis.len(), 10);
         assert!(total > 40);
         assert_eq!(app.scroll, max_scroll);
 
         app.scroll_up(15);
         assert!(!app.auto_follow);
-        let (vis_up, _, _) = app.visible_transcript(60, 10);
+        let (vis_up, _, _) = app.visible_transcript(60, 10, Vec::new());
         assert_eq!(vis_up.len(), 10);
         assert_ne!(vis, vis_up);
 

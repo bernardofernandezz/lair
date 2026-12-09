@@ -15,13 +15,8 @@
     "failed": "Keine Antwort möglich: ",
     "lost": "Die Verbindung zu lair ist abgebrochen. Was bereits generiert wurde, ist gespeichert; warte auf den Server…",
     "gone": "lair antwortet nicht mehr. Prüfe, ob der Server läuft, und lade die Seite neu.",
-    "workspace": "Lokaler Workspace",
     "openSidebar": "Seitenleiste öffnen",
-    "models": "Modelle",
     "newChat": "Neuer Chat",
-    "headline": "Deine eigene KI, auf deiner eigenen Hardware.",
-    "agentHint": "Lässt das Modell Werkzeuge nutzen: Workspace-Dateien, die Shell, das Web und deine Chats. Riskante Aktionen fragen dich zuerst.",
-    "agent": "Agent",
     "chose": "Auto hat {model} gewählt: {why}.",
     "recalled": "Aus {source} erinnert",
     "undone": "Die Bearbeitungen des Agenten an {paths} wurden rückgängig gemacht.",
@@ -45,21 +40,75 @@
       "metal": "Metal",
       "cpu": "CPU"
     },
-    "starters": {
-      "review": {
-        "label": "Datei im Workspace prüfen",
-        "prompt": "Liste die Workspace-Dateien auf und prüfe die neueste auf Fehler oder Verbesserungen."
+    "hardwareSummary": "Hardware-Übersicht",
+    "greeting": {
+      "morning": "Guten Morgen",
+      "afternoon": "Guten Tag",
+      "evening": "Guten Abend"
+    },
+    "suggestionsLabel": "Vorschläge",
+    "breadcrumb": "Pfad",
+    "suggestions": {
+      "summarize": {
+        "label": "Dokument zusammenfassen",
+        "hint": "Hänge ein PDF oder eine Textdatei an und erhalte die Kernpunkte.",
+        "prompt": "Fasse das angehängte Dokument in fünf Stichpunkten zusammen und liste dann auf, was eine Entscheidung braucht."
+      },
+      "recall": {
+        "label": "Früheren Chat aufgreifen",
+        "hint": "Tippe @, um ein früheres Gespräch einzubinden.",
+        "prompt": "Fasse zusammen, was wir in @ entschieden haben "
       },
       "compare": {
-        "label": "Modelle auf dieser GPU vergleichen",
+        "label": "Modelle hier vergleichen",
+        "hint": "Welches installierte Modell zum Programmieren passt und welches für schnelle Antworten.",
         "prompt": "Welches auf dieser Maschine installierte Modell ist besser für Coding vs. schnelle Antworten, und warum?"
+      }
+    }
+  },
+  "code": {
+    "workspace": "Arbeitsbereich",
+    "copyPath": "Pfad kopieren",
+    "copied": "Pfad kopiert",
+    "changes": "Änderungen",
+    "clean": "Keine nicht committeten Änderungen",
+    "edits": "Änderungen des Agenten",
+    "noEdits": "Dateien, die der Agent in diesem Thread ändert, erscheinen hier und lassen sich rückgängig machen.",
+    "show": "Arbeitsbereich zeigen",
+    "hide": "Arbeitsbereich ausblenden",
+    "newThread": "Neuer Thread",
+    "empty": "Was bauen wir in {folder}?",
+    "emptyNoFolder": "Was bauen wir?",
+    "placeholder": "Bitte um eine Änderung, einen Fix oder eine Erklärung, oder tippe @, um einen Chat zu zitieren...",
+    "working": "Arbeitet",
+    "workedFor": "Hat {time} gearbeitet",
+    "seconds": "{s} s",
+    "minutes": "{m} min {s} s",
+    "suggestions": {
+      "map": {
+        "label": "Projekt erkunden",
+        "hint": "Ein Rundgang durch Ordner, Einstiegspunkte und Hauptmodule.",
+        "prompt": "Lies die Dateien im Arbeitsbereich und erkläre, wie dieses Projekt aufgebaut ist: Einstiegspunkte, Hauptmodule und wie sie zusammenhängen."
       },
-      "mention": {
-        "label": "Frühere Chats mit @ durchsuchen",
-        "prompt": "Fasse zusammen, was wir in @ entschieden haben "
+      "review": {
+        "label": "Änderungen prüfen",
+        "hint": "Suche in den nicht committeten Änderungen nach Fehlern und riskantem Code.",
+        "prompt": "Sieh dir die seit dem letzten Commit geänderten Dateien im Arbeitsbereich an und prüfe sie auf Fehler, riskanten Code und fehlende Tests."
+      },
+      "tests": {
+        "label": "Tests ausführen",
+        "hint": "Finde heraus, wie das Projekt getestet wird, führe es aus und behebe Fehler.",
+        "prompt": "Finde heraus, wie dieses Projekt seine Tests ausführt, führe sie aus und behebe, was fehlschlägt."
       }
     },
-    "hardwareSummary": "Hardware-Übersicht"
+    "diffstat": {
+      "one": "{added} Zeilen hinzugefügt und {removed} entfernt in {n} Datei",
+      "other": "{added} Zeilen hinzugefügt und {removed} entfernt in {n} Dateien"
+    },
+    "steps": {
+      "one": "{n} Schritt",
+      "other": "{n} Schritte"
+    }
   },
   "composer": {
     "remove": "{name} entfernen",
@@ -413,7 +462,6 @@
     "chats": "Chats",
     "newChat": "Neuer Chat",
     "search": "Chats durchsuchen",
-    "older": "Ältere",
     "newTitle": "Neuer Titel",
     "untitled": "Ohne Titel",
     "confirmDelete": "Löschen von {title} bestätigen",
@@ -433,7 +481,24 @@
       "vulkan": "Vulkan",
       "metal": "Metal",
       "cpu": "CPU"
-    }
+    },
+    "mode": "Modus",
+    "chat": "Chat",
+    "code": "Code",
+    "chatHint": "Mit einem Modell sprechen, ohne Werkzeuge",
+    "newThread": "Neuer Thread",
+    "places": "Verwalten",
+    "results": "Ergebnisse",
+    "groups": {
+      "today": "Heute",
+      "yesterday": "Gestern",
+      "week": "Letzte 7 Tage",
+      "older": "Ältere"
+    },
+    "emptyCode": "Deine Code-Threads erscheinen hier.",
+    "inMemory": "{model} im Speicher",
+    "noModel": "Kein Modell im Speicher",
+    "codeHint": "Lässt das Modell Werkzeuge nutzen: Workspace-Dateien, die Shell, das Web und deine Chats. Riskante Aktionen fragen dich zuerst."
   },
   "skillEditor": {
     "edit": "„{name}“ bearbeiten",

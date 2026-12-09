@@ -15,13 +15,8 @@
     "failed": "Tidak bisa menjawab: ",
     "lost": "Koneksi ke lair terputus. Yang sudah dibuat tersimpan; menunggu server kembali…",
     "gone": "lair berhenti merespons. Pastikan server berjalan lalu muat ulang halaman.",
-    "workspace": "Ruang Kerja Lokal",
     "openSidebar": "Buka bilah samping",
-    "models": "Model",
     "newChat": "Chat baru",
-    "headline": "AI milikmu, di perangkatmu sendiri.",
-    "agentHint": "Membiarkan model memakai alat: file workspace, shell, web, dan chat kamu. Tindakan berisiko meminta izin dulu.",
-    "agent": "Agen",
     "chose": "Auto memilih {model}: {why}.",
     "recalled": "Diingat dari {source}",
     "undone": "Perubahan agen di {paths} dibatalkan.",
@@ -42,21 +37,73 @@
       "metal": "Metal",
       "cpu": "CPU"
     },
-    "starters": {
-      "review": {
-        "label": "Tinjau file di workspace",
-        "prompt": "Daftar file workspace lalu tinjau yang terbaru untuk bug atau perbaikan."
+    "hardwareSummary": "Ringkasan perangkat keras",
+    "greeting": {
+      "morning": "Selamat pagi",
+      "afternoon": "Selamat siang",
+      "evening": "Selamat malam"
+    },
+    "suggestionsLabel": "Saran",
+    "breadcrumb": "Jejak navigasi",
+    "suggestions": {
+      "summarize": {
+        "label": "Ringkas dokumen",
+        "hint": "Lampirkan PDF atau file teks dan dapatkan poin pentingnya.",
+        "prompt": "Ringkas dokumen terlampir dalam lima poin, lalu sebutkan apa saja yang perlu diputuskan."
+      },
+      "recall": {
+        "label": "Lanjutkan obrolan lama",
+        "hint": "Ketik @ untuk menghadirkan percakapan sebelumnya.",
+        "prompt": "Ringkas apa yang kita putuskan di @ "
       },
       "compare": {
-        "label": "Bandingkan model di GPU ini",
+        "label": "Bandingkan model di sini",
+        "hint": "Model terpasang mana yang cocok untuk coding dan mana untuk jawaban cepat.",
         "prompt": "Model mana yang terpasang di mesin ini yang terbaik untuk coding vs jawaban cepat, dan kenapa?"
+      }
+    }
+  },
+  "code": {
+    "workspace": "Ruang kerja",
+    "copyPath": "Salin jalur",
+    "copied": "Jalur disalin",
+    "changes": "Perubahan",
+    "clean": "Tidak ada perubahan yang belum di-commit",
+    "edits": "Suntingan agen",
+    "noEdits": "File yang diubah agen di utas ini muncul di sini, siap dibatalkan.",
+    "show": "Tampilkan ruang kerja",
+    "hide": "Sembunyikan ruang kerja",
+    "newThread": "Utas baru",
+    "empty": "Apa yang kita bangun di {folder}?",
+    "emptyNoFolder": "Apa yang kita bangun?",
+    "placeholder": "Minta perubahan, perbaikan, atau penjelasan, atau ketik @ untuk mengutip obrolan...",
+    "working": "Bekerja",
+    "workedFor": "Bekerja selama {time}",
+    "seconds": "{s} dtk",
+    "minutes": "{m} mnt {s} dtk",
+    "suggestions": {
+      "map": {
+        "label": "Petakan proyek ini",
+        "hint": "Tur folder, titik masuk, dan modul utama.",
+        "prompt": "Baca file di ruang kerja dan jelaskan struktur proyek ini: titik masuk, modul utama, dan bagaimana semuanya terhubung."
       },
-      "mention": {
-        "label": "Cari chat lama dengan @",
-        "prompt": "Ringkas apa yang kita putuskan di @ "
+      "review": {
+        "label": "Tinjau perubahan",
+        "hint": "Periksa bug dan kode berisiko di suntingan yang belum di-commit.",
+        "prompt": "Lihat file yang berubah di ruang kerja sejak commit terakhir dan tinjau untuk bug, kode berisiko, dan tes yang belum ada."
+      },
+      "tests": {
+        "label": "Jalankan tes",
+        "hint": "Cari cara proyek diuji, jalankan, dan perbaiki yang gagal.",
+        "prompt": "Cari tahu cara proyek ini menjalankan tesnya, jalankan, lalu perbaiki yang gagal."
       }
     },
-    "hardwareSummary": "Ringkasan perangkat keras"
+    "diffstat": {
+      "other": "{added} baris ditambah dan {removed} dihapus di {n} file"
+    },
+    "steps": {
+      "other": "{n} langkah"
+    }
   },
   "composer": {
     "remove": "Hapus {name}",
@@ -402,7 +449,6 @@
     "chats": "Chat",
     "newChat": "Chat baru",
     "search": "Cari chat",
-    "older": "Lebih lama",
     "newTitle": "Judul baru",
     "untitled": "Tanpa judul",
     "confirmDelete": "Konfirmasi hapus {title}",
@@ -422,7 +468,24 @@
       "vulkan": "Vulkan",
       "metal": "Metal",
       "cpu": "CPU"
-    }
+    },
+    "mode": "Mode",
+    "chat": "Obrolan",
+    "code": "Kode",
+    "chatHint": "Bicara dengan model, tanpa alat",
+    "newThread": "Utas baru",
+    "places": "Kelola",
+    "results": "Hasil",
+    "groups": {
+      "today": "Hari ini",
+      "yesterday": "Kemarin",
+      "week": "7 hari terakhir",
+      "older": "Lebih lama"
+    },
+    "emptyCode": "Utas coding Anda muncul di sini.",
+    "inMemory": "{model} di memori",
+    "noModel": "Tidak ada model di memori",
+    "codeHint": "Membiarkan model memakai alat: file workspace, shell, web, dan chat kamu. Tindakan berisiko meminta izin dulu."
   },
   "skillEditor": {
     "edit": "Edit “{name}”",

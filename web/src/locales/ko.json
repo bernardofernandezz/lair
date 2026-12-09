@@ -15,13 +15,8 @@
     "failed": "답변하지 못했습니다: ",
     "lost": "lair와의 연결이 끊어졌습니다. 생성된 내용은 저장되었으며 서버가 돌아오기를 기다리는 중…",
     "gone": "lair가 응답을 멈췄습니다. 서버가 실행 중인지 확인하고 페이지를 새로 고치세요.",
-    "workspace": "로컬 워크스페이스",
     "openSidebar": "사이드바 열기",
-    "models": "모델",
     "newChat": "새 채팅",
-    "headline": "내 AI를, 내 컴퓨터에서.",
-    "agentHint": "모델이 도구를 사용하도록 허용합니다: 워크스페이스 파일, 셸, 웹, 채팅. 위험한 작업은 먼저 확인을 요청합니다.",
-    "agent": "에이전트",
     "chose": "자동 선택: {model}({why}).",
     "recalled": "{source}에서 불러옴",
     "undone": "{paths}에 대한 에이전트의 편집을 되돌렸습니다.",
@@ -42,21 +37,73 @@
       "metal": "Metal",
       "cpu": "CPU"
     },
-    "starters": {
-      "review": {
-        "label": "워크스페이스 파일 리뷰",
-        "prompt": "워크스페이스 파일을 나열하고 가장 최근 파일에서 버그나 개선점을 리뷰하세요."
+    "hardwareSummary": "하드웨어 요약",
+    "greeting": {
+      "morning": "좋은 아침이에요",
+      "afternoon": "좋은 오후예요",
+      "evening": "좋은 저녁이에요"
+    },
+    "suggestionsLabel": "제안",
+    "breadcrumb": "현재 위치",
+    "suggestions": {
+      "summarize": {
+        "label": "문서 요약",
+        "hint": "PDF나 텍스트 파일을 첨부하고 핵심을 받아보세요.",
+        "prompt": "첨부한 문서를 다섯 개의 글머리표로 요약한 뒤 결정이 필요한 것을 나열해 주세요."
+      },
+      "recall": {
+        "label": "이전 채팅 이어가기",
+        "hint": "@를 입력해 이전 대화를 불러옵니다.",
+        "prompt": "@에서 결정한 내용을 요약해 주세요 "
       },
       "compare": {
-        "label": "이 GPU에서 모델 비교",
+        "label": "이 기기의 모델 비교",
+        "hint": "코딩에 맞는 설치 모델과 빠른 답변에 맞는 모델.",
         "prompt": "이 컴퓨터에 설치된 모델 중 코딩과 빠른 답변에 각각 가장 적합한 모델은 무엇이며 그 이유는 무엇인가요?"
+      }
+    }
+  },
+  "code": {
+    "workspace": "작업 공간",
+    "copyPath": "경로 복사",
+    "copied": "경로를 복사했습니다",
+    "changes": "변경 사항",
+    "clean": "커밋하지 않은 변경 없음",
+    "edits": "에이전트 편집",
+    "noEdits": "이 스레드에서 에이전트가 바꾼 파일이 여기에 표시되며 되돌릴 수 있습니다.",
+    "show": "작업 공간 보기",
+    "hide": "작업 공간 숨기기",
+    "newThread": "새 스레드",
+    "empty": "{folder}에서 무엇을 만들까요?",
+    "emptyNoFolder": "무엇을 만들까요?",
+    "placeholder": "변경, 수정, 설명을 요청하거나 @로 채팅을 인용하세요...",
+    "working": "작업 중",
+    "workedFor": "{time} 동안 작업함",
+    "seconds": "{s}초",
+    "minutes": "{m}분 {s}초",
+    "suggestions": {
+      "map": {
+        "label": "프로젝트 살펴보기",
+        "hint": "폴더, 진입점, 주요 모듈을 둘러봅니다.",
+        "prompt": "작업 공간의 파일을 읽고 이 프로젝트의 구조를 설명해 주세요: 진입점, 주요 모듈, 그리고 서로 어떻게 연결되는지."
       },
-      "mention": {
-        "label": "@로 지난 채팅 검색",
-        "prompt": "@에서 결정한 내용을 요약해 주세요 "
+      "review": {
+        "label": "변경 사항 검토",
+        "hint": "커밋하지 않은 편집에서 버그와 위험한 코드를 찾습니다.",
+        "prompt": "마지막 커밋 이후 작업 공간에서 바뀐 파일을 보고 버그, 위험한 코드, 빠진 테스트를 검토해 주세요."
+      },
+      "tests": {
+        "label": "테스트 실행",
+        "hint": "프로젝트의 테스트 방법을 찾아 실행하고 실패를 고칩니다.",
+        "prompt": "이 프로젝트가 테스트를 실행하는 방법을 찾아 실행하고 실패한 것을 고쳐 주세요."
       }
     },
-    "hardwareSummary": "하드웨어 요약"
+    "diffstat": {
+      "other": "파일 {n}개에서 {added}줄 추가, {removed}줄 삭제"
+    },
+    "steps": {
+      "other": "{n}단계"
+    }
   },
   "composer": {
     "remove": "{name} 제거",
@@ -402,7 +449,6 @@
     "chats": "채팅",
     "newChat": "새 채팅",
     "search": "채팅 검색",
-    "older": "이전",
     "newTitle": "새 제목",
     "untitled": "제목 없음",
     "confirmDelete": "{title} 삭제 확인",
@@ -422,7 +468,24 @@
       "vulkan": "Vulkan",
       "metal": "Metal",
       "cpu": "CPU"
-    }
+    },
+    "mode": "모드",
+    "chat": "채팅",
+    "code": "코드",
+    "chatHint": "도구 없이 모델과 대화",
+    "newThread": "새 스레드",
+    "places": "관리",
+    "results": "결과",
+    "groups": {
+      "today": "오늘",
+      "yesterday": "어제",
+      "week": "지난 7일",
+      "older": "이전"
+    },
+    "emptyCode": "코딩 스레드가 여기에 표시됩니다.",
+    "inMemory": "{model} 메모리에 있음",
+    "noModel": "메모리에 모델 없음",
+    "codeHint": "모델이 도구를 사용하도록 허용합니다: 워크스페이스 파일, 셸, 웹, 채팅. 위험한 작업은 먼저 확인을 요청합니다."
   },
   "skillEditor": {
     "edit": "“{name}” 편집",

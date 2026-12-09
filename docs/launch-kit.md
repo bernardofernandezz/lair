@@ -62,7 +62,7 @@ I built it because I got tired of babysitting `n_gpu_layers`, context sizes, and
   - OpenAI: `/v1/chat/completions`, `/v1/completions`, `/v1/embeddings`, `/v1/models`, `response_format` (`json_object` / `json_schema` grammar-constrained), `reasoning_effort`, `tools`, `stream_options.include_usage`, `timings`.
   - Ollama: `/api/chat`, `/api/generate`, `/api/embed`, `/api/embeddings`, `/api/tags`, `/api/show`, `/api/ps`, `/api/pull`, `/api/delete`. Run `lair serve --port 11434` to drop it into existing Ollama setups.
   - Anthropic: `/v1/messages` and `/v1/messages/count_tokens` so Claude Code runs locally (`ANTHROPIC_BASE_URL=http://localhost:8080 ANTHROPIC_API_KEY=local claude`, `--ctx 32768` recommended).
-- **Web UI + terminal chat + local memory + agent mode:** Browser UI is embedded in the binary; SQLite stores chats + workspace chunks with FTS5 and optional local `bge-m3` embeddings; agent mode supports workspace tools, approval cards, and hot-reloaded `mcp.json` servers.
+- **Desktop app + terminal chat + local memory + agent mode:** the desktop UI is embedded in the binary and opens in a native window (`lair app`); SQLite stores chats + workspace chunks with FTS5 and optional local `bge-m3` embeddings; agent mode supports workspace tools, approval cards, and hot-reloaded `mcp.json` servers.
 
 ### Backends & install
 

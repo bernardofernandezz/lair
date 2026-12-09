@@ -29,16 +29,17 @@ test("fromStored groups the assistant and tool messages after a question into on
     id: 0, role, content, reasoning: null, skill: null, tool: null, refs: [], attachments: [], created: 0, ...extra,
   });
   const turns = fromStored([
-    m("user", "liste"),
-    m("assistant", "Vou olhar.", { reasoning: "plano" }),
-    m("tool", "a.md", { tool: { id: "t1", name: "list_dir", arguments: { path: "." }, status: "ok", raw: "[list_dir(path='.')]" } }),
-    m("assistant", "Há a.md."),
+    m("user", "liste", { created: 100 }),
+    m("assistant", "Vou olhar.", { reasoning: "plano", created: 101 }),
+    m("tool", "a.md", { created: 103, tool: { id: "t1", name: "list_dir", arguments: { path: "." }, status: "ok", raw: "[list_dir(path='.')]" } }),
+    m("assistant", "Há a.md.", { created: 145 }),
     m("user", "obrigado"),
   ]);
   expect(turns.map((t) => t.role)).toEqual(["user", "assistant", "user"]);
   const reply = turns[1];
   if (reply.role !== "assistant") throw new Error("expected a reply");
   expect(reply.reasoning).toBe("plano");
+  expect(reply.workMs).toBe(45_000);
   expect(reply.parts.map((p) => p.kind)).toEqual(["text", "tool", "text"]);
   expect(reply.parts[1]).toMatchObject({ kind: "tool", step: { name: "list_dir", status: "ok", output: "a.md" } });
 });
@@ -131,4 +132,33 @@ test("quantLabel trusts the GGUF, then reads the file name of any part", () => {
 
 test("thousands shortens counts past 999, with a decimal under 10k", () => {
   expect([999, 1000, 9_940, 10_000, 33_400].map(thousands)).toEqual(["999", "1.0k", "9.9k", "10k", "33k"]);
+});
+
+import { bucketOf, groupByDay } from "./conversations/groups";
+
+test("history groups by local calendar day: today, yesterday, the 7 days before, older", () => {
+  const now = new Date(2026, 11, 9, 0, 30); // just past midnight, so "an hour ago" is yesterday
+  const at = (y: number, mo: number, d: number, h = 12) => new Date(y, mo, d, h).getTime() / 1000;
+  expect(bucketOf(at(2026, 11, 9, 0), now)).toBe("today");
+  expect(bucketOf(at(2026, 11, 8, 23), now)).toBe("yesterday");
+  expect(bucketOf(at(2026, 11, 8, 0), now)).toBe("yesterday");
+  expect(bucketOf(at(2026, 11, 2), now)).toBe("week");
+  expect(bucketOf(at(2026, 11, 1, 23), now)).toBe("older");
+  expect(bucketOf(0, now)).toBe("today");
+  const groups = groupByDay([{ updated: at(2026, 10, 1) }, { updated: at(2026, 11, 9, 0) }, { updated: at(2026, 10, 2) }], now);
+  expect(groups.map(([b, xs]) => [b, xs.length])).toEqual([["today", 1], ["older", 2]]);
+});
+
+import { pressed } from "./keys";
+
+test("a shortcut needs its modifier and exactly its Shift", () => {
+  const e = (key: string, mods: { ctrl?: boolean; meta?: boolean; shift?: boolean } = {}) => ({
+    key, ctrlKey: !!mods.ctrl, metaKey: !!mods.meta, shiftKey: !!mods.shift, altKey: false,
+  });
+  // bun runs without a navigator, so Ctrl is the modifier.
+  expect(pressed(e("k", { ctrl: true }), { key: "K" })).toBe(true);
+  expect(pressed(e("k"), { key: "K" })).toBe(false);
+  expect(pressed(e("O", { ctrl: true, shift: true }), { key: "O", shift: true })).toBe(true);
+  expect(pressed(e("o", { ctrl: true }), { key: "O", shift: true })).toBe(false);
+  expect(pressed(e("K", { ctrl: true, shift: true }), { key: "K" })).toBe(false);
 });

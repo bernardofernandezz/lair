@@ -509,7 +509,7 @@ fn handle_term_event(
                 filter.push_str(&text.replace(['\r', '\n'], ""));
                 *selected = 0;
             } else if app.pending_approval.is_none() {
-                app.input.insert_str(&text);
+                app.input.insert_paste(&text);
                 app.popup_selected = 0;
             }
             app.dirty = true;
@@ -560,32 +560,40 @@ fn handle_key(
                 app.scroll_down(app.last_viewport_h.saturating_sub(2).max(4));
                 return;
             }
-            KeyCode::Char('y') | KeyCode::Char('Y') | KeyCode::Enter => {
-                lair.approvals.answer(&pending.id, Decision { allow: true, always: false });
-                app.pending_approval = None;
-                app.dirty = true;
-                return;
-            }
-            KeyCode::Char('a') | KeyCode::Char('A') => {
-                lair.approvals.answer(&pending.id, Decision { allow: true, always: true });
-                app.pending_approval = None;
-                app.set_toast(format!("Allowed {} for this chat", pending.label), ACCENT);
-                return;
-            }
-            KeyCode::Char('n') | KeyCode::Char('N') | KeyCode::Esc => {
-                lair.approvals.answer(&pending.id, Decision { allow: false, always: false });
-                app.pending_approval = None;
-                app.dirty = true;
-                return;
-            }
             KeyCode::Char('c') if ctrl => {
                 lair.approvals.answer(&pending.id, Decision { allow: false, always: false });
                 *turn_rx = None;
                 app.cancel_active_turn();
                 return;
             }
-            _ => return,
+            KeyCode::Up | KeyCode::BackTab => {
+                app.approval_selected = (app.approval_selected + 2) % 3;
+                app.dirty = true;
+                return;
+            }
+            KeyCode::Down | KeyCode::Tab => {
+                app.approval_selected = (app.approval_selected + 1) % 3;
+                app.dirty = true;
+                return;
+            }
+            _ => {}
         }
+        let choice = match key.code {
+            KeyCode::Enter => app.approval_selected,
+            KeyCode::Char('1' | 'y' | 'Y') => 0,
+            KeyCode::Char('2' | 'a' | 'A') => 1,
+            KeyCode::Char('3' | 'n' | 'N') | KeyCode::Esc => 2,
+            _ => return,
+        };
+        let decision = Decision { allow: choice < 2, always: choice == 1 };
+        lair.approvals.answer(&pending.id, decision);
+        app.pending_approval = None;
+        app.approval_selected = 0;
+        app.dirty = true;
+        if choice == 1 {
+            app.set_toast(format!("Allowed {} for this chat", pending.name), ACCENT);
+        }
+        return;
     }
 
     // Reset double Ctrl+C exit arming on any other key.
@@ -629,6 +637,17 @@ fn handle_key(
                 },
                 ACCENT_SOFT,
             );
+            return;
+        }
+        (KeyCode::Char('o'), true, false, _) => {
+            if !app.toggle_last_expanded() {
+                app.set_toast("No tool output to expand yet", WARN);
+            }
+            return;
+        }
+        (KeyCode::Char('?'), false, false, _) if app.input.is_empty() => {
+            app.overlay = Some(Overlay::Help);
+            app.dirty = true;
             return;
         }
         (KeyCode::Char('y'), true, false, _) => {

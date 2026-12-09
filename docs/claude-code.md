@@ -131,7 +131,7 @@ Claude Code's initial prompt (system instructions + tool schemas) is around 17,0
 
 Evaluating ~17,000 prompt tokens on a CPU takes several minutes per fresh prompt, whereas a GPU evaluates it in a few seconds (and subsequent turns reuse the KV cache prefix).
 
-- Check `curl http://localhost:8080/api/ps` (or **Settings → Models** in the Web UI) and confirm `size_vram` is non-zero and layers are offloaded to your GPU.
+- Check `curl http://localhost:8080/api/ps` (or **Settings → Models** in the desktop app) and confirm `size_vram` is non-zero and layers are offloaded to your GPU.
 - On Windows, use the **native** Windows build for Vulkan GPU support; WSL uses the CPU build unless you run lair's CUDA Docker image.
 - Use a MoE model like `Qwen3-30B-A3B` if you want high speed without dropping to a tiny dense model.
 

@@ -15,13 +15,8 @@
     "failed": "Yanıt verilemedi: ",
     "lost": "lair ile bağlantı koptu. Üretilenler kaydedildi; sunucunun geri dönmesi bekleniyor…",
     "gone": "lair yanıt vermeyi bıraktı. Sunucunun çalıştığını kontrol edip sayfayı yenileyin.",
-    "workspace": "Yerel Çalışma Alanı",
     "openSidebar": "Kenar çubuğunu aç",
-    "models": "Modeller",
     "newChat": "Yeni sohbet",
-    "headline": "Kendi yapay zekânız, kendi donanımınızda.",
-    "agentHint": "Modelin araçları kullanmasına izin verir: çalışma alanı dosyaları, kabuk, web ve sohbetleriniz. Riskli eylemler önce sizden onay ister.",
-    "agent": "Ajan",
     "chose": "Auto {model} seçti: {why}.",
     "recalled": "{source} kaynağından hatırlandı",
     "undone": "Ajanın {paths} üzerindeki düzenlemeleri geri alındı.",
@@ -45,21 +40,75 @@
       "metal": "Metal",
       "cpu": "CPU"
     },
-    "starters": {
-      "review": {
-        "label": "Çalışma alanındaki bir dosyayı incele",
-        "prompt": "Çalışma alanındaki dosyaları listele ve en yenisini hata veya iyileştirme açısından incele."
+    "hardwareSummary": "Donanım özeti",
+    "greeting": {
+      "morning": "Günaydın",
+      "afternoon": "Tünaydın",
+      "evening": "İyi akşamlar"
+    },
+    "suggestionsLabel": "Öneriler",
+    "breadcrumb": "Konum",
+    "suggestions": {
+      "summarize": {
+        "label": "Bir belgeyi özetle",
+        "hint": "Bir PDF veya metin dosyası ekleyin ve ana noktaları alın.",
+        "prompt": "Ekteki belgeyi beş maddede özetle, ardından karar gerektiren her şeyi listele."
+      },
+      "recall": {
+        "label": "Eski bir sohbete dön",
+        "hint": "Önceki bir konuşmayı getirmek için @ yazın.",
+        "prompt": "@ içinde ne karar verdiğimizi özetle "
       },
       "compare": {
-        "label": "Modelleri bu GPU'da karşılaştır",
+        "label": "Buradaki modelleri karşılaştır",
+        "hint": "Hangi kurulu model kodlamaya, hangisi hızlı yanıtlara uygun.",
         "prompt": "Bu makinede kurulu hangi model kodlama, hangisi hızlı yanıtlar için daha iyi ve neden?"
+      }
+    }
+  },
+  "code": {
+    "workspace": "Çalışma alanı",
+    "copyPath": "Yolu kopyala",
+    "copied": "Yol kopyalandı",
+    "changes": "Değişiklikler",
+    "clean": "Commit edilmemiş değişiklik yok",
+    "edits": "Ajan düzenlemeleri",
+    "noEdits": "Ajanın bu konuda değiştirdiği dosyalar burada görünür, geri almaya hazır.",
+    "show": "Çalışma alanını göster",
+    "hide": "Çalışma alanını gizle",
+    "newThread": "Yeni konu",
+    "empty": "{folder} içinde ne inşa edelim?",
+    "emptyNoFolder": "Ne inşa edelim?",
+    "placeholder": "Bir değişiklik, düzeltme veya açıklama isteyin ya da bir sohbeti alıntılamak için @ yazın...",
+    "working": "Çalışıyor",
+    "workedFor": "{time} çalıştı",
+    "seconds": "{s} sn",
+    "minutes": "{m} dk {s} sn",
+    "suggestions": {
+      "map": {
+        "label": "Bu projeyi keşfet",
+        "hint": "Klasörler, giriş noktaları ve ana modüller üzerinde bir tur.",
+        "prompt": "Çalışma alanındaki dosyaları oku ve bu projenin nasıl yapılandığını açıkla: giriş noktaları, ana modüller ve nasıl bağlandıkları."
       },
-      "mention": {
-        "label": "@ ile geçmiş sohbetlerde ara",
-        "prompt": "@ içinde ne karar verdiğimizi özetle "
+      "review": {
+        "label": "Değişiklikleri incele",
+        "hint": "Commit edilmemiş düzenlemelerde hata ve riskli kod arayın.",
+        "prompt": "Son commit'ten bu yana çalışma alanında değişen dosyalara bak ve hatalar, riskli kod ve eksik testler için incele."
+      },
+      "tests": {
+        "label": "Testleri çalıştır",
+        "hint": "Projenin nasıl test edildiğini bulun, çalıştırın ve başarısız olanı düzeltin.",
+        "prompt": "Bu projenin testlerini nasıl çalıştırdığını bul, çalıştır ve başarısız olanları düzelt."
       }
     },
-    "hardwareSummary": "Donanım özeti"
+    "diffstat": {
+      "one": "{n} dosyada {added} satır eklendi, {removed} silindi",
+      "other": "{n} dosyada {added} satır eklendi, {removed} silindi"
+    },
+    "steps": {
+      "one": "{n} adım",
+      "other": "{n} adım"
+    }
   },
   "composer": {
     "remove": "{name} öğesini kaldır",
@@ -413,7 +462,6 @@
     "chats": "Sohbetler",
     "newChat": "Yeni sohbet",
     "search": "Sohbetlerde ara",
-    "older": "Daha eski",
     "newTitle": "Yeni başlık",
     "untitled": "Başlıksız",
     "confirmDelete": "{title} silmeyi onayla",
@@ -433,7 +481,24 @@
       "vulkan": "Vulkan",
       "metal": "Metal",
       "cpu": "CPU"
-    }
+    },
+    "mode": "Mod",
+    "chat": "Sohbet",
+    "code": "Kod",
+    "chatHint": "Bir modelle konuş, araç yok",
+    "newThread": "Yeni konu",
+    "places": "Yönet",
+    "results": "Sonuçlar",
+    "groups": {
+      "today": "Bugün",
+      "yesterday": "Dün",
+      "week": "Son 7 gün",
+      "older": "Daha eski"
+    },
+    "emptyCode": "Kodlama konularınız burada görünür.",
+    "inMemory": "{model} bellekte",
+    "noModel": "Bellekte model yok",
+    "codeHint": "Modelin araçları kullanmasına izin verir: çalışma alanı dosyaları, kabuk, web ve sohbetleriniz. Riskli eylemler önce sizden onay ister."
   },
   "skillEditor": {
     "edit": "“{name}” öğesini düzenle",

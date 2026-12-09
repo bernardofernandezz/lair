@@ -469,3 +469,33 @@ async fn on_the_lan_only_a_paired_node_gets_in_and_a_code_pairs_once() {
     assert_eq!(call(&a, "DELETE", "/lair/v1/pair/test", Some("tok"), None).await.0, StatusCode::NOT_FOUND);
     assert_eq!(call(&a, "GET", "/lair/v1/pair", Some("tok"), None).await.1["paired"], json!([]));
 }
+
+#[tokio::test]
+async fn the_workspace_route_reports_git_state_only_inside_a_checkout() {
+    let s = state(Some("secret"));
+    let t = Some("secret");
+    assert_eq!(call(&s, "GET", "/lair/v1/workspace", None, None).await.0, StatusCode::UNAUTHORIZED);
+    let ws = s.lair.workspace.clone();
+    // Its own repo, so a checkout around the temp dir can't answer for it.
+    let git = |args: &[&str]| {
+        std::process::Command::new("git").arg("-C").arg(&ws).args(args).output().map(|o| o.status.success())
+    };
+    let (status, body) = call(&s, "GET", "/lair/v1/workspace", t, None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body["path"].as_str(), Some(ws.display().to_string().as_str()), "{body}");
+    if !matches!(git(&["init", "-q", "-b", "main"]), Ok(true)) {
+        return; // no git on this machine
+    }
+    std::fs::write(ws.join("a.txt"), "one\n").unwrap();
+    assert!(matches!(git(&["add", "a.txt"]), Ok(true)));
+    let commit = ["-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false", "commit", "-qm", "a"];
+    assert!(matches!(git(&commit), Ok(true)));
+    std::fs::write(ws.join("a.txt"), "two\nthree\n").unwrap();
+    let (_, body) = call(&s, "GET", "/lair/v1/workspace", t, None).await;
+    assert_eq!(body["branch"].as_str(), Some("main"), "{body}");
+    assert_eq!(
+        (body["added"].as_u64(), body["removed"].as_u64(), body["files"].as_u64()),
+        (Some(2), Some(1), Some(1)),
+        "{body}"
+    );
+}

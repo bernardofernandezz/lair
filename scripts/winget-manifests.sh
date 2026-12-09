@@ -80,10 +80,10 @@ PackageName: lair
 PackageUrl: https://github.com/bernardofernandezz/lair
 License: MIT
 LicenseUrl: https://github.com/bernardofernandezz/lair/blob/main/LICENSE
-ShortDescription: "Your own AI on your own hardware: local GGUF models, web chat, agent and APIs"
+ShortDescription: "Your own AI on your own hardware: local GGUF models, desktop app, agent and APIs"
 Description: >-
   lair is a single Rust binary built on llama.cpp. Point it at a folder of
-  GGUF files to get a browser chat UI, terminal chat, agent mode, local memory,
+  GGUF files to get a desktop app, terminal chat, agent mode, local memory,
   Tailscale multi-machine sharing, and OpenAI, Ollama, and Anthropic compatible
   HTTP APIs.
 Moniker: lair

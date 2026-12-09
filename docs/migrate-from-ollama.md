@@ -58,7 +58,7 @@ Start lair on its default port:
 lair serve
 ```
 
-Point any Ollama-compatible app or SDK at `http://localhost:8080` (for example `OLLAMA_HOST=http://localhost:8080`), or open `http://localhost:8080` in your browser for lair's built-in Web UI.
+Point any Ollama-compatible app or SDK at `http://localhost:8080` (for example `OLLAMA_HOST=http://localhost:8080`). For lair's own chat, run `lair app` (the desktop window, which uses this server when it's already running) or `lair` in a terminal.
 
 Verify it is serving your models:
 
@@ -167,7 +167,7 @@ For models not in the table above, pass the Hugging Face repo directly (for exam
 | **MoE-aware speed estimation before download** | Once any model has run (`lair bench` or normal chat), lair estimates tokens/sec for models you have not downloaded yet. For Mixture-of-Experts models like `Qwen3-30B-A3B` or `gpt-oss`, estimates follow active weights per token rather than full file size. |
 | **`auto` multi-machine routing over Tailscale** | Run lair on multiple machines in your Tailscale tailnet and they discover each other automatically. Send `"model": "auto"` to route each request to the biggest fast model across your machines, or pick a node explicitly with `model@machine`. |
 | **Three APIs on one port** | Speaks Ollama (`/api/*`), OpenAI (`/v1/*`), and Anthropic (`/v1/messages`, `/v1/messages/count_tokens`) simultaneously—so tools like [Claude Code](claude-code.md) work out of the box without a proxy. |
-| **Built-in Web UI, SQLite memory & agent mode** | Embedded React UI at `/`, persistent searchable conversations in SQLite, local full-text + embedding semantic memory across chats and workspace files, MCP server support, and an approval-gated agent mode—all in one binary. |
+| **Desktop app, terminal chat, SQLite memory & agent mode** | A native desktop window (`lair app`) and a full-screen terminal chat (`lair`), persistent searchable conversations in SQLite, local full-text + embedding semantic memory across chats and workspace files, MCP server support, and an approval-gated agent mode—all in one binary. |
 | **Tool calling for every chat model** | Translates client `tools` into a plain-text protocol and parses calls back out, so models work with tool-calling clients even without a native tool chat template. |
 | **Zero telemetry** | Single Rust binary on `llama.cpp`. Prompts, files, embeddings, and models stay on hardware you own. |
 

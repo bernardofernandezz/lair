@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+### Two surfaces: desktop app and terminal
+
+- Bare `lair` picks for you: the terminal chat (TUI) when it runs in a terminal, the desktop app when an app launcher starts it.
+- `lair app` is a real window on macOS and Windows, drawn by the system webview (WKWebView, WebView2): no browser tab, no white flash while it loads, links to other sites open in your browser, and an Edit menu on macOS so copy and paste work. If lair is already running it only shows the window; if it started lair, closing the window stops it. On Linux it stays an app-mode window of Chrome, Chromium, Edge or Brave, so the binary still needs no GTK or WebKit and runs headless; without one of them it opens the default browser and says so.
+- `install.ps1` and the Scoop manifest add **lair** to the Windows Start menu, opening `lair app`.
+- New desktop layout: a sidebar with a **Chat / Code** switch, search, history grouped by day and the machine card, and the conversation in an inset panel. Chat opens on the orb with suggestions; Code shows `folder / thread`, folds each turn's steps under "Worked for Xs" and keeps a workspace card with the branch, `+/-` changes and the agent's edits to undo (`GET /lair/v1/workspace`).
+- The TUI was redone in the same spirit: a welcome box that scrolls away, `● tool(args)` lines with `⎿` results (`ctrl+o` expands the latest), numbered approvals (`1` `2` `3`, arrows, Enter), a rounded input that collapses long pastes to `[Pasted N lines]`, a status line with mode, model, context and sandbox, and `?` for shortcuts. `NO_COLOR` is honoured, and `LAIR_THEME=light|dark` (or a light `COLORFGBG`) picks the palette.
+- `lair serve --open` is gone, and so is the PWA: `lair serve` is the headless API server for integrations, and `lair app` is how you open the UI.
+
 ### Install anywhere
 
 - `HF_ENDPOINT` / `--hf-endpoint` sends all Hugging Face traffic through a mirror (e.g. `https://hf-mirror.com`); `HF_TOKEN` goes only to that endpoint.
@@ -29,7 +38,7 @@
 - Web UI, TUI and landing page share one brand: graphite neutrals, one indigo accent and the same emblem (tokens in `docs/brand.md`). The TUI header shows the emblem instead of the pearl mascot.
 - `lair chat` is the single terminal command; `run` and `tui` still work as aliases.
 - Skills can be standard `SKILL.md` folders (Agent Skills format); a skill without `when` activates on its name when the name is specific (two words, or one of 6+ letters). `skill.json` + `prompt.md` still load.
-- Removed the unmaintained macOS, Windows and Linux tray helpers; `lair app`, the PWA and `lair service` are the desktop story.
+- Removed the unmaintained macOS, Windows and Linux tray helpers; `lair app` and `lair service` are the desktop story.
 - The landing page is published to GitHub Pages at https://bernardofernandezz.github.io/lair/ in the same 13 languages, each at its own URL with hreflang, canonical links and right-to-left Arabic, plus a hint when the browser prefers another language.
 
 ## 1.0.0

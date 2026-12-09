@@ -17,7 +17,7 @@ type Props = {
   onMore?: () => void;
 };
 
-/** One chip for the model and its reasoning: "Qwen3 30B-A3B · Deep". */
+/** One chip for the model and its reasoning: "Qwen3 30B-A3B Deep". */
 export function ModelChip({ models, value, onChange, effort, onEffort, disabled, onMore }: Props) {
   const current = models.find((m) => m.id === value);
   const groups = groupByNode(models);
@@ -108,12 +108,7 @@ export function ModelChip({ models, value, onChange, effort, onEffort, disabled,
       >
         <span className="chip-label">{name}</span>
         {current?.thinks && mode && (
-          <span className="chip-mode">
-            <span className="chip-dot" aria-hidden>
-              ·
-            </span>
-            {mode.label}
-          </span>
+          <span className="chip-mode">{mode.label}</span>
         )}
         <svg viewBox="0 0 24 24" aria-hidden>
           <path d="M7 10l5 5 5-5" />

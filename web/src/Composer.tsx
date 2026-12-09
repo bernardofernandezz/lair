@@ -21,8 +21,10 @@ type Props = {
   busy: boolean;
   /** Optional starter prompt clicked from the empty state. */
   seed?: { text: string; nonce: number } | null;
-  /** Agent switch, model chip: shown in the tools row between the paperclip and send. */
+  /** Context meter, model chip: shown in the tools row before send. */
   tools: ReactNode;
+  /** What the empty field says; the mode's own hint. */
+  placeholder?: string;
   /** The chosen model sees images; otherwise they are refused here with the reason. */
   vision: boolean;
   fileTypes: FileTypes;
@@ -32,7 +34,7 @@ type Props = {
   onType?: () => void;
 };
 
-export function Composer({ api, conversations, current, busy, seed, tools, vision, fileTypes: types, onSend, onStop, onType }: Props) {
+export function Composer({ api, conversations, current, busy, seed, tools, placeholder, vision, fileTypes: types, onSend, onStop, onType }: Props) {
   const [draft, setDraft] = useState("");
   const [refs, setRefs] = useState<Ref[]>([]);
   const [files, setFiles] = useState<Pending[]>([]);
@@ -114,7 +116,7 @@ export function Composer({ api, conversations, current, busy, seed, tools, visio
 
   return (
     <form
-      className={`field composer${dragging ? " is-dropping" : ""}`}
+      className={`composer${dragging ? " is-dropping" : ""}`}
       onSubmit={(e) => {
         e.preventDefault();
         submit();
@@ -200,7 +202,7 @@ export function Composer({ api, conversations, current, busy, seed, tools, visio
         rows={2}
         autoFocus
         value={draft}
-        placeholder={T.placeholder}
+        placeholder={placeholder ?? T.placeholder}
         aria-label={T.message}
         aria-autocomplete="list"
         aria-expanded={picking}
@@ -249,18 +251,19 @@ export function Composer({ api, conversations, current, busy, seed, tools, visio
           onClick={() => fileInput.current?.click()}
         >
           <svg viewBox="0 0 24 24" aria-hidden>
-            <path d="M8 12.5V8a4 4 0 0 1 8 0v8a2.5 2.5 0 0 1-5 0V9.5a1 1 0 0 1 2 0V16" />
+            <path d="M20 11.5l-8.2 8.2a4.8 4.8 0 0 1-6.8-6.8l8.2-8.2a3.2 3.2 0 0 1 4.5 4.5l-8.2 8.2a1.6 1.6 0 0 1-2.3-2.3l7.6-7.6" />
           </svg>
         </button>
+        <span className="tools-gap" />
         {tools}
         {busy ? (
-          <button type="button" className="send is-stop" onClick={onStop} aria-label={T.stop}>
+          <button type="button" className="send is-stop" onClick={onStop} aria-label={T.stop} title={T.stop}>
             <svg viewBox="0 0 24 24" aria-hidden>
               <rect x="7" y="7" width="10" height="10" rx="2" />
             </svg>
           </button>
         ) : (
-          <button className="send" disabled={!canSend} aria-label={T.send}>
+          <button className="send" disabled={!canSend} aria-label={T.send} title={T.send}>
             <svg viewBox="0 0 24 24" aria-hidden>
               <path d="M12 19V5M6 11l6-6 6 6" />
             </svg>

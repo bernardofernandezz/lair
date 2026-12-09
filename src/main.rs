@@ -52,11 +52,13 @@ use skills::Catalog;
 use store::Store;
 
 /// lair — run LLMs locally (GGUF via llama.cpp). Nothing leaves this machine.
+///
+/// With no command, lair opens the terminal chat when run in a terminal and the desktop app otherwise.
 #[derive(Parser)]
 #[command(version)]
 struct Cli {
     #[command(subcommand)]
-    cmd: Cmd,
+    cmd: Option<Cmd>,
     /// Where models, conversations, skills and measurements are kept (default: ~/.local/share/lair, or
     /// %LOCALAPPDATA%\lair on Windows)
     #[arg(long, env = "LAIR_DATA", global = true)]
@@ -132,13 +134,14 @@ enum Cmd {
         #[command(flatten)]
         dir: ModelsDir,
     },
-    /// Web UI and HTTP API (OpenAI-style under /v1, Ollama-style under /api).
+    /// Headless HTTP API server for integrations (OpenAI-style under /v1, Ollama-style under /api,
+    /// Anthropic-style under /v1/messages); it also serves the UI the desktop app shows.
     /// The UI is embedded at build time: run `bun install && bun run build` in web/ before `cargo build --release`.
     Serve {
         #[command(flatten)]
         serve: ServeArgs,
     },
-    /// Start lair if not already running and open the web UI as a desktop app
+    /// The desktop app: a native window (an app-mode browser window on Linux), starting lair first if it isn't running
     App {
         #[command(flatten)]
         serve: ServeArgs,
@@ -263,9 +266,6 @@ struct ServeArgs {
     /// Sandbox mode for the agent's run_command tool: auto, strict, or off
     #[arg(long, env = "LAIR_SANDBOX")]
     sandbox: Option<agent::sandbox::SandboxMode>,
-    /// Open the web UI in your browser once the server is listening
-    #[arg(long)]
-    open: bool,
     /// Find lair nodes on the local network (mDNS) and let in the ones paired with `lair pair`; listens
     /// on every interface, and every other machine then needs the token or a pairing
     #[arg(long, env = "LAIR_LAN", value_parser = clap::builder::BoolishValueParser::new())]
@@ -461,13 +461,8 @@ fn list_models(dir: ModelsDir, data: Option<PathBuf>) -> Result<()> {
     }
 }
 
-/// Starts the HTTP server; when `open_mode` is `Some(app_mode)`, opens the web UI once listening.
-async fn run_serve(
-    mut args: ServeArgs,
-    data: Option<PathBuf>,
-    hf_token: Option<String>,
-    open_mode: Option<bool>,
-) -> Result<()> {
+/// Starts the HTTP server and runs it until Ctrl+C or SIGTERM.
+async fn run_serve(mut args: ServeArgs, data: Option<PathBuf>, hf_token: Option<String>) -> Result<()> {
     let loopback = args.host.parse::<IpAddr>().map_or(args.host == "localhost", |ip| ip.is_loopback());
     if args.lan && loopback {
         args.host = "0.0.0.0".into();
@@ -518,23 +513,88 @@ async fn run_serve(
     })?;
     eprintln!("{}", format_sandbox_status(&agent::sandbox::status(lair.config().sandbox())));
     lair.mcp.get().await;
-    let open_task = open_mode.map(|app_mode| {
-        let host = args.host.clone();
-        let port = args.port;
-        tokio::spawn(async move {
-            if desktop::wait_ready(&host, port, Duration::from_secs(30)).await {
-                let url = desktop::ui_url(&host, port);
-                if let Err(e) = desktop::open_browser(&url, app_mode) {
-                    eprintln!("warning: {e:#}");
-                }
-            }
-        })
-    });
-    let res = server::run(lair, args.token, format!("{}:{}", args.host, args.port), args.lan).await;
-    if let Some(task) = open_task {
-        task.abort();
+    server::run(lair, args.token, format!("{}:{}", args.host, args.port), args.lan).await
+}
+
+/// How long `lair app` waits for the server it started: the first run downloads a model before it listens.
+const APP_READY_WAIT: Duration = Duration::from_secs(24 * 60 * 60);
+
+/// What bare `lair` runs: the TUI when both ends are a terminal, the desktop app when an app launcher
+/// (or anything else without a terminal) starts it.
+fn bare_command(stdin_tty: bool, stdout_tty: bool) -> &'static str {
+    if stdin_tty && stdout_tty { "chat" } else { "app" }
+}
+
+/// `lair app` on macOS and Windows: the OS webview in a native window on the main thread, while the
+/// server (if this process starts it) runs on the runtime's worker threads.
+#[cfg(any(target_os = "macos", target_os = "windows"))]
+fn run_app(rt: tokio::runtime::Runtime, serve: ServeArgs, data: Option<PathBuf>, token: Option<String>) -> Result<()> {
+    #[cfg(target_os = "windows")]
+    desktop::hide_own_console();
+    let (host, port) = (serve.host.clone(), serve.port);
+    let url = desktop::ui_url(&host, port);
+    let webview_data = config::data_dir(data.clone())?.join("webview");
+    // A running service is left alone: the window only shows it.
+    let started = !rt.block_on(desktop::is_listening(&host, port));
+    // Some(why) once the server this process started has stopped.
+    let (done_tx, done_rx) = tokio::sync::watch::channel(None::<String>);
+    if started {
+        rt.spawn(async move {
+            let why = match run_serve(serve, data, token).await {
+                Ok(()) => "lair stopped before it was ready".to_string(),
+                Err(e) => format!("{e:#}"),
+            };
+            done_tx.send_replace(Some(why));
+        });
     }
-    res
+    let mut done = done_rx.clone();
+    let ready = async move {
+        if !started {
+            return Ok(());
+        }
+        tokio::select! {
+            why = done.wait_for(Option::is_some) => Err(anyhow::anyhow!(
+                why.ok().and_then(|w| w.clone()).unwrap_or_else(|| "lair stopped before it was ready".into())
+            )),
+            up = desktop::wait_ready(&host, port, APP_READY_WAIT) => {
+                if up { Ok(()) } else { Err(anyhow::anyhow!("lair didn't start listening on {host}:{port}")) }
+            }
+        }
+    };
+    let shown = desktop::window::run(rt.handle(), &url, &webview_data, ready);
+    if started {
+        // Same stop as Ctrl+C: running turns are flagged and speed measurements saved.
+        server::STOP.notify_waiters();
+        let mut done = done_rx;
+        let _ =
+            rt.block_on(async { tokio::time::timeout(Duration::from_secs(8), done.wait_for(Option::is_some)).await });
+    }
+    rt.shutdown_timeout(Duration::from_secs(2));
+    shown
+}
+
+/// `lair app` elsewhere: a Chromium-family `--app=` window (or the default browser) on the local UI.
+#[cfg(not(any(target_os = "macos", target_os = "windows")))]
+fn run_app(rt: tokio::runtime::Runtime, serve: ServeArgs, data: Option<PathBuf>, token: Option<String>) -> Result<()> {
+    rt.block_on(async {
+        let (host, port) = (serve.host.clone(), serve.port);
+        let url = desktop::ui_url(&host, port);
+        if desktop::is_listening(&host, port).await {
+            desktop::open_app_window(&url)?;
+            println!("lair is already running at {url}");
+            return Ok(());
+        }
+        let opener = tokio::spawn(async move {
+            if desktop::wait_ready(&host, port, APP_READY_WAIT).await
+                && let Err(e) = desktop::open_app_window(&url)
+            {
+                eprintln!("warning: {e:#}");
+            }
+        });
+        let res = run_serve(serve, data, token).await;
+        opener.abort();
+        res
+    })
 }
 
 /// Boots the local engine, SQLite store, workspace tools, and launches the interactive TUI.
@@ -598,13 +658,26 @@ async fn run_tui(mut args: TuiArgs, data: Option<PathBuf>, hf_token: Option<Stri
     tui::run(lair, tui::TuiOpts { model, system: args.system, mode, effort, resume }).await
 }
 
-#[tokio::main]
-async fn main() -> Result<()> {
+fn main() -> Result<()> {
     let Cli { cmd, data, hf_token, hf_endpoint } = Cli::parse();
     let token = hf_token.filter(|t| !t.is_empty());
     if let Some(url) = hf_endpoint.filter(|u| !u.is_empty()) {
         hub::set_endpoint(url);
     }
+    let cmd = cmd.unwrap_or_else(|| {
+        let name = bare_command(std::io::stdin().is_terminal(), std::io::stdout().is_terminal());
+        // Parsed rather than built so the subcommand's defaults and environment variables apply.
+        Cli::parse_from(["lair", name]).cmd.expect("a subcommand was given")
+    });
+    let rt = tokio::runtime::Runtime::new()?;
+    match cmd {
+        // The desktop window needs the main thread (macOS requires it), so the app path drives the runtime itself.
+        Cmd::App { serve } => run_app(rt, serve, data, token),
+        cmd => rt.block_on(run(cmd, data, token)),
+    }
+}
+
+async fn run(cmd: Cmd, data: Option<PathBuf>, token: Option<String>) -> Result<()> {
     match cmd {
         Cmd::Chat { mut tui, plain } => {
             if !plain && std::io::stdin().is_terminal() && std::io::stdout().is_terminal() {
@@ -655,19 +728,8 @@ async fn main() -> Result<()> {
         Cmd::Pair { code, node, forget, server } => lan::cli(&server, code, node, forget).await,
         Cmd::Rm { name, dir } => cli::rm(&name, &dir.resolve(data)?),
         Cmd::List { dir } => list_models(dir, data),
-        Cmd::Serve { serve } => {
-            let open_mode = serve.open.then_some(false);
-            run_serve(serve, data, token, open_mode).await
-        }
-        Cmd::App { serve } => {
-            let url = desktop::ui_url(&serve.host, serve.port);
-            if desktop::is_listening(&serve.host, serve.port).await {
-                desktop::open_browser(&url, true)?;
-                println!("lair is already running at {url}");
-                return Ok(());
-            }
-            run_serve(serve, data, token, Some(true)).await
-        }
+        Cmd::Serve { serve } => run_serve(serve, data, token).await,
+        Cmd::App { .. } => unreachable!("main runs the app itself"),
         Cmd::Service { action } => match action {
             ServiceCmd::Install { host, port } => {
                 let cfg = desktop::service::ServiceConfig {
@@ -720,7 +782,7 @@ mod tests {
     #[test]
     fn pull_keeps_models_in_the_data_folder_by_default() {
         let data = temp("data");
-        let Cli { cmd: Cmd::Pull { dir, .. }, data: flag, .. } =
+        let Cli { cmd: Some(Cmd::Pull { dir, .. }), data: flag, .. } =
             Cli::parse_from(["lair", "pull", "qwen", "--data", data.to_str().unwrap()])
         else {
             unreachable!()
@@ -748,7 +810,7 @@ mod tests {
 
     #[test]
     fn cli_parses_bench_flags_including_optional_ollama_url() {
-        let Cli { cmd: Cmd::Bench { name, runs, tokens, json, compare_ollama, ollama_model, .. }, .. } =
+        let Cli { cmd: Some(Cmd::Bench { name, runs, tokens, json, compare_ollama, ollama_model, .. }), .. } =
             Cli::try_parse_from([
                 "lair",
                 "bench",
@@ -770,7 +832,7 @@ mod tests {
         assert_eq!(compare_ollama.as_deref(), Some("http://127.0.0.1:11434"));
         assert_eq!(ollama_model.as_deref(), Some("qwen3:8b"));
 
-        let Cli { cmd: Cmd::Bench { runs, tokens, json, compare_ollama, ollama_model, .. }, .. } =
+        let Cli { cmd: Some(Cmd::Bench { runs, tokens, json, compare_ollama, ollama_model, .. }), .. } =
             Cli::try_parse_from(["lair", "bench", "--compare-ollama", "http://10.0.0.2:11434"]).unwrap()
         else {
             unreachable!()
@@ -782,24 +844,24 @@ mod tests {
 
     #[test]
     fn cli_parses_serve_app_and_service_commands() {
-        let Cli { cmd: Cmd::Serve { serve }, .. } =
-            Cli::try_parse_from(["lair", "serve", "--open", "--sandbox", "strict"]).unwrap()
+        let Cli { cmd: Some(Cmd::Serve { serve }), .. } =
+            Cli::try_parse_from(["lair", "serve", "--sandbox", "strict"]).unwrap()
         else {
             unreachable!()
         };
-        assert!(serve.open);
+        assert!(Cli::try_parse_from(["lair", "serve", "--open"]).is_err(), "the browser flag is gone");
         assert_eq!(serve.sandbox, Some(SandboxMode::Strict));
         assert_eq!((serve.host.as_str(), serve.port), ("127.0.0.1", 8080));
 
         assert!(Cli::try_parse_from(["lair", "serve", "--sandbox", "bogus"]).is_err());
 
-        let Cli { cmd: Cmd::App { serve }, .. } = Cli::try_parse_from(["lair", "app", "--port", "9090"]).unwrap()
+        let Cli { cmd: Some(Cmd::App { serve }), .. } = Cli::try_parse_from(["lair", "app", "--port", "9090"]).unwrap()
         else {
             unreachable!()
         };
         assert_eq!((serve.host.as_str(), serve.port), ("127.0.0.1", 9090));
 
-        let Cli { cmd: Cmd::Service { action: ServiceCmd::Install { host, port } }, data, .. } =
+        let Cli { cmd: Some(Cmd::Service { action: ServiceCmd::Install { host, port } }), data, .. } =
             Cli::try_parse_from(["lair", "service", "install", "--port", "11434", "--data", "/tmp/lair-data"]).unwrap()
         else {
             unreachable!()
@@ -809,21 +871,35 @@ mod tests {
 
         assert!(matches!(
             Cli::try_parse_from(["lair", "service", "status"]).unwrap().cmd,
-            Cmd::Service { action: ServiceCmd::Status }
+            Some(Cmd::Service { action: ServiceCmd::Status })
         ));
         assert!(matches!(
             Cli::try_parse_from(["lair", "service", "uninstall"]).unwrap().cmd,
-            Cmd::Service { action: ServiceCmd::Uninstall }
+            Some(Cmd::Service { action: ServiceCmd::Uninstall })
         ));
     }
 
     #[test]
+    fn bare_lair_picks_the_tui_at_a_terminal_and_the_app_otherwise() {
+        assert!(Cli::try_parse_from(["lair"]).unwrap().cmd.is_none());
+        assert_eq!(bare_command(true, true), "chat");
+        for (stdin, stdout) in [(false, true), (true, false), (false, false)] {
+            assert_eq!(bare_command(stdin, stdout), "app", "stdin {stdin}, stdout {stdout}");
+        }
+        assert!(matches!(
+            Cli::parse_from(["lair", bare_command(true, true)]).cmd,
+            Some(Cmd::Chat { plain: false, .. })
+        ));
+        assert!(matches!(Cli::parse_from(["lair", bare_command(false, false)]).cmd, Some(Cmd::App { .. })));
+    }
+
+    #[test]
     fn cli_parses_audit_flags() {
-        let Cli { cmd: Cmd::Audit { n, json }, .. } = Cli::try_parse_from(["lair", "audit"]).unwrap() else {
+        let Cli { cmd: Some(Cmd::Audit { n, json }), .. } = Cli::try_parse_from(["lair", "audit"]).unwrap() else {
             unreachable!()
         };
         assert_eq!((n, json), (50, false));
-        let Cli { cmd: Cmd::Audit { n, json }, .. } =
+        let Cli { cmd: Some(Cmd::Audit { n, json }), .. } =
             Cli::try_parse_from(["lair", "audit", "-n", "5", "--json"]).unwrap()
         else {
             unreachable!()
@@ -863,7 +939,7 @@ mod tests {
 
     #[test]
     fn cli_parses_tui_and_chat_flags() {
-        let Cli { cmd: Cmd::Chat { tui, plain: false }, .. } =
+        let Cli { cmd: Some(Cmd::Chat { tui, plain: false }), .. } =
             Cli::try_parse_from(["lair", "tui", "qwen", "--auto", "--continue", "--sandbox", "strict"]).unwrap()
         else {
             unreachable!()
@@ -872,7 +948,7 @@ mod tests {
         assert!(tui.auto && !tui.no_agent && tui.continue_last);
         assert_eq!(tui.sandbox, Some(SandboxMode::Strict));
 
-        let Cli { cmd: Cmd::Chat { tui, plain }, .. } =
+        let Cli { cmd: Some(Cmd::Chat { tui, plain }), .. } =
             Cli::try_parse_from(["lair", "run", "--plain", "--no-agent", "--resume", "abc123"]).unwrap()
         else {
             unreachable!()
@@ -880,7 +956,7 @@ mod tests {
         assert!(plain && tui.no_agent && !tui.auto);
         assert_eq!(tui.resume.as_deref(), Some("abc123"));
 
-        assert!(matches!(Cli::try_parse_from(["lair", "chat"]).unwrap().cmd, Cmd::Chat { .. }));
+        assert!(matches!(Cli::try_parse_from(["lair", "chat"]).unwrap().cmd, Some(Cmd::Chat { .. })));
         assert!(Cli::try_parse_from(["lair", "tui", "--auto", "--no-agent"]).is_err());
         assert!(Cli::try_parse_from(["lair", "tui", "-c", "--resume", "abc"]).is_err());
     }

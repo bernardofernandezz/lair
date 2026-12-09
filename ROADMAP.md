@@ -4,7 +4,7 @@ What lair ships today, what comes next, and what it intentionally leaves out. Pl
 
 ## Shipped in v1.0.0
 
-- **Single binary on llama.cpp:** Linux (x86_64 Vulkan/CPU, arm64 CPU), macOS (Apple Silicon Metal), Windows (x86_64 Vulkan/CPU), and Docker images (CUDA and CPU). Embedded React web UI plus `lair chat` terminal chat.
+- **Single binary on llama.cpp:** Linux (x86_64 Vulkan/CPU, arm64 CPU), macOS (Apple Silicon Metal), Windows (x86_64 Vulkan/CPU), and Docker images (CUDA and CPU). A desktop app (`lair app`) plus `lair chat` terminal chat; bare `lair` picks the right one.
 - **Hardware-aware model selection & tuning:** Reads CPU, RAM, and GPUs; ranks trending and curated Hugging Face GGUF repos for your machine; predicts tokens/s before download (with MoE active-weight scaling); fits GPU layers and context (8k–32k) per model; keeps multiple models resident concurrently with LRU eviction.
 - **Three HTTP APIs on one port:** OpenAI (`/v1/*`), Ollama (`/api/*`, plus reading `~/.ollama/models` in place and mapping common Ollama library names in `lair pull`), and Anthropic (`/v1/messages`, `/v1/messages/count_tokens` for Claude Code), with streaming, tool calling, structured JSON output, vision, reasoning modes, and embeddings.
 - **Conversations, memory, skills, and agent mode:** SQLite chat store with `@` references; local hybrid memory (FTS5 + local `bge-m3` embeddings) over chats and workspace docs; workspace tools with explicit approval cards, `update_plan`, and hot-reloaded `mcp.json` servers; trigger-based skills.
@@ -27,7 +27,7 @@ What lair ships today, what comes next, and what it intentionally leaves out. Pl
 
 - **Cloud accounts or hosted sync:** No sign-in walls, no subscriptions, no required cloud coordinator.
 - **Telemetry or analytics:** Nothing leaves your machine unless you explicitly ask (downloading models, optional SearXNG search, or talking to your own peers).
-- **An Electron wrapper or native tray app:** lair stays a single small binary serving a plain web app; `lair app`, the PWA, and `lair service` cover the desktop.
+- **An Electron wrapper or native tray app:** lair stays a single small binary; `lair app` shows its UI in the system webview (an app-mode browser window on Linux), and `lair service` starts it at login.
 - **Proprietary model formats or custom registries:** Standard `.gguf` files on disk and Hugging Face stay first-class.
 
 ## How to help

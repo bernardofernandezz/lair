@@ -40,7 +40,7 @@ fi
 cat <<JSON
 {
     "version": "${version}",
-    "description": "Your own AI on your own hardware: local GGUF models, web chat, agent and APIs",
+    "description": "Your own AI on your own hardware: local GGUF models, desktop app, agent and APIs",
     "homepage": "https://github.com/bernardofernandezz/lair",
     "license": "MIT",
     "architecture": {
@@ -50,6 +50,9 @@ cat <<JSON
         }
     },
     "bin": "lair.exe",
+    "shortcuts": [
+        ["lair.exe", "lair", "app"]
+    ],
     "checkver": "github",
     "autoupdate": {
         "architecture": {

@@ -1,4 +1,4 @@
-import { isValidElement, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type ReactElement } from "react";
+import { isValidElement, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type ReactElement, type ReactNode } from "react";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { ToolCard } from "./agent/ToolCard";
@@ -10,6 +10,7 @@ import { hasText, type AssistantTurn, type Attached, type Turn } from "./parts";
 import { fmt, messages } from "./i18n";
 
 const T = messages("turns");
+const C = messages("code");
 
 type Props = {
   turns: Turn[];
@@ -21,6 +22,8 @@ type Props = {
   onUndo?: (n: number) => void;
   fileUrl: (id: string) => Promise<string>;
   onOpen: (id: string) => void;
+  /** Code mode: the steps before the final answer fold into one "Worked for" row. */
+  grouped?: boolean;
 };
 
 function Thumb({ a, fileUrl }: { a: Attached; fileUrl: Props["fileUrl"] }) {
@@ -77,7 +80,7 @@ function CodeBlock({ children }: ComponentProps<"pre">) {
   );
 }
 
-export function Turns({ turns, live, loading, onDecide, undoable, onUndo, fileUrl, onOpen }: Props) {
+export function Turns({ turns, live, loading, onDecide, undoable, onUndo, fileUrl, onOpen, grouped }: Props) {
   const segments = useMemo(
     () => turns.map((t) => (t.role === "assistant" ? t.parts.map((p) => (p.kind === "text" ? splitMessage(p.text) : [])) : [])),
     [turns],
@@ -140,6 +143,7 @@ export function Turns({ turns, live, loading, onDecide, undoable, onUndo, fileUr
             onDecide={onDecide}
             undoable={undoable}
             onUndo={onUndo}
+            grouped={grouped}
           />
         );
       })}
@@ -156,6 +160,7 @@ function Reply({
   onDecide,
   undoable,
   onUndo,
+  grouped,
 }: {
   turn: AssistantTurn;
   segments: Segment[][];
@@ -165,6 +170,7 @@ function Reply({
   onDecide: Props["onDecide"];
   undoable: Props["undoable"];
   onUndo: Props["onUndo"];
+  grouped?: boolean;
 }) {
   const thinking = live && !hasText(turn) && !turn.parts.some((p) => p.kind === "tool");
   const sources = useMemo(() => sourcesOf(turn.parts), [turn.parts]);
@@ -182,12 +188,40 @@ function Reply({
     [sources],
   );
   let scene = sceneStart;
+  const renderPart = (part: AssistantTurn["parts"][number], j: number) =>
+    part.kind === "tool" ? (
+      <ToolCard
+        key={part.step.id}
+        step={part.step}
+        onDecide={(allow, always) => onDecide(part.step.id, allow, always)}
+        undo={undoable?.get(part.step.id)}
+        onUndo={onUndo && (() => onUndo(undoable?.get(part.step.id) ?? 0))}
+      />
+    ) : (
+      part.text.trim() && (
+        <div key={j} className="answer" aria-live={live ? "polite" : undefined}>
+          {segments[j].map((segment, k) =>
+            segment.kind === "md" ? (
+              <Markdown key={k} remarkPlugins={[remarkGfm]} components={components}>
+                {linkCitations(segment.text, sources)}
+              </Markdown>
+            ) : (
+              <SceneCard key={k} source={segment.source} closed={segment.closed} render={scene++ < MAX_CANVASES} />
+            ),
+          )}
+        </div>
+      )
+    );
+  // Everything up to the last tool step is the work; the text after it is the answer.
+  const lastTool = grouped ? turn.parts.map((p) => p.kind).lastIndexOf("tool") : -1;
+  const steps = turn.parts.slice(0, lastTool + 1);
+  const reasoning = turn.reasoning && <Reasoning text={turn.reasoning} thinking={thinking} ms={turn.thinkMs} />;
   return (
     <li className="turn assistant" aria-busy={live}>
       {live && !turn.reasoning && turn.parts.length === 0 && (
         <p className="status">{loading ? T.loading + loading : T.preparing}</p>
       )}
-      {turn.reasoning && <Reasoning text={turn.reasoning} thinking={thinking} ms={turn.thinkMs} />}
+      {lastTool < 0 && reasoning}
       {turn.skill && (
         <p className="skills" aria-label={T.skill}>
           <span className="skill">
@@ -196,31 +230,18 @@ function Reply({
           </span>
         </p>
       )}
-      {turn.parts.map((part, j) =>
-        part.kind === "tool" ? (
-          <ToolCard
-            key={part.step.id}
-            step={part.step}
-            onDecide={(allow, always) => onDecide(part.step.id, allow, always)}
-            undo={undoable?.get(part.step.id)}
-            onUndo={onUndo && (() => onUndo(undoable?.get(part.step.id) ?? 0))}
-          />
-        ) : (
-          part.text.trim() && (
-            <div key={j} className="answer" aria-live={live ? "polite" : undefined}>
-              {segments[j].map((segment, k) =>
-                segment.kind === "md" ? (
-                  <Markdown key={k} remarkPlugins={[remarkGfm]} components={components}>
-                    {linkCitations(segment.text, sources)}
-                  </Markdown>
-                ) : (
-                  <SceneCard key={k} source={segment.source} closed={segment.closed} render={scene++ < MAX_CANVASES} />
-                ),
-              )}
-            </div>
-          )
-        ),
+      {lastTool >= 0 && (
+        <Work
+          live={live && lastTool === turn.parts.length - 1}
+          waiting={steps.some((p) => p.kind === "tool" && p.step.status === "pending")}
+          ms={turn.workMs}
+          count={steps.filter((p) => p.kind === "tool").length}
+        >
+          {reasoning}
+          {steps.map(renderPart)}
+        </Work>
       )}
+      {turn.parts.map((part, j) => (j > lastTool ? renderPart(part, j) : null))}
       {!live && listed.length > 0 && (
         <p className="sources" aria-label={T.sources}>
           <span className="sources-label">{T.sources}</span>
@@ -238,6 +259,34 @@ function Cite({ source }: { source: Source }) {
     <a className="cite" href={source.url} target="_blank" rel="noreferrer noopener" title={`${source.n}. ${source.title}`}>
       {domain(source.url)}
     </a>
+  );
+}
+
+/** `45s`, `2m 5s`. */
+function duration(ms: number) {
+  const s = Math.max(1, Math.round(ms / 1000));
+  return s < 60 ? fmt(C.seconds, { s }) : fmt(C.minutes, { m: Math.floor(s / 60), s: s % 60 });
+}
+
+/** Code mode's fold over a reply's steps: open while they run or one waits for approval, closed once done. */
+function Work({ live, waiting, ms, count, children }: { live: boolean; waiting: boolean; ms?: number; count: number; children: ReactNode }) {
+  const [open, setOpen] = useState(live || waiting);
+  useEffect(() => {
+    if (waiting) setOpen(true);
+    else if (!live) setOpen(false);
+  }, [live, waiting]);
+  const label = live || waiting ? C.working : ms ? fmt(C.workedFor, { time: duration(ms) }) : fmt(C.steps, { n: count });
+  return (
+    <details className={`work${live ? " is-live" : ""}`} open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
+      <summary>
+        <span className={live ? "thinking" : undefined}>{label}</span>
+        {(live || waiting || !!ms) && <span className="work-count">{fmt(C.steps, { n: count })}</span>}
+        <svg viewBox="0 0 24 24" aria-hidden>
+          <path d="M9 6l6 6-6 6" />
+        </svg>
+      </summary>
+      <div className="work-body">{children}</div>
+    </details>
   );
 }
 
