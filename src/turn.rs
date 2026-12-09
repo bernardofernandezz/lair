@@ -812,7 +812,10 @@ impl Step<'_> {
         let started = std::time::Instant::now();
         let mut first: Option<std::time::Duration> = None;
         self.lair.remember_prompt(self.conv, sent);
-        if let Some(host) = self.lair.models.cloud.first_use(&self.model).filter(|_| !crate::egress::offline()) {
+        // Checked first: a request airplane mode refuses is no first use.
+        if !crate::egress::offline()
+            && let Some(host) = self.lair.models.cloud.first_use(&self.model)
+        {
             let why = format!("first request to {host} this session: the prompt leaves this machine");
             let _ = self.out.send(Out::Routed { id: self.model.clone(), why });
         }
