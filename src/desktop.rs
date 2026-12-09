@@ -27,6 +27,17 @@ pub fn ui_url(host: &str, port: u16) -> String {
     if h.contains(':') { format!("http://[{h}]:{port}") } else { format!("http://{h}:{port}") }
 }
 
+/// The URL `lair app` opens: the UI, in Code mode on `folder` when one is given.
+pub fn app_url(host: &str, port: u16, folder: Option<&Path>) -> String {
+    let base = ui_url(host, port);
+    match folder
+        .and_then(|f| reqwest::Url::parse_with_params(&format!("{base}/"), [("folder", f.to_string_lossy())]).ok())
+    {
+        Some(url) => url.into(),
+        None => base,
+    }
+}
+
 /// Whether something is accepting TCP connections at `host:port` (300 ms timeout).
 pub async fn is_listening(host: &str, port: u16) -> bool {
     tokio::time::timeout(Duration::from_millis(300), TcpStream::connect((connect_host(host), port)))
@@ -249,7 +260,8 @@ pub mod window {
             .map_err(|e| anyhow!("couldn't open the lair window: {e}"))?;
         // WebView2 keeps its profile next to the executable by default, which may not be writable.
         let mut context = WebContext::new(Some(data.to_path_buf()));
-        let origin = url.to_owned();
+        // The first page may carry `?folder=`; every page of the UI stays.
+        let origin = url.split_once("/?").map_or(url, |(o, _)| o).to_owned();
         let webview = WebViewBuilder::new_with_web_context(&mut context)
             .with_background_color(BG)
             .with_html(page("Starting lair…"))
@@ -890,6 +902,15 @@ mod tests {
             port: 8080,
             data: None,
         }
+    }
+
+    #[test]
+    fn app_url_carries_the_folder_encoded() {
+        assert_eq!(app_url("0.0.0.0", 8080, None), "http://127.0.0.1:8080");
+        assert_eq!(
+            app_url("127.0.0.1", 8080, Some(Path::new("/home/me/my app&co"))),
+            "http://127.0.0.1:8080/?folder=%2Fhome%2Fme%2Fmy+app%26co"
+        );
     }
 
     #[test]
