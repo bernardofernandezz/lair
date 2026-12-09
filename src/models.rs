@@ -51,12 +51,22 @@ pub struct ModelEntry {
     /// Turns text into vectors instead of chatting.
     #[serde(default)]
     pub embedding: bool,
+    /// A speech model (`stt` hears, `tts` speaks) instead of a chat model.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub speech: Option<crate::engine::Speech>,
     /// Tokens per second: measured here, or estimated from other models measured here; 0 when unknown.
     #[serde(default)]
     pub tps: f32,
     /// `tps` was measured running this very model.
     #[serde(default)]
     pub measured: bool,
+}
+
+impl ModelEntry {
+    /// Can hold a conversation: not an embedding or a speech model.
+    pub fn chats(&self) -> bool {
+        !self.embedding && self.speech.is_none()
+    }
 }
 
 /// What `/escalate` retries on: the largest chat model bigger than `current` (by parameters, then file
@@ -68,7 +78,7 @@ pub fn bigger<'a>(models: &'a [ModelEntry], current: &str) -> Option<&'a ModelEn
     let offline = crate::egress::offline();
     models
         .iter()
-        .filter(|m| !m.embedding && !(offline && m.cloud) && here.is_none_or(|h| key(m) > h))
+        .filter(|m| m.chats() && !(offline && m.cloud) && here.is_none_or(|h| key(m) > h))
         .max_by_key(|m| key(m))
 }
 
@@ -154,8 +164,9 @@ impl Models {
             .models()
             .into_iter()
             .map(|m| {
-                // Tokens per second is a chat model's measure; an embedding model has none.
-                let speed = (!m.meta.embedding)
+                // Tokens per second is a chat model's measure; an embedding or speech model has none.
+                let speed = m
+                    .chats()
                     .then(|| {
                         bench.predict(Some(&m.id), m.meta.read_per_token(m.size), self.offload(&loaded, &m.id, m.size))
                     })
@@ -172,6 +183,7 @@ impl Models {
                     params: m.meta.params,
                     quant: m.meta.quant,
                     embedding: m.meta.embedding,
+                    speech: m.speech,
                     tps: speed.map_or(0.0, |s| s.tps),
                     measured: speed.is_some_and(|s| s.measured),
                     id: m.id,
@@ -225,7 +237,7 @@ impl Models {
         let cands: Vec<Cand> = models
             .into_iter()
             // A cloud model runs only when named: lair never sends a prompt off the machine on its own.
-            .filter(|m| !m.embedding && !m.cloud)
+            .filter(|m| m.chats() && !m.cloud)
             .map(|m| Cand {
                 local: m.node.is_none(),
                 vision: m.vision,
@@ -302,6 +314,42 @@ impl Models {
     /// The local embedding model to use when none is named.
     pub fn embedder(&self) -> Option<String> {
         self.engine.models().into_iter().find(|m| m.meta.embedding).map(|m| m.id)
+    }
+
+    /// The local speech model that does `kind`, the biggest when there are several (the better one).
+    pub fn speech_model(&self, kind: crate::engine::Speech) -> Option<String> {
+        let models = self.engine.models().into_iter().filter(|m| m.speech == Some(kind));
+        models.max_by_key(|m| m.size).map(|m| m.id)
+    }
+
+    /// The words in `audio` (raw 16 kHz float PCM, or a wav/mp3/flac file), heard on this machine.
+    pub async fn transcribe(&self, id: &str, audio: Vec<u8>, pcm: bool, hint: String, lang: Option<String>) -> Result<String> {
+        let (engine, id) = (self.engine.clone(), id.to_owned());
+        tokio::task::spawn_blocking(move || {
+            let samples;
+            let audio = if pcm {
+                samples = crate::voice::pcm_from_bytes(&audio)?;
+                crate::engine::Audio::Pcm(&samples)
+            } else {
+                crate::engine::Audio::File(&audio)
+            };
+            engine.transcribe(&id, audio, &hint, lang.as_deref())
+        })
+        .await?
+    }
+
+    /// Speaks `text` on this machine: chunks of mono f32 PCM with their sample rate arrive as they are
+    /// made, or why it failed. Dropping the receiver stops it.
+    pub fn speak(&self, id: &str, text: String, lang: String) -> mpsc::UnboundedReceiver<Result<(u32, Vec<f32>), String>> {
+        let (tx, rx) = mpsc::unbounded_channel();
+        let (engine, id) = (self.engine.clone(), id.to_owned());
+        tokio::task::spawn_blocking(move || {
+            let res = engine.speak(&id, &text, &lang, |rate, pcm| tx.send(Ok((rate, pcm.to_vec()))).is_ok());
+            if let Err(e) = res {
+                let _ = tx.send(Err(format!("{e:#}")));
+            }
+        });
+        rx
     }
 
     /// One vector of length 1 per input, and the tokens read. Local embedding models only.

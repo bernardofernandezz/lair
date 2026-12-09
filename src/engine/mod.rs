@@ -24,7 +24,9 @@ use crate::generation::{Done, Finish, Msg, Params, Part, Reasoning};
 use crate::gguf::{self, Meta};
 use crate::ollama_store;
 
+mod speech;
 mod text;
+pub use speech::{Audio, Speech};
 use text::{StopCut, ThinkSplit, Utf8Buf};
 
 pub(crate) const OPEN: &str = "<think>";
@@ -78,6 +80,15 @@ pub struct ModelInfo {
     pub meta: Meta,
     /// Bytes on disk, every part of a split model counted.
     pub size: u64,
+    /// A speech model: hears or speaks instead of chatting.
+    pub speech: Option<Speech>,
+}
+
+impl ModelInfo {
+    /// Can hold a conversation: not an embedding or a speech model.
+    pub fn chats(&self) -> bool {
+        !self.meta.embedding && self.speech.is_none()
+    }
 }
 
 /// What the command line fixes for every model; `None` lets lair pick per model.
@@ -429,6 +440,7 @@ impl Engine {
 
     /// Unloads the models that sat idle past their keep-alive.
     pub fn reap(&self) {
+        speech::reap_voice();
         lock(&self.slots).retain(|s| s.busy() || s.keep.is_none_or(|k| s.last_used.elapsed() < k));
     }
 
@@ -575,6 +587,9 @@ impl Engine {
         let info = self.info(model_id)?;
         if info.meta.embedding {
             bail!("{model_id} is an embedding model; it doesn't chat");
+        }
+        if info.speech.is_some() {
+            bail!("{model_id} is a speech model; it doesn't chat");
         }
         let images: Vec<&PathBuf> = msgs.iter().flat_map(|m| &m.images).collect();
         let (loaded, load_us) = self.acquire(model_id)?;
@@ -907,13 +922,16 @@ fn scan(backend: &LlamaBackend, paths: &[PathBuf], known: &[ModelInfo]) -> Vec<M
         }
         match probe(backend, &c.path) {
             Ok((thinks, meta)) => {
-                catalog.push(ModelInfo { id, path: c.path, thinks, mmproj: c.mmproj, meta, size });
+                catalog.push(ModelInfo { id, path: c.path, thinks, mmproj: c.mmproj, meta, size, speech: None });
                 from_ollama.push(c.from_ollama);
             }
             Err(e) => eprintln!("skipping {}: {e:#}", c.path.display()),
         }
     }
     assign_projectors(&mut catalog, &from_ollama, &projectors);
+    for m in &mut catalog {
+        m.speech = speech::speech_of(&m.meta.arch, m.mmproj.as_deref());
+    }
     catalog
 }
 
@@ -923,7 +941,8 @@ fn probe(backend: &LlamaBackend, path: &Path) -> Result<(bool, Meta)> {
     let params = LlamaModelParams::default().with_vocab_only(true);
     let model = LlamaModel::load_from_file(backend, path, &params)?;
     let meta = gguf::meta_from(|key| model.meta_val_str(key).ok(), model.n_params());
-    if meta.embedding {
+    // A TTS model has no chat template: it reads text and makes audio.
+    if meta.embedding || speech::speaks(&meta.arch) {
         return Ok((false, meta));
     }
     let template = model.chat_template(None).context("no built-in chat template")?;
@@ -974,6 +993,7 @@ pub(crate) mod tests {
             mmproj: mmproj.map(PathBuf::from),
             meta: Meta::default(),
             size: 100,
+            speech: None,
         };
         let mut catalog = vec![
             model("gemma", "/gguf/gemma-Q4_K_M.gguf", None),
@@ -1000,7 +1020,7 @@ pub(crate) mod tests {
         static ENGINE: std::sync::OnceLock<Arc<Engine>> = std::sync::OnceLock::new();
         ENGINE
             .get_or_init(|| {
-                let paths: Vec<PathBuf> = ["LAIR_TEST_MODEL", "LAIR_TEST_EMBED_MODEL"]
+                let paths: Vec<PathBuf> = ["LAIR_TEST_MODEL", "LAIR_TEST_EMBED_MODEL", "LAIR_TEST_ASR_MODEL", "LAIR_TEST_TTS_MODEL"]
                     .iter()
                     .filter_map(std::env::var_os)
                     .map(Into::into)
@@ -1047,7 +1067,7 @@ pub(crate) mod tests {
     }
 
     fn chat_model(engine: &Engine) -> ModelInfo {
-        engine.models().into_iter().find(|m| !m.meta.embedding).expect("LAIR_TEST_MODEL must be a chat model")
+        engine.models().into_iter().find(|m| m.chats()).expect("LAIR_TEST_MODEL must be a chat model")
     }
 
     #[test]

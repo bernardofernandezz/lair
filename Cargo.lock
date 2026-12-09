@@ -2021,6 +2021,7 @@ dependencies = [
  "getrandom 0.4.3",
  "html2text",
  "llama-cpp-2",
+ "llama-cpp-sys-2",
  "mdns-sd",
  "mime_guess",
  "muda",
