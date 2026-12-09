@@ -169,7 +169,7 @@ fn ext(rel: &str) -> &str {
     rel.rsplit_once('.').map_or("", |(_, e)| e)
 }
 
-fn is_code(rel: &str) -> bool {
+pub fn is_code(rel: &str) -> bool {
     CODE.contains(&ext(rel))
 }
 
