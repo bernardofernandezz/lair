@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import type { Api, Conversation, FileTypes, Ref } from "./api";
-import { mentionAt, useMentionOptions } from "./conversations/mention";
+import type { Api, Conversation, FileTypes, Ref, SlashCommand } from "./api";
+import { mentionAt, slashQuery, useMentionOptions } from "./conversations/mention";
 import { fmt, messages } from "./i18n";
 import { num } from "./models";
 
@@ -46,6 +46,13 @@ export function Composer({ api, conversations, current, busy, seed, tools, place
   const fileInput = useRef<HTMLInputElement>(null);
   const exclude = [...refs.map((r) => r.id), ...(current ? [current] : [])];
   const options = useMentionOptions(api, conversations, mention?.query ?? null, exclude);
+  const [commands, setCommands] = useState<SlashCommand[]>([]);
+  const [slashOff, setSlashOff] = useState(false);
+  useEffect(() => {
+    api.commands().then(setCommands, () => setCommands([]));
+  }, [api]);
+  const slash = slashQuery(draft);
+  const commandOptions = slash === null ? [] : commands.filter((c) => c.name.startsWith(slash.toLowerCase())).slice(0, 8);
 
   const previews = useMemo(() => new Map(files.filter((f) => f.image).map((f) => [f, URL.createObjectURL(f.file)])), [files]);
   useEffect(() => () => previews.forEach((u) => URL.revokeObjectURL(u)), [previews]);
@@ -71,8 +78,16 @@ export function Composer({ api, conversations, current, busy, seed, tools, place
     setDraft(text);
     onType?.();
     const m = mentionAt(text, caret);
-    if (m?.query !== mention?.query) setHi(0);
+    if (m?.query !== mention?.query || slashQuery(text) !== slash) setHi(0);
+    if (text !== draft) setSlashOff(false);
     setMention(m);
+  }
+
+  /** Enter on a command already typed in full sends it; otherwise it fills in the name. */
+  function pickCommand(c: SlashCommand, enter: boolean) {
+    if (enter && draft === `/${c.name}`) return submit();
+    setDraft(`/${c.name} `);
+    input.current?.focus();
   }
 
   function pickRef(r: Ref) {
@@ -112,6 +127,7 @@ export function Composer({ api, conversations, current, busy, seed, tools, place
   }
 
   const picking = mention !== null && options.length > 0;
+  const slashing = !picking && !slashOff && commandOptions.length > 0;
   const canSend = !busy && (draft.trim() !== "" || files.length > 0);
 
   return (
@@ -168,6 +184,24 @@ export function Composer({ api, conversations, current, busy, seed, tools, place
           ))}
         </ul>
       )}
+      {slashing && (
+        <ul className="mention" role="listbox" aria-label={T.commands}>
+          {commandOptions.map((c, i) => (
+            <li
+              key={c.name}
+              role="option"
+              aria-selected={i === hi}
+              className={i === hi ? "is-hi" : undefined}
+              onPointerEnter={() => setHi(i)}
+              onPointerDown={(e) => (e.preventDefault(), pickCommand(c, false))}
+            >
+              /{c.name}
+              {c.argumentHint && <span className="cmd-hint"> {c.argumentHint}</span>}
+              {c.description && <span className="cmd-desc">{c.description}</span>}
+            </li>
+          ))}
+        </ul>
+      )}
       {(refs.length > 0 || files.length > 0) && (
         <span className="ref-chips">
           {refs.map((r) => (
@@ -205,7 +239,7 @@ export function Composer({ api, conversations, current, busy, seed, tools, place
         placeholder={placeholder ?? T.placeholder}
         aria-label={T.message}
         aria-autocomplete="list"
-        aria-expanded={picking}
+        aria-expanded={picking || slashing}
         onChange={(e) => track(e.target.value, e.target.selectionStart)}
         onSelect={(e) => mention && track(e.currentTarget.value, e.currentTarget.selectionStart)}
         onKeyDown={(e) => {
@@ -218,6 +252,20 @@ export function Composer({ api, conversations, current, busy, seed, tools, place
               Escape: () => setMention(null),
             };
             if (moves[e.key]) {
+              e.preventDefault();
+              return moves[e.key]();
+            }
+          }
+          if (slashing) {
+            const n = commandOptions.length;
+            const moves: Record<string, () => void> = {
+              ArrowDown: () => setHi((h) => (h + 1) % n),
+              ArrowUp: () => setHi((h) => (h - 1 + n) % n),
+              Enter: () => pickCommand(commandOptions[Math.min(hi, n - 1)], true),
+              Tab: () => pickCommand(commandOptions[Math.min(hi, n - 1)], false),
+              Escape: () => setSlashOff(true),
+            };
+            if (moves[e.key] && !e.shiftKey) {
               e.preventDefault();
               return moves[e.key]();
             }

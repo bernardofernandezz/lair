@@ -62,6 +62,7 @@ pub fn routes(state: &Arc<AppState>) -> Router<Arc<AppState>> {
         .route("/approvals/{id}", post(approve))
         .route("/node", get(node))
         .route("/generate", post(generate))
+        .route("/commands", get(commands))
         .route("/skills", get(skills).post(create_skill))
         .route("/skills/index", get(skills_index))
         .route("/skills/install", post(install_skill))
@@ -281,6 +282,11 @@ async fn audit_log(Query(q): Query<AuditQuery>) -> ApiResult<Json<Value>> {
     let mut entries = crate::audit::recent(path, q.n.unwrap_or(50).clamp(1, 500))?;
     entries.reverse();
     Ok(Json(json!({ "path": path.display().to_string(), "entries": entries })))
+}
+
+/// Slash commands for the composer: `/init` and the user's own (see `crate::commands`).
+async fn commands(State(s): S) -> Json<Vec<crate::commands::Command>> {
+    Json(crate::commands::list(&s.lair.workspace))
 }
 
 async fn skills(State(s): S) -> Json<Vec<Skill>> {

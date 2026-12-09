@@ -123,6 +123,7 @@
     "tooMany": "Jusqu'à {n} pièces jointes par message.",
     "drop": "Déposez des fichiers pour les joindre",
     "cite": "Citer un chat",
+    "commands": "Commandes",
     "placeholder": "Posez une question, déposez des fichiers ou tapez @ pour citer un chat...",
     "message": "Message",
     "attach": "Joindre un fichier",

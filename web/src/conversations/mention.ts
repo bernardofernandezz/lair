@@ -25,3 +25,6 @@ export function useMentionOptions(api: Api, conversations: Conversation[], query
     return out.slice(0, 6);
   }, [conversations, hits, query, exclude]);
 }
+
+/** What follows a leading `/` while the command name is still being typed, or null. */
+export const slashQuery = (text: string) => /^\/(\S*)$/.exec(text)?.[1] ?? null;

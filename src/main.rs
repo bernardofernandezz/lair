@@ -5,6 +5,7 @@ mod audit;
 mod bench;
 mod chat;
 mod checkpoint;
+mod commands;
 mod config;
 mod desktop;
 mod download;
@@ -13,8 +14,10 @@ mod engine;
 mod exec;
 mod generation;
 mod gguf;
+mod hooks;
 mod hub;
 mod hw;
+mod import;
 mod jail;
 mod lair;
 mod lan;
@@ -169,6 +172,20 @@ enum Cmd {
         /// The running `lair serve` to pair
         #[arg(long, env = "LAIR_URL", default_value = "http://127.0.0.1:8080")]
         server: String,
+    },
+    /// Use what you set up for Claude Code or Codex: skills, slash commands, instructions, hooks and MCP
+    /// servers. Lists what it would bring; --yes applies it
+    Import {
+        source: import::Source,
+        /// Apply it, instead of only listing what would be imported
+        #[arg(long, short)]
+        yes: bool,
+    },
+    /// List the hooks that run in this folder (Claude Code's format, from <data>/hooks.json and imports)
+    Hooks {
+        /// Let this project's own hooks (.lair/hooks.json, .claude/settings*.json) run
+        #[arg(long)]
+        trust: bool,
     },
     /// Show the most recent tools the agent ran, from <data>/audit.jsonl
     Audit {
@@ -325,12 +342,13 @@ struct SkillArgs {
 }
 
 impl SkillArgs {
-    /// Skills created or installed here live in `<data>/skills`.
-    fn catalog(&self, data: &Path, assets: &Assets) -> Catalog {
+    /// Skills created or installed here live in `<data>/skills`; imported ones are read where they are.
+    fn catalog(&self, data: &Path, assets: &Assets, workspace: &Path) -> Catalog {
         if self.no_skills {
             Catalog::off()
         } else {
             Catalog::load(self.skills_dir.clone(), data.join("skills"), assets.ids().to_vec())
+                .linked(import::skill_dirs(workspace))
         }
     }
 }
@@ -476,6 +494,7 @@ async fn run_serve(mut args: ServeArgs, data: Option<PathBuf>, hf_token: Option<
     }
     let data = config::data_dir(data)?;
     audit::open(&data);
+    import::open(&data);
     let workspace = util::ensure_dir(args.workspace.unwrap_or_else(|| data.join("workspace")))?;
     let flags = Config {
         searxng: args.searxng,
@@ -507,7 +526,7 @@ async fn run_serve(mut args: ServeArgs, data: Option<PathBuf>, hf_token: Option<
         peers,
         auto_name,
         store,
-        skills: args.skills.catalog(&data, &assets),
+        skills: args.skills.catalog(&data, &assets, &workspace),
         assets,
         workspace,
         params,
@@ -608,6 +627,7 @@ fn run_app(rt: tokio::runtime::Runtime, serve: ServeArgs, data: Option<PathBuf>,
 async fn run_tui(mut args: TuiArgs, data: Option<PathBuf>, hf_token: Option<String>) -> Result<()> {
     let data = config::data_dir(data)?;
     audit::open(&data);
+    import::open(&data);
     let workspace = match args.workspace {
         Some(dir) => util::ensure_dir(dir)?,
         None => std::env::current_dir().unwrap_or_else(|_| data.join("workspace")),
@@ -644,7 +664,7 @@ async fn run_tui(mut args: TuiArgs, data: Option<PathBuf>, hf_token: Option<Stri
         peers,
         auto_name,
         store,
-        skills: args.skills.catalog(&data, &assets),
+        skills: args.skills.catalog(&data, &assets, &workspace),
         assets,
         workspace,
         params,
@@ -720,6 +740,8 @@ async fn run(cmd: Cmd, data: Option<PathBuf>, token: Option<String>) -> Result<(
             })
         }
         Cmd::Update => update::run().await,
+        Cmd::Import { source, yes } => import::cli(source, yes, &util::ensure_dir(config::data_dir(data)?)?),
+        Cmd::Hooks { trust } => import::hooks_cli(trust, &util::ensure_dir(config::data_dir(data)?)?),
         Cmd::Audit { n, json } => {
             let path = audit::file(&config::data_dir(data)?);
             let (entries, now) = (audit::recent(&path, n)?, audit::now());

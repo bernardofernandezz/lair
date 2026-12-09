@@ -66,12 +66,20 @@ pub struct TuiOpts {
 }
 
 enum BgEvent {
-    WarmDone { model: String, err: Option<String> },
+    WarmDone {
+        model: String,
+        err: Option<String>,
+    },
     WorkspaceFiles(Vec<String>),
     PeersUpdated,
     ModelsRescanned,
     Best(best::Event),
     Hardware(crate::hw::Hardware, Vec<crate::engine::LoadedInfo>),
+    /// A `!command` the user ran finished.
+    Shell {
+        command: String,
+        output: String,
+    },
 }
 
 /// Restores terminal state unconditionally on drop or panic.
@@ -146,6 +154,10 @@ async fn run_inner(lair: Arc<Lair>, opts: TuiOpts) -> Result<()> {
         app.hydrate_messages(&initial_messages);
     }
     app.node_name = lair.node_name();
+    state::set_custom(crate::commands::list(&lair.workspace));
+    if let Some(hint) = crate::import::hint() {
+        app.push_notice("↪", hint, ACCENT_SOFT);
+    }
 
     // Install a panic hook that restores the user's terminal before printing a panic message.
     let prev_hook = std::panic::take_hook();
@@ -478,6 +490,17 @@ fn handle_bg_event(bg: BgEvent, app: &mut App, lair: &Lair) {
             app.node_name = node;
             app.dirty |= changed;
         }
+        BgEvent::Shell { command, output } => {
+            app.push_notice("!", output.trim_end().to_owned(), theme::SUBTEXT);
+            // Saved as the user's words, so the model sees what ran next to the next question.
+            if let Some(conv) = ensure_conv(app, lair) {
+                let content = format!("I ran `{command}`:\n```\n{}\n```", output.trim_end());
+                let message = crate::store::Message { role: "user".into(), content, ..Default::default() };
+                if let Err(e) = lair.store.append(&conv, &message) {
+                    app.set_toast(format!("Could not save the output: {e:#}"), DANGER);
+                }
+            }
+        }
     }
 }
 
@@ -804,6 +827,13 @@ fn handle_key(
             }
             if trimmed.starts_with('/') {
                 execute_slash(trimmed, app, lair, turn_rx, bg_tx, warm_task, terminal);
+            } else if let Some(command) = trimmed.strip_prefix('!').map(str::trim).filter(|c| !c.is_empty()) {
+                run_shell(command.to_owned(), app, lair, bg_tx);
+            } else if let Some(line) = trimmed.strip_prefix('#').map(str::trim).filter(|l| !l.is_empty()) {
+                match crate::commands::remember(&lair.workspace, line) {
+                    Ok(path) => app.push_notice("#", format!("added to {}", theme::shorten_home(&path)), OK),
+                    Err(e) => app.set_toast(format!("Could not write the instructions file: {e}"), DANGER),
+                }
             } else {
                 submit_prompt(trimmed.to_owned(), app, lair, turn_rx);
             }
@@ -1047,24 +1077,7 @@ fn submit_prompt(prompt: String, app: &mut App, lair: &Arc<Lair>, turn_rx: &mut 
         app.set_toast("Wait for the current reply or press Esc to stop it", WARN);
         return;
     }
-    let conv_id = match &app.conv_id {
-        Some(id) => id.clone(),
-        None => match lair.store.create(Settings {
-            model: Some(app.model.clone()),
-            effort: Some(app.effort),
-            agent: Some(app.mode.uses_agent()),
-            ..Default::default()
-        }) {
-            Ok(c) => {
-                app.conv_id = Some(c.id.clone());
-                c.id
-            }
-            Err(e) => {
-                app.push_block(state::Block::Error { message: format!("could not create conversation: {e:#}") });
-                return;
-            }
-        },
-    };
+    let Some(conv_id) = ensure_conv(app, lair) else { return };
     app.begin_turn(prompt.clone());
     let (tx, rx) = mpsc::unbounded_channel();
     *turn_rx = Some(rx);
@@ -1079,6 +1092,40 @@ fn submit_prompt(prompt: String, app: &mut App, lair: &Arc<Lair>, turn_rx: &mut 
         workspace: None,
     };
     tokio::spawn(turn::run(lair.clone(), conv_id, input, tx));
+}
+
+/// The open conversation, created on first use.
+fn ensure_conv(app: &mut App, lair: &Lair) -> Option<String> {
+    if let Some(id) = &app.conv_id {
+        return Some(id.clone());
+    }
+    let settings = Settings {
+        model: Some(app.model.clone()),
+        effort: Some(app.effort),
+        agent: Some(app.mode.uses_agent()),
+        ..Default::default()
+    };
+    match lair.store.create(settings) {
+        Ok(c) => {
+            app.conv_id = Some(c.id.clone());
+            Some(c.id)
+        }
+        Err(e) => {
+            app.push_block(state::Block::Error { message: format!("could not create conversation: {e:#}") });
+            None
+        }
+    }
+}
+
+/// `!command`: runs it in the workspace like the user's own terminal would, outside the agent.
+fn run_shell(command: String, app: &mut App, lair: &Arc<Lair>, bg_tx: &mpsc::UnboundedSender<BgEvent>) {
+    app.push_notice("!", format!("$ {command}"), MUTED);
+    let (ws, tx) = (lair.workspace.clone(), bg_tx.clone());
+    tokio::spawn(async move {
+        let ran = tools::run_command_with(&ws, &command, crate::agent::sandbox::SandboxMode::Off).await;
+        let output = ran.map(tools::shorten).unwrap_or_else(|e| format!("{e:#}"));
+        let _ = tx.send(BgEvent::Shell { command, output });
+    });
 }
 
 fn switch_model(
@@ -1392,6 +1439,9 @@ fn execute_slash(
         "prompt" => {
             app.overlay = Some(Overlay::Prompt { scroll: 0 });
             app.dirty = true;
+        }
+        other if state::CUSTOM.get().is_some_and(|c| c.iter().any(|c| c.name == other)) => {
+            submit_prompt(line.trim().to_owned(), app, lair, turn_rx);
         }
         other => {
             app.set_toast(format!("Unknown command /{other} — type /help"), DANGER);

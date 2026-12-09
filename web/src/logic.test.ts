@@ -11,7 +11,14 @@ test("takeFrames keeps a partial frame for the next read and reads event names",
   expect(more).toEqual([{ event: "message", data: "[DONE]" }]);
 });
 
-import { mentionAt } from "./conversations/mention";
+import { mentionAt, slashQuery } from "./conversations/mention";
+
+test("slashQuery reads a command name only while it is being typed", () => {
+  expect(slashQuery("/")).toBe("");
+  expect(slashQuery("/rev")).toBe("rev");
+  expect(slashQuery("/review 42")).toBeNull();
+  expect(slashQuery("see /usr")).toBeNull();
+});
 
 test("mentionAt finds the @query being typed before the caret", () => {
   expect(mentionAt("veja @pão", 9)).toEqual({ start: 5, query: "pão" });

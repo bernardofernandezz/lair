@@ -76,6 +76,8 @@ export type StoredMessage = {
 
 export type Hit = { id: string; title: string; snippet: string };
 
+export type SlashCommand = { name: string; description: string; argumentHint: string };
+
 export type Skill = {
   id: string;
   name: string;
@@ -301,6 +303,8 @@ export function client(token: string) {
     approve: (callId: string, d: { allow: boolean; always?: boolean }) =>
       send<void>("POST", `/lair/v1/approvals/${encodeURIComponent(callId)}`, d),
 
+    /** Slash commands the composer offers; the server expands them when the message is sent. */
+    commands: () => get<SlashCommand[]>("/lair/v1/commands"),
     skills: () => get<Skill[]>("/lair/v1/skills"),
     /** A new skill; the server names it after `d.name`. */
     createSkill: (d: SkillDraft) => send<Skill>("POST", "/lair/v1/skills", d),

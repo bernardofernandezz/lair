@@ -118,6 +118,7 @@
     "tooMany": "Up to {n} attachments per message.",
     "drop": "Drop files to attach",
     "cite": "Cite a chat",
+    "commands": "Commands",
     "placeholder": "Ask anything, drop files, or type @ to cite a chat...",
     "message": "Message",
     "attach": "Attach file",

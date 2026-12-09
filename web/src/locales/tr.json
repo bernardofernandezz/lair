@@ -118,6 +118,7 @@
     "tooMany": "İleti başına en fazla {n} ek.",
     "drop": "Eklemek için dosyaları bırakın",
     "cite": "Bir sohbeti alıntıla",
+    "commands": "Komutlar",
     "placeholder": "Bir şey sorun, dosya bırakın veya sohbet alıntılamak için @ yazın...",
     "message": "İleti",
     "attach": "Dosya ekle",

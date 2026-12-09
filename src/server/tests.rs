@@ -281,6 +281,18 @@ async fn the_agents_file_edits_are_listed_and_undone_newest_first() {
 }
 
 #[tokio::test]
+async fn slash_commands_are_listed_for_the_composer() {
+    let s = state(None);
+    let (status, list) = call(&s, "GET", "/lair/v1/commands", None, None).await;
+    assert_eq!(status, StatusCode::OK);
+    let init = list.as_array().unwrap().iter().find(|c| c["name"] == "init").expect("the built-in /init");
+    assert!(
+        init["description"].is_string() && init["argumentHint"].is_string() && init.get("body").is_none(),
+        "{init}"
+    );
+}
+
+#[tokio::test]
 async fn the_hud_audit_and_escalate_routes_answer_behind_the_token() {
     let s = state(Some("secret"));
     let t = Some("secret");
