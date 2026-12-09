@@ -173,8 +173,8 @@ pub async fn fetch(
     let part = part_of(dest);
     let have = tokio::fs::metadata(&part).await.map_or(0, |m| m.len());
     let kind = if hub::is_hf(url) { crate::egress::Kind::Hub } else { crate::egress::Kind::Web };
-    let request = |from: u64| {
-        crate::egress::request(kind);
+    let request = |from: u64| -> Result<_> {
+        crate::egress::request(kind)?;
         let mut req = http.get(url);
         if from > 0 {
             req = req.header(RANGE, format!("bytes={from}-"));
@@ -182,9 +182,9 @@ pub async fn fetch(
         if let Some(t) = token.filter(|_| hub::is_hf(url) && hub::encrypted(url)) {
             req = req.bearer_auth(t);
         }
-        req.send()
+        Ok(req.send())
     };
-    let mut resp = request(have).await.with_context(|| format!("downloading {url}"))?;
+    let mut resp = request(have)?.await.with_context(|| format!("downloading {url}"))?;
     // The server resumes only if it answers 206 from where we are; one that answers some other range
     // is asked again for the whole file.
     let resumed = resp.status() == StatusCode::PARTIAL_CONTENT
@@ -194,7 +194,7 @@ pub async fn fetch(
             .and_then(|v| v.to_str().ok())
             .is_some_and(|v| v.starts_with(&format!("bytes {have}-")));
     if resp.status() == StatusCode::PARTIAL_CONTENT && !resumed {
-        resp = request(0).await.with_context(|| format!("downloading {url}"))?;
+        resp = request(0)?.await.with_context(|| format!("downloading {url}"))?;
     }
     let status = resp.status();
     if matches!(status, StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN) && hub::is_hf(url) {

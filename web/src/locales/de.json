@@ -64,7 +64,8 @@
         "hint": "Welches installierte Modell zum Programmieren passt und welches für schnelle Antworten.",
         "prompt": "Welches auf dieser Maschine installierte Modell ist besser für Coding vs. schnelle Antworten, und warum?"
       }
-    }
+    },
+    "routed": "{model}: {why}."
   },
   "code": {
     "workspace": "Arbeitsbereich",
@@ -136,7 +137,8 @@
     "reasoning": "Reasoning",
     "more": "Modelle verwalten & herunterladen…",
     "used": "{used} von {size} Kontext-Tokens verwendet",
-    "autoHint": "lair wählt pro Nachricht: das größte Modell, das gerade schnell ist, hier oder auf deinen anderen Maschinen"
+    "autoHint": "lair wählt pro Nachricht: das größte Modell, das gerade schnell ist, hier oder auf deinen anderen Maschinen",
+    "onCloud": "{node} · Cloud"
   },
   "gate": {
     "ask": "Zugangstoken erforderlich",
@@ -170,7 +172,8 @@
     "escalate": "Größeres Modell",
     "escalateHint": "Wiederholt den letzten Prompt mit dem größten verfügbaren Modell, hier oder auf einem Peer",
     "privacy": "Was diese Maschine verlassen hat; öffnet Datenschutz",
-    "undoHintOne": "Macht diese Bearbeitung rückgängig"
+    "undoHintOne": "Macht diese Bearbeitung rückgängig",
+    "costHint": "{cloud} für Cloud-Modelle in dieser Sitzung. Die {tokens} lokalen Tokens hätten auf {ref} {local} gekostet."
   },
   "modelTags": {
     "thinks": "Denkt",
@@ -344,7 +347,8 @@
       "web": "Web (Suche, Seiten)",
       "peers": "Deine Tailnet-Maschinen",
       "update": "Update-Prüfung",
-      "skills": "Skill-Downloads"
+      "skills": "Skill-Downloads",
+      "cloud": "Cloud-Modelle"
     },
     "requests": {
       "one": "{n} Anfrage",
@@ -455,7 +459,13 @@
     "flags2": " für den Rest.",
     "language": "Sprache",
     "languageSystem": "Systemstandard",
-    "languageHint": "Gilt sofort und wird in diesem Browser gespeichert."
+    "languageHint": "Gilt sofort und wird in diesem Browser gespeichert.",
+    "offline": "Flugmodus",
+    "offlineHint": "Verweigert jede Anfrage, die lair aus dieser Maschine schickt: Cloud-Modelle, Websuche, Hugging Face, Skill-Downloads, Updates. Deine eigenen Tailnet- und LAN-Rechner bleiben erreichbar.",
+    "offlineGaps": "MCP-Server und die Befehle des Agenten erreichen das Netz selbst, außer die Sandbox ist strikt.",
+    "offlineOn": "Flugmodus an: nichts verlässt diese Maschine.",
+    "offlineOff": "Flugmodus aus.",
+    "sent": "{size} gesendet"
   },
   "sidebar": {
     "rename": "{title} umbenennen",
@@ -603,5 +613,37 @@
     "copy": "Kopieren",
     "copied": "Kopiert",
     "code": "Code"
+  },
+  "cloud": {
+    "title": "Cloud-Modelle",
+    "intro": "Aus, bis du einen Anbieter hinzufügst. Seine Modelle erscheinen als model@provider und bekommen deine Prompts und Werkzeugergebnisse, mit deinem eigenen Schlüssel; jede Anfrage erscheint im Ausgangszähler. Lokal bleibt der Standard: auto wählt nie ein Cloud-Modell.",
+    "none": "Kein Cloud-Anbieter hinzugefügt.",
+    "kind": "Anbieter",
+    "kinds": {
+      "anthropic": "Anthropic",
+      "openai": "OpenAI-kompatibel (OpenAI, OpenRouter, Groq, Together, vLLM…)",
+      "gemini": "Google Gemini"
+    },
+    "name": "Name",
+    "nameHint": "Seine Modelle heißen model@name. Leer nimmt den Namen des Anbieters.",
+    "base": "Basis-URL",
+    "baseHint": "Leer nimmt die des Anbieters. Jedes OpenAI-kompatible /v1 funktioniert.",
+    "key": "API-Schlüssel",
+    "keyHint": "Geht nur an diesen Anbieter und wird nie wieder angezeigt. Leer nimmt {env}.",
+    "keySet": "Schlüssel gespeichert",
+    "keyEnv": "Schlüssel aus {env}",
+    "models": "Modelle",
+    "modelsHint": "Modell-IDs, durch Kommas getrennt. Leer bietet die aktuellen von Anthropic.",
+    "add": "Anbieter hinzufügen",
+    "added": "Anbieter gespeichert.",
+    "remove": "Entfernen",
+    "removed": "Anbieter entfernt.",
+    "router": "Routing",
+    "routerOff": "Aus: jeder Schritt auf dem Modell des Chats",
+    "routerHybrid": "Hybrid: schwere Schritte auf dem Spitzenmodell",
+    "routerHint": "Hybrid schickt die schweren Schritte des Agenten (den ersten und alle nach einem Fehler) an das Spitzenmodell und die routinemäßigen an das Modell des Chats. Der Flugmodus schaltet es ab.",
+    "frontier": "Spitzenmodell",
+    "routerSaved": "Routing gespeichert.",
+    "save": "Speichern"
   }
 }

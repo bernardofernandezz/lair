@@ -1,6 +1,7 @@
 //! Runtime settings. The command line and the settings UI write the same [`Config`]; the live one is
 //! the flags laid over what the UI saved, so a flag wins until lair restarts without it.
 
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use anyhow::{Context, Result, bail};
@@ -52,6 +53,33 @@ pub struct Config {
     /// the ones found on PATH, errors only.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub lsp: Option<crate::agent::lsp::Settings>,
+    /// Cloud providers the user added, with their keys; none means every model is local.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub providers: Vec<crate::cloud::Provider>,
+    /// `hybrid` sends an agent's hard steps to `frontier` and its routine ones to the chosen model;
+    /// unset means off.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub router: Option<Router>,
+    /// The model hybrid routing sends hard steps to, usually a cloud one (`model@provider`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub frontier: Option<String>,
+    /// Airplane mode: lair makes no outbound request; unset means off.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub offline: Option<bool>,
+    /// USD per million input and output tokens by model id prefix, over the built-in table.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub prices: BTreeMap<String, [f64; 2]>,
+    /// The cloud model local tokens are priced at, to show what they would have cost; unset means
+    /// [`crate::cost::REFERENCE`].
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cost_reference: Option<String>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Router {
+    Off,
+    Hybrid,
 }
 
 impl Config {
@@ -85,6 +113,13 @@ impl Config {
         let mut doc = serde_json::to_value(self)?;
         if let (Value::Object(doc), Value::Object(change)) = (&mut doc, change) {
             // The UI is shown `true` in place of a saved token; sending that back changes nothing.
+            let mut change = change;
+            if let Some(Value::Array(sent)) = change.get_mut(PROVIDERS) {
+                for p in sent.iter_mut().filter(|p| p["key"].is_boolean()) {
+                    let saved = self.providers.iter().find(|s| p["name"].as_str() == Some(&s.name));
+                    p["key"] = saved.and_then(|s| s.key.clone()).map_or(Value::Null, Value::String);
+                }
+            }
             doc.extend(change.into_iter().filter(|(k, v)| !(k == HF_TOKEN && v.is_boolean())));
             doc.retain(|_, v| !v.is_null());
         }
@@ -103,11 +138,19 @@ impl Config {
         self.sandbox.unwrap_or_default()
     }
 
+    /// The model hybrid routing sends hard steps to, when it is on.
+    pub fn frontier(&self) -> Option<&str> {
+        self.frontier.as_deref().filter(|_| self.router == Some(Router::Hybrid))
+    }
+
     /// For showing: the token is replaced by `true`, so it never leaves the server again.
     pub fn redacted(&self) -> Value {
         let mut v = json(self);
         if self.hf_token.is_some() {
             v[HF_TOKEN] = Value::Bool(true);
+        }
+        for p in v[PROVIDERS].as_array_mut().into_iter().flatten().filter(|p| p.get("key").is_some()) {
+            p["key"] = Value::Bool(true);
         }
         v
     }
@@ -145,6 +188,15 @@ impl Config {
         self.skills_index = url(self.skills_index, "the skills index")?;
         self.hf_token = text(self.hf_token);
         self.verify = text(self.verify);
+        self.providers = crate::cloud::validated(self.providers)?;
+        self.frontier = text(self.frontier);
+        self.cost_reference = text(self.cost_reference);
+        if self.router == Some(Router::Hybrid) && self.frontier.is_none() {
+            bail!("hybrid routing needs a frontier model to send the hard steps to");
+        }
+        if self.prices.values().flatten().any(|p| !p.is_finite() || *p < 0.0) {
+            bail!("prices must be dollars per million tokens, 0 or more");
+        }
         Ok(self)
     }
 }
@@ -174,6 +226,7 @@ const STEPS: std::ops::RangeInclusive<usize> = 1..=200;
 
 /// The key the token goes by in the documents the UI reads and patches.
 const HF_TOKEN: &str = "hfToken";
+const PROVIDERS: &str = "providers";
 
 fn json(c: &Config) -> Value {
     serde_json::to_value(c).expect("a Config always serializes")
@@ -240,6 +293,26 @@ mod tests {
         let cleared = c.patched(serde_json::json!({ "searxng": "", "name": null })).unwrap();
         assert_eq!((cleared.searxng, cleared.name), (None, None));
         assert!(c.patched(serde_json::json!({ "reasoning": "max" })).is_err(), "unknown values are refused");
+    }
+
+    #[test]
+    fn provider_keys_are_shown_as_true_and_kept_when_sent_back() {
+        let saved = Config::default()
+            .patched(serde_json::json!({ "providers": [{ "kind": "anthropic", "key": "sk-ant-secret" }] }))
+            .unwrap();
+        assert_eq!(saved.providers[0].name, "anthropic");
+        let shown = saved.redacted();
+        assert_eq!(shown["providers"][0]["key"], true);
+        assert!(!shown.to_string().contains("sk-ant-secret"));
+        let again = saved.patched(serde_json::json!({ "providers": shown["providers"] })).unwrap();
+        assert_eq!(again.providers[0].key.as_deref(), Some("sk-ant-secret"), "true sent back keeps the key");
+        let removed = again.patched(serde_json::json!({ "providers": [] })).unwrap();
+        assert!(removed.providers.is_empty());
+        assert!(saved.patched(serde_json::json!({ "router": "hybrid" })).is_err(), "hybrid without a frontier");
+        let hybrid =
+            saved.patched(serde_json::json!({ "router": "hybrid", "frontier": "claude-opus-5-5@anthropic" })).unwrap();
+        assert_eq!(hybrid.frontier(), Some("claude-opus-5-5@anthropic"));
+        assert_eq!(hybrid.patched(serde_json::json!({ "router": "off" })).unwrap().frontier(), None);
     }
 
     #[test]

@@ -144,7 +144,7 @@ export function Chat({
   const [busy, setBusy] = useState(false);
   const [tokens, setTokens] = useState(0);
   const [last, setLast] = useState<{ model: string; tps: number } | null>(null);
-  const [route, setRoute] = useState<{ id: string; why: string } | null>(null);
+  const [route, setRoute] = useState<{ id: string; why: string; step?: boolean } | null>(null);
   const [recalled, setRecalled] = useState<MemoryHit[]>([]);
   const [seed, setSeed] = useState<{ text: string; nonce: number } | null>(null);
   const [edits, setEdits] = useState<Edit[]>([]);
@@ -270,6 +270,9 @@ export function Chat({
               break;
             case "model":
               setRoute(e.data);
+              return;
+            case "routed":
+              setRoute({ ...e.data, step: true });
               return;
             case "recalled":
               setRecalled(e.data.notes);
@@ -469,7 +472,7 @@ export function Chat({
               grouped={agent}
             />
             {note && <p className="hint turn-note">{note}</p>}
-            {route && <p className="hint turn-note">{fmt(T.chose, { model: nameOf(route.id), why: route.why })}</p>}
+            {route && <p className="hint turn-note">{fmt(route.step ? T.routed : T.chose, { model: nameOf(route.id), why: route.why })}</p>}
             {recalled.length > 0 && (
               <p className="hint turn-note" title={recalled.map((n) => n.text).join("\n\n")}>
                 {fmt(T.recalled, { source: [...new Set(recalled.map((n) => n.title || n.ref))].join(", ") })}

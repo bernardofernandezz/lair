@@ -61,7 +61,8 @@
         "hint": "哪个已安装模型适合编程，哪个适合快速回答。",
         "prompt": "这台机器上安装的模型中，哪个更适合写代码，哪个更适合快速回答？为什么？"
       }
-    }
+    },
+    "routed": "{model}：{why}。"
   },
   "code": {
     "workspace": "工作区",
@@ -131,7 +132,8 @@
     "reasoning": "推理",
     "more": "管理并下载模型…",
     "used": "已使用 {used} / {size} 个上下文 token",
-    "autoHint": "lair 逐条消息挑选：当下最快的最大的模型，无论是在本机还是你的其他机器上"
+    "autoHint": "lair 逐条消息挑选：当下最快的最大的模型，无论是在本机还是你的其他机器上",
+    "onCloud": "{node} · 云端"
   },
   "gate": {
     "ask": "需要访问令牌",
@@ -162,7 +164,8 @@
     "escalate": "更大的模型",
     "escalateHint": "在本机或对等节点上，用可用的最大模型重试上一条提问",
     "privacy": "哪些内容离开了本机；打开隐私",
-    "undoHintOne": "撤销此修改"
+    "undoHintOne": "撤销此修改",
+    "costHint": "本次会话云端模型花费 {cloud}。{tokens} 个本地 token 若在 {ref} 上运行需 {local}。"
   },
   "modelTags": {
     "thinks": "会思考",
@@ -334,7 +337,8 @@
       "web": "网页（搜索、页面）",
       "peers": "你的 tailnet 机器",
       "update": "更新检查",
-      "skills": "Skills 下载"
+      "skills": "Skills 下载",
+      "cloud": "云端模型"
     },
     "requests": {
       "other": "{n} 个请求"
@@ -442,7 +446,13 @@
     "flags2": " 了解其余内容。",
     "language": "语言",
     "languageSystem": "跟随系统",
-    "languageHint": "立即生效，并保存在此浏览器中。"
+    "languageHint": "立即生效，并保存在此浏览器中。",
+    "offline": "飞行模式",
+    "offlineHint": "拒绝 lair 发往本机之外的所有请求：云端模型、网页搜索、Hugging Face、技能下载、更新。你自己的 tailnet 和局域网机器仍可访问。",
+    "offlineGaps": "除非沙箱为严格模式，MCP 服务器和智能体的命令会自行访问网络。",
+    "offlineOn": "飞行模式已开启：没有任何内容离开本机。",
+    "offlineOff": "飞行模式已关闭。",
+    "sent": "已发送 {size}"
   },
   "sidebar": {
     "rename": "重命名 {title}",
@@ -588,5 +598,37 @@
     "copy": "复制",
     "copied": "已复制",
     "code": "代码"
+  },
+  "cloud": {
+    "title": "云端模型",
+    "intro": "在你添加提供商之前保持关闭。其模型显示为 model@provider，会用你自己的密钥接收你的提示和工具结果；每个请求都会显示在出站计量中。默认仍是本地：auto 从不选择云端模型。",
+    "none": "尚未添加云端提供商。",
+    "kind": "提供商",
+    "kinds": {
+      "anthropic": "Anthropic",
+      "openai": "OpenAI 兼容（OpenAI、OpenRouter、Groq、Together、vLLM…）",
+      "gemini": "Google Gemini"
+    },
+    "name": "名称",
+    "nameHint": "其模型命名为 model@名称。留空则使用提供商名称。",
+    "base": "基础 URL",
+    "baseHint": "留空则使用提供商自己的。任何 OpenAI 兼容的 /v1 都可以。",
+    "key": "API 密钥",
+    "keyHint": "只发送给此提供商，不会再次显示。留空则使用 {env}。",
+    "keySet": "密钥已保存",
+    "keyEnv": "密钥来自 {env}",
+    "models": "模型",
+    "modelsHint": "模型 ID，以逗号分隔。留空则提供 Anthropic 当前的模型。",
+    "add": "添加提供商",
+    "added": "提供商已保存。",
+    "remove": "移除",
+    "removed": "提供商已移除。",
+    "router": "路由",
+    "routerOff": "关闭：每一步都用聊天的模型",
+    "routerHybrid": "混合：困难步骤用前沿模型",
+    "routerHint": "混合模式把智能体的困难步骤（第一步及失败后的步骤）发给前沿模型，常规步骤交给聊天的模型。飞行模式会关闭它。",
+    "frontier": "前沿模型",
+    "routerSaved": "路由已保存。",
+    "save": "保存"
   }
 }

@@ -10,6 +10,8 @@ const T = messages("api");
 export type ModelInfo = {
   id: string; node?: string | null; thinks: boolean; loaded: boolean; vision?: boolean; size?: number; ctx?: number;
   quant?: string; family?: string; params?: number; embedding?: boolean; tps?: number; measured?: boolean;
+  /** Runs at a cloud provider the user added (`model@provider`, `node` is the provider). */
+  cloud?: boolean;
 };
 
 /** The model id that lets lair choose per request. */
@@ -121,9 +123,19 @@ export type MemoryStatus = { enabled: boolean; pieces: number; embedded: number;
 export type Edit = { call: string; tool: string; path: string; created: boolean; ago: number; lines: number };
 /** What left this machine since lair started, per destination; `badge` reads like `⛨ local` or `↑ hub 1.2 GB`,
  *  `left` is set once something went beyond the user's own machines. */
-export type Egress = { badge: string; left: boolean; tally: { name: string; requests: number; bytes: number }[] };
+export type Egress = {
+  badge: string;
+  left: boolean;
+  tally: { name: string; requests: number; bytes: number }[];
+  /** Airplane mode: every request off this machine is refused. */
+  offline?: boolean;
+  /** Cloud providers reached, with what was sent to them. */
+  hosts?: { host: string; requests: number; sent: number; received: number }[];
+};
+/** This session's tokens: cloud ones at their prices, local ones at what they would have cost on `reference`. */
+export type Cost = { cloud_usd: number; cloud_tokens: number; local_tokens: number; local_usd: number; reference: string };
 /** The HUD: this node, its memory use (`VRAM 5.0/8.0 GB`), the models in its memory and the peers online. */
-export type Status = { node: string; memory: string | null; loaded: LoadedModel[]; peers: number; verify: string | null; egress: Egress };
+export type Status = { node: string; memory: string | null; loaded: LoadedModel[]; peers: number; verify: string | null; egress: Egress; cost?: Cost };
 /** `GET /lair/v1/workspace`: the agent's folder; `branch` is null outside a git checkout, and the counts are
  *  the lines added and removed over `files` changed files since the last commit. */
 export type WorkspaceInfo = { path: string; branch: string | null; added: number; removed: number; files: number };
@@ -160,7 +172,16 @@ export type Config = Partial<{
   sandbox: SandboxMode;
   /** Shell command run after the agent changes files; a failure goes back to the model. */
   verify: string;
+  /** Cloud providers; each `key` is write-only like `hfToken`. */
+  providers: Provider[];
+  router: "off" | "hybrid";
+  /** The model hybrid routing sends hard steps to. */
+  frontier: string;
+  /** Airplane mode. */
+  offline: boolean;
 }>;
+export type ProviderKind = "anthropic" | "openai" | "gemini";
+export type Provider = { name?: string; kind: ProviderKind; base?: string; key?: string | boolean; models?: string[] };
 export type Settings = {
   saved: Config;
   flags: Config;
@@ -176,6 +197,8 @@ export type Settings = {
     trustTailnet: boolean;
     workspace: string;
     models: ModelInfo[];
+    /** Models of the cloud providers added, as `model@provider`. */
+    cloud: ModelInfo[];
     sandbox: SandboxStatus;
   };
 };
@@ -190,6 +213,7 @@ export type TurnEvent =
   | { event: "tool_call"; data: ToolCall }
   | { event: "tool_result"; data: ToolResult }
   | { event: "model"; data: { id: string; why: string } }
+  | { event: "routed"; data: { id: string; why: string } }
   | { event: "recalled"; data: { notes: MemoryHit[] } }
   | { event: "done"; data: { message: number; finish_reason: "stop" | "length"; tokens?: number; model?: string; tps?: number } };
 

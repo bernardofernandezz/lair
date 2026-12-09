@@ -67,7 +67,8 @@
         "hint": "Quel modèle installé convient au code, et lequel aux réponses rapides.",
         "prompt": "Quel modèle installé sur cette machine est le meilleur pour le code versus les réponses rapides, et pourquoi ?"
       }
-    }
+    },
+    "routed": "{model} : {why}."
   },
   "code": {
     "workspace": "Espace de travail",
@@ -141,7 +142,8 @@
     "reasoning": "Raisonnement",
     "more": "Gérer et télécharger des modèles…",
     "used": "{used} jetons de contexte utilisés sur {size}",
-    "autoHint": "lair choisit à chaque message : le plus grand modèle rapide en ce moment, ici ou sur vos autres machines"
+    "autoHint": "lair choisit à chaque message : le plus grand modèle rapide en ce moment, ici ou sur vos autres machines",
+    "onCloud": "{node} · cloud"
   },
   "gate": {
     "ask": "Jeton d'accès requis",
@@ -178,7 +180,8 @@
     "escalate": "Modèle plus grand",
     "escalateHint": "Relance le dernier prompt sur le plus grand modèle disponible, ici ou sur un pair",
     "privacy": "Ce qui a quitté cette machine ; ouvre Confidentialité",
-    "undoHintOne": "Annule cette modification"
+    "undoHintOne": "Annule cette modification",
+    "costHint": "{cloud} en modèles cloud pendant cette session. Les {tokens} tokens locaux auraient coûté {local} sur {ref}."
   },
   "modelTags": {
     "thinks": "Réfléchit",
@@ -354,7 +357,8 @@
       "web": "Web (recherche, pages)",
       "peers": "Vos machines du tailnet",
       "update": "Vérification des mises à jour",
-      "skills": "Téléchargements de skills"
+      "skills": "Téléchargements de skills",
+      "cloud": "Modèles cloud"
     },
     "requests": {
       "one": "{n} requête",
@@ -468,7 +472,13 @@
     "flags2": " pour le reste.",
     "language": "Langue",
     "languageSystem": "Valeur par défaut du système",
-    "languageHint": "S'applique immédiatement et est conservé dans ce navigateur."
+    "languageHint": "S'applique immédiatement et est conservé dans ce navigateur.",
+    "offline": "Mode avion",
+    "offlineHint": "Refuse toute requête que lair envoie hors de cette machine : modèles cloud, recherche web, Hugging Face, téléchargements de skills, mises à jour. Vos propres machines du tailnet et du LAN restent joignables.",
+    "offlineGaps": "Les serveurs MCP et les commandes de l'agent accèdent au réseau d'eux-mêmes, sauf si le sandbox est strict.",
+    "offlineOn": "Mode avion activé : rien ne quitte cette machine.",
+    "offlineOff": "Mode avion désactivé.",
+    "sent": "{size} envoyés"
   },
   "sidebar": {
     "rename": "Renommer {title}",
@@ -618,5 +628,37 @@
     "copy": "Copier",
     "copied": "Copié",
     "code": "code"
+  },
+  "cloud": {
+    "title": "Modèles cloud",
+    "intro": "Désactivé tant que vous n'ajoutez pas de fournisseur. Ses modèles apparaissent comme model@provider et reçoivent vos prompts et résultats d'outils, avec votre propre clé ; chaque requête apparaît dans le compteur de sortie. Le local reste la valeur par défaut : auto ne choisit jamais un modèle cloud.",
+    "none": "Aucun fournisseur cloud ajouté.",
+    "kind": "Fournisseur",
+    "kinds": {
+      "anthropic": "Anthropic",
+      "openai": "Compatible OpenAI (OpenAI, OpenRouter, Groq, Together, vLLM…)",
+      "gemini": "Google Gemini"
+    },
+    "name": "Nom",
+    "nameHint": "Ses modèles s'appellent model@nom. Vide utilise le nom du fournisseur.",
+    "base": "URL de base",
+    "baseHint": "Vide utilise celle du fournisseur. Tout /v1 compatible OpenAI fonctionne.",
+    "key": "Clé d'API",
+    "keyHint": "Envoyée à ce seul fournisseur, jamais réaffichée. Vide utilise {env}.",
+    "keySet": "clé enregistrée",
+    "keyEnv": "clé depuis {env}",
+    "models": "Modèles",
+    "modelsHint": "Identifiants de modèles séparés par des virgules. Vide propose ceux d'Anthropic.",
+    "add": "Ajouter le fournisseur",
+    "added": "Fournisseur enregistré.",
+    "remove": "Retirer",
+    "removed": "Fournisseur retiré.",
+    "router": "Routage",
+    "routerOff": "Désactivé : chaque étape sur le modèle du chat",
+    "routerHybrid": "Hybride : étapes difficiles sur le modèle de pointe",
+    "routerHint": "L'hybride envoie les étapes difficiles de l'agent (la première, et celles qui suivent un échec) au modèle de pointe et les étapes courantes au modèle du chat. Le mode avion le désactive.",
+    "frontier": "Modèle de pointe",
+    "routerSaved": "Routage enregistré.",
+    "save": "Enregistrer"
   }
 }

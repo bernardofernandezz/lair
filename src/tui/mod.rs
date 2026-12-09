@@ -1343,8 +1343,48 @@ fn execute_slash(
             }
         }
         "best" => best::command(arg, app, lair, bg_tx),
+        "cost" => {
+            let s = crate::cost::summary();
+            if s.models.is_empty() {
+                app.push_notice("$", "no tokens yet this session", MUTED);
+            }
+            for u in &s.models {
+                let usd = u.usd.map_or("no price".to_owned(), |d| format!("${d:.4}"));
+                let how = if u.cloud { usd } else { format!("≈ {usd} on {}", s.reference) };
+                app.push_notice("$", format!("{} · {} in · {} out · {how}", u.id, u.input, u.output), ACCENT);
+            }
+            let line = crate::cost::line(&s);
+            if !line.is_empty() {
+                app.push_notice("$", format!("session: {line}"), ACCENT);
+            }
+        }
+        "offline" => {
+            let on = match arg {
+                "" => !crate::egress::offline(),
+                "on" => true,
+                "off" => false,
+                _ => {
+                    app.set_toast("Usage: /offline [on|off]", WARN);
+                    return;
+                }
+            };
+            if let Err(e) = lair.save(serde_json::json!({ "offline": on })) {
+                app.set_toast(format!("Could not save: {e:#}"), DANGER);
+                return;
+            }
+            // Read back: --offline outranks what is saved.
+            if crate::egress::offline() {
+                app.set_toast("✈ airplane mode: nothing leaves this machine", WARN);
+            } else {
+                app.set_toast("airplane mode off", OK);
+            }
+        }
         "privacy" => {
-            app.push_notice("⛨", format!("egress: {}", crate::egress::breakdown(&crate::egress::tally())), ACCENT);
+            let egress = crate::egress::breakdown(&crate::egress::tally(), &crate::egress::hosts());
+            app.push_notice("⛨", format!("egress: {egress}"), ACCENT);
+            if crate::egress::offline() {
+                app.push_notice("✈", crate::egress::OFFLINE_GAPS, WARN);
+            }
             app.push_notice("⛨", format!("sandbox: {}", app.sandbox_summary), ACCENT);
             let Some(path) = crate::audit::path() else { return };
             let recent = crate::audit::recent(path, 10).unwrap_or_default();

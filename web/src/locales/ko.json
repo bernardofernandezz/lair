@@ -61,7 +61,8 @@
         "hint": "코딩에 맞는 설치 모델과 빠른 답변에 맞는 모델.",
         "prompt": "이 컴퓨터에 설치된 모델 중 코딩과 빠른 답변에 각각 가장 적합한 모델은 무엇이며 그 이유는 무엇인가요?"
       }
-    }
+    },
+    "routed": "{model}: {why}."
   },
   "code": {
     "workspace": "작업 공간",
@@ -131,7 +132,8 @@
     "reasoning": "추론",
     "more": "모델 관리 및 다운로드…",
     "used": "컨텍스트 토큰 {used}/{size} 사용",
-    "autoHint": "lair가 메시지마다 선택: 지금 여기 또는 다른 컴퓨터에서 빠른 가장 큰 모델"
+    "autoHint": "lair가 메시지마다 선택: 지금 여기 또는 다른 컴퓨터에서 빠른 가장 큰 모델",
+    "onCloud": "{node} · 클라우드"
   },
   "gate": {
     "ask": "액세스 토큰 필요",
@@ -162,7 +164,8 @@
     "escalate": "더 큰 모델",
     "escalateHint": "마지막 프롬프트를 여기 또는 피어에서 사용 가능한 가장 큰 모델로 다시 시도",
     "privacy": "이 컴퓨터를 떠난 것; 개인정보를 엽니다",
-    "undoHintOne": "이 편집 되돌리기"
+    "undoHintOne": "이 편집 되돌리기",
+    "costHint": "이번 세션의 클라우드 모델 비용은 {cloud}입니다. 로컬 토큰 {tokens}개는 {ref}에서 {local}이 들었을 것입니다."
   },
   "modelTags": {
     "thinks": "사고",
@@ -334,7 +337,8 @@
       "web": "웹(검색, 페이지)",
       "peers": "내 tailnet 컴퓨터",
       "update": "업데이트 확인",
-      "skills": "스킬 다운로드"
+      "skills": "스킬 다운로드",
+      "cloud": "클라우드 모델"
     },
     "requests": {
       "other": "요청 {n}개"
@@ -442,7 +446,13 @@
     "flags2": " 을(를) 참고하세요.",
     "language": "언어",
     "languageSystem": "시스템 기본값",
-    "languageHint": "즉시 적용되며 이 브라우저에 저장됩니다."
+    "languageHint": "즉시 적용되며 이 브라우저에 저장됩니다.",
+    "offline": "비행기 모드",
+    "offlineHint": "lair가 이 기기 밖으로 보내는 모든 요청을 거부합니다: 클라우드 모델, 웹 검색, Hugging Face, 스킬 다운로드, 업데이트. 내 tailnet과 LAN 기기에는 계속 연결됩니다.",
+    "offlineGaps": "샌드박스가 strict가 아니면 MCP 서버와 에이전트의 명령은 스스로 네트워크에 접속합니다.",
+    "offlineOn": "비행기 모드 켜짐: 이 기기에서 아무것도 나가지 않습니다.",
+    "offlineOff": "비행기 모드 꺼짐.",
+    "sent": "{size} 전송"
   },
   "sidebar": {
     "rename": "{title} 이름 바꾸기",
@@ -588,5 +598,37 @@
     "copy": "복사",
     "copied": "복사됨",
     "code": "코드"
+  },
+  "cloud": {
+    "title": "클라우드 모델",
+    "intro": "공급자를 추가하기 전까지 꺼져 있습니다. 그 모델은 model@provider로 표시되며 내 키로 프롬프트와 도구 결과를 받습니다. 모든 요청은 송신 미터에 표시됩니다. 기본값은 계속 로컬이며 auto는 클라우드 모델을 고르지 않습니다.",
+    "none": "추가된 클라우드 공급자가 없습니다.",
+    "kind": "공급자",
+    "kinds": {
+      "anthropic": "Anthropic",
+      "openai": "OpenAI 호환 (OpenAI, OpenRouter, Groq, Together, vLLM…)",
+      "gemini": "Google Gemini"
+    },
+    "name": "이름",
+    "nameHint": "모델 이름은 model@이름이 됩니다. 비우면 공급자 이름을 씁니다.",
+    "base": "기본 URL",
+    "baseHint": "비우면 공급자 자체 주소를 씁니다. OpenAI 호환 /v1이면 무엇이든 됩니다.",
+    "key": "API 키",
+    "keyHint": "이 공급자에게만 보내지며 다시 표시되지 않습니다. 비우면 {env}를 씁니다.",
+    "keySet": "키 저장됨",
+    "keyEnv": "{env}의 키",
+    "models": "모델",
+    "modelsHint": "쉼표로 구분한 모델 ID. 비우면 Anthropic의 현재 모델을 제공합니다.",
+    "add": "공급자 추가",
+    "added": "공급자를 저장했습니다.",
+    "remove": "제거",
+    "removed": "공급자를 제거했습니다.",
+    "router": "라우팅",
+    "routerOff": "끄기: 모든 단계를 채팅 모델로",
+    "routerHybrid": "하이브리드: 어려운 단계는 프런티어 모델로",
+    "routerHint": "하이브리드는 에이전트의 어려운 단계(첫 단계와 실패 후 단계)를 프런티어 모델로, 일상적인 단계를 채팅 모델로 보냅니다. 비행기 모드에서는 꺼집니다.",
+    "frontier": "프런티어 모델",
+    "routerSaved": "라우팅을 저장했습니다.",
+    "save": "저장"
   }
 }

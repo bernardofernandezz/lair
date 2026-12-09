@@ -88,6 +88,17 @@ pub struct Params {
     /// tokens per step was where an agent's time went.
     #[serde(default)]
     pub think_budget: Option<usize>,
+    /// The agent's tools, for models that take them natively (cloud providers); local ones get `grammar`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tools: Vec<ToolDef>,
+}
+
+/// A tool as a model with native tool calling is told about it.
+#[derive(Clone, Debug, Default, Deserialize, Serialize)]
+pub struct ToolDef {
+    pub name: String,
+    /// What it does and its arguments, with an example call.
+    pub description: String,
 }
 
 impl Default for Params {
@@ -107,6 +118,7 @@ impl Default for Params {
             grammar_triggers: Vec::new(),
             raw: false,
             think_budget: None,
+            tools: Vec::new(),
         }
     }
 }

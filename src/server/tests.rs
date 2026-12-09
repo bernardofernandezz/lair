@@ -303,7 +303,8 @@ async fn the_hud_audit_and_escalate_routes_answer_behind_the_token() {
     assert_eq!(status, StatusCode::OK);
     assert_eq!((hud["node"].as_str(), hud["peers"].as_u64()), (Some("test"), Some(0)), "{hud}");
     assert!(hud["loaded"].is_array() && hud["egress"]["badge"].is_string() && hud["egress"]["left"].is_boolean());
-    assert_eq!(hud["egress"]["tally"].as_array().map(Vec::len), Some(5), "{hud}");
+    assert_eq!(hud["egress"]["tally"].as_array().map(Vec::len), Some(6), "{hud}");
+    assert!(hud["cost"]["reference"].is_string() && hud["egress"]["offline"].is_boolean(), "{hud}");
     let (status, audit) = call(&s, "GET", "/lair/v1/audit?n=5", t, None).await;
     assert!(status == StatusCode::OK && audit["entries"].is_array(), "{audit}");
     // Nothing bigger than the largest chat model, nor anything at all without models.

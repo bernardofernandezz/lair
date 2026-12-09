@@ -64,7 +64,8 @@
         "hint": "Which installed model suits coding, and which suits quick answers.",
         "prompt": "Which model installed on this machine is best for coding vs quick answers, and why?"
       }
-    }
+    },
+    "routed": "{model}: {why}."
   },
   "code": {
     "workspace": "Workspace",
@@ -136,7 +137,8 @@
     "reasoning": "Reasoning",
     "more": "Manage & download models…",
     "used": "{used} of {size} context tokens used",
-    "autoHint": "lair picks per message: the biggest model that is fast right now, here or on your other machines"
+    "autoHint": "lair picks per message: the biggest model that is fast right now, here or on your other machines",
+    "onCloud": "{node} · cloud"
   },
   "gate": {
     "ask": "Access token required",
@@ -170,7 +172,8 @@
     "escalate": "Bigger model",
     "escalateHint": "Retry the last prompt on the largest model available, here or on a peer",
     "privacy": "What left this machine; open Privacy",
-    "undoHintOne": "Reverts this edit"
+    "undoHintOne": "Reverts this edit",
+    "costHint": "{cloud} on cloud models this session. The {tokens} local tokens would have cost {local} on {ref}."
   },
   "modelTags": {
     "thinks": "Thinks",
@@ -344,7 +347,8 @@
       "web": "Web (search, pages)",
       "peers": "Your tailnet machines",
       "update": "Update check",
-      "skills": "Skills downloads"
+      "skills": "Skills downloads",
+      "cloud": "Cloud models"
     },
     "requests": {
       "one": "{n} request",
@@ -455,7 +459,13 @@
     "flags2": " for the rest.",
     "language": "Language",
     "languageSystem": "System default",
-    "languageHint": "Applies right away and is kept in this browser."
+    "languageHint": "Applies right away and is kept in this browser.",
+    "offline": "Airplane mode",
+    "offlineHint": "Refuses every request lair makes off this machine: cloud models, web search, Hugging Face, skill downloads, updates. Your own tailnet and LAN machines stay reachable.",
+    "offlineGaps": "MCP servers and the agent's commands reach the network on their own unless the sandbox is strict.",
+    "offlineOn": "Airplane mode on: nothing leaves this machine.",
+    "offlineOff": "Airplane mode off.",
+    "sent": "{size} sent"
   },
   "sidebar": {
     "rename": "Rename {title}",
@@ -603,5 +613,37 @@
     "copy": "Copy",
     "copied": "Copied",
     "code": "code"
+  },
+  "cloud": {
+    "title": "Cloud models",
+    "intro": "Off until you add a provider. Its models show as model@provider and get your prompts and tool results, with your own key; every request shows in the egress meter. Local stays the default: auto never picks a cloud model.",
+    "none": "No cloud provider added.",
+    "kind": "Provider",
+    "kinds": {
+      "anthropic": "Anthropic",
+      "openai": "OpenAI-compatible (OpenAI, OpenRouter, Groq, Together, vLLM…)",
+      "gemini": "Google Gemini"
+    },
+    "name": "Name",
+    "nameHint": "Its models are called model@name. Empty uses the provider's name.",
+    "base": "Base URL",
+    "baseHint": "Empty uses the provider's own. Any OpenAI-compatible /v1 works.",
+    "key": "API key",
+    "keyHint": "Sent only to this provider, never shown again. Empty uses {env}.",
+    "keySet": "key saved",
+    "keyEnv": "key from {env}",
+    "models": "Models",
+    "modelsHint": "Model ids, separated by commas. Empty offers Anthropic's current ones.",
+    "add": "Add provider",
+    "added": "Provider saved.",
+    "remove": "Remove",
+    "removed": "Provider removed.",
+    "router": "Routing",
+    "routerOff": "Off: every step on the chat's model",
+    "routerHybrid": "Hybrid: hard steps on the frontier model",
+    "routerHint": "Hybrid sends the agent's hard steps (the first, and any after a failure) to the frontier model and routine ones to the chat's model. Airplane mode turns it off.",
+    "frontier": "Frontier model",
+    "routerSaved": "Routing saved.",
+    "save": "Save"
   }
 }

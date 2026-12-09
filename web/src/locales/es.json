@@ -67,7 +67,8 @@
         "hint": "Qué modelo instalado sirve para programar y cuál para respuestas rápidas.",
         "prompt": "¿Qué modelo instalado en esta máquina es mejor para programar frente a respuestas rápidas, y por qué?"
       }
-    }
+    },
+    "routed": "{model}: {why}."
   },
   "code": {
     "workspace": "Espacio de trabajo",
@@ -141,7 +142,8 @@
     "reasoning": "Razonamiento",
     "more": "Gestionar y descargar modelos…",
     "used": "{used} de {size} tokens de contexto usados",
-    "autoHint": "lair elige en cada mensaje: el modelo más grande que esté rápido ahora, aquí o en tus otras máquinas"
+    "autoHint": "lair elige en cada mensaje: el modelo más grande que esté rápido ahora, aquí o en tus otras máquinas",
+    "onCloud": "{node} · nube"
   },
   "gate": {
     "ask": "Se requiere token de acceso",
@@ -178,7 +180,8 @@
     "escalate": "Modelo más grande",
     "escalateHint": "Reintenta el último mensaje en el modelo más grande disponible, aquí o en un par",
     "privacy": "Lo que salió de esta máquina; abre Privacidad",
-    "undoHintOne": "Revierte esta edición"
+    "undoHintOne": "Revierte esta edición",
+    "costHint": "{cloud} en modelos en la nube en esta sesión. Los {tokens} tokens locales habrían costado {local} en {ref}."
   },
   "modelTags": {
     "thinks": "Piensa",
@@ -354,7 +357,8 @@
       "web": "Web (búsqueda, páginas)",
       "peers": "Tus máquinas de la tailnet",
       "update": "Comprobación de actualizaciones",
-      "skills": "Descargas de skills"
+      "skills": "Descargas de skills",
+      "cloud": "Modelos en la nube"
     },
     "requests": {
       "one": "{n} solicitud",
@@ -468,7 +472,13 @@
     "flags2": " para el resto.",
     "language": "Idioma",
     "languageSystem": "Predeterminado del sistema",
-    "languageHint": "Se aplica al momento y se guarda en este navegador."
+    "languageHint": "Se aplica al momento y se guarda en este navegador.",
+    "offline": "Modo avión",
+    "offlineHint": "Rechaza toda solicitud que lair hace fuera de esta máquina: modelos en la nube, búsqueda web, Hugging Face, descargas de skills, actualizaciones. Tus propias máquinas de la tailnet y la LAN siguen accesibles.",
+    "offlineGaps": "Los servidores MCP y los comandos del agente acceden a la red por su cuenta, salvo que el sandbox sea estricto.",
+    "offlineOn": "Modo avión activado: nada sale de esta máquina.",
+    "offlineOff": "Modo avión desactivado.",
+    "sent": "{size} enviados"
   },
   "sidebar": {
     "rename": "Renombrar {title}",
@@ -618,5 +628,37 @@
     "copy": "Copiar",
     "copied": "Copiado",
     "code": "código"
+  },
+  "cloud": {
+    "title": "Modelos en la nube",
+    "intro": "Desactivado hasta que añadas un proveedor. Sus modelos aparecen como model@provider y reciben tus prompts y resultados de herramientas, con tu propia clave; cada solicitud aparece en el medidor de salida. Lo local sigue siendo lo predeterminado: auto nunca elige un modelo en la nube.",
+    "none": "No hay proveedores en la nube.",
+    "kind": "Proveedor",
+    "kinds": {
+      "anthropic": "Anthropic",
+      "openai": "Compatible con OpenAI (OpenAI, OpenRouter, Groq, Together, vLLM…)",
+      "gemini": "Google Gemini"
+    },
+    "name": "Nombre",
+    "nameHint": "Sus modelos se llaman model@nombre. Vacío usa el nombre del proveedor.",
+    "base": "URL base",
+    "baseHint": "Vacío usa la del proveedor. Sirve cualquier /v1 compatible con OpenAI.",
+    "key": "Clave de API",
+    "keyHint": "Se envía solo a este proveedor y no se vuelve a mostrar. Vacío usa {env}.",
+    "keySet": "clave guardada",
+    "keyEnv": "clave de {env}",
+    "models": "Modelos",
+    "modelsHint": "IDs de modelo separados por comas. Vacío ofrece los actuales de Anthropic.",
+    "add": "Añadir proveedor",
+    "added": "Proveedor guardado.",
+    "remove": "Quitar",
+    "removed": "Proveedor quitado.",
+    "router": "Enrutamiento",
+    "routerOff": "Desactivado: cada paso en el modelo del chat",
+    "routerHybrid": "Híbrido: pasos difíciles en el modelo de frontera",
+    "routerHint": "El híbrido envía los pasos difíciles del agente (el primero y los que siguen a un fallo) al modelo de frontera y los rutinarios al modelo del chat. El modo avión lo desactiva.",
+    "frontier": "Modelo de frontera",
+    "routerSaved": "Enrutamiento guardado.",
+    "save": "Guardar"
   }
 }

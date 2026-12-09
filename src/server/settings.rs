@@ -36,6 +36,7 @@ async fn read(State(s): S) -> ApiResult<Json<Value>> {
             "trustTailnet": config.trust_tailnet(),
             "workspace": lair.workspace.display().to_string(),
             "models": lair.models.local(),
+            "cloud": lair.models.cloud.models(),
             "sandbox": crate::agent::sandbox::status(config.sandbox()),
         },
     })))

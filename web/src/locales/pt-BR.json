@@ -67,7 +67,8 @@
         "hint": "Qual modelo instalado serve para programar e qual serve para respostas rápidas.",
         "prompt": "Qual modelo instalado nesta máquina é melhor para código vs respostas rápidas, e por quê?"
       }
-    }
+    },
+    "routed": "{model}: {why}."
   },
   "code": {
     "workspace": "Workspace",
@@ -141,7 +142,8 @@
     "reasoning": "Raciocínio",
     "more": "Gerenciar e baixar modelos…",
     "used": "{used} de {size} tokens de contexto usados",
-    "autoHint": "o lair escolhe a cada mensagem: o maior modelo que está rápido agora, aqui ou nas suas outras máquinas"
+    "autoHint": "o lair escolhe a cada mensagem: o maior modelo que está rápido agora, aqui ou nas suas outras máquinas",
+    "onCloud": "{node} · nuvem"
   },
   "gate": {
     "ask": "Token de acesso necessário",
@@ -178,7 +180,8 @@
     "escalate": "Modelo maior",
     "escalateHint": "Tenta a última pergunta de novo no maior modelo disponível, aqui ou num peer",
     "privacy": "O que saiu desta máquina; abre Privacidade",
-    "undoHintOne": "Reverte esta edição"
+    "undoHintOne": "Reverte esta edição",
+    "costHint": "{cloud} em modelos na nuvem nesta sessão. Os {tokens} tokens locais teriam custado {local} no {ref}."
   },
   "modelTags": {
     "thinks": "Pensa",
@@ -354,7 +357,8 @@
       "web": "Web (busca, páginas)",
       "peers": "Suas máquinas na tailnet",
       "update": "Checagem de atualização",
-      "skills": "Downloads de skills"
+      "skills": "Downloads de skills",
+      "cloud": "Modelos na nuvem"
     },
     "requests": {
       "one": "{n} requisição",
@@ -468,7 +472,13 @@
     "flags2": " para o restante.",
     "language": "Idioma",
     "languageSystem": "Padrão do sistema",
-    "languageHint": "Vale na hora e fica guardado neste navegador."
+    "languageHint": "Vale na hora e fica guardado neste navegador.",
+    "offline": "Modo avião",
+    "offlineHint": "Recusa toda requisição que o lair faz para fora desta máquina: modelos na nuvem, busca na web, Hugging Face, downloads de skills, atualizações. Suas máquinas na tailnet e na LAN continuam acessíveis.",
+    "offlineGaps": "Servidores MCP e os comandos do agente acessam a rede por conta própria, a menos que o sandbox seja estrito.",
+    "offlineOn": "Modo avião ligado: nada sai desta máquina.",
+    "offlineOff": "Modo avião desligado.",
+    "sent": "{size} enviados"
   },
   "sidebar": {
     "rename": "Renomear {title}",
@@ -618,5 +628,37 @@
     "copy": "Copiar",
     "copied": "Copiado",
     "code": "código"
+  },
+  "cloud": {
+    "title": "Modelos na nuvem",
+    "intro": "Desligado até você adicionar um provedor. Os modelos dele aparecem como model@provider e recebem seus prompts e resultados de ferramentas, com sua própria chave; cada requisição aparece no medidor de saída. O local continua o padrão: o auto nunca escolhe um modelo na nuvem.",
+    "none": "Nenhum provedor na nuvem adicionado.",
+    "kind": "Provedor",
+    "kinds": {
+      "anthropic": "Anthropic",
+      "openai": "Compatível com OpenAI (OpenAI, OpenRouter, Groq, Together, vLLM…)",
+      "gemini": "Google Gemini"
+    },
+    "name": "Nome",
+    "nameHint": "Os modelos dele se chamam model@nome. Vazio usa o nome do provedor.",
+    "base": "URL base",
+    "baseHint": "Vazio usa a do provedor. Qualquer /v1 compatível com OpenAI funciona.",
+    "key": "Chave de API",
+    "keyHint": "Enviada só a este provedor e nunca mostrada de novo. Vazio usa {env}.",
+    "keySet": "chave salva",
+    "keyEnv": "chave de {env}",
+    "models": "Modelos",
+    "modelsHint": "IDs de modelo separados por vírgulas. Vazio oferece os atuais da Anthropic.",
+    "add": "Adicionar provedor",
+    "added": "Provedor salvo.",
+    "remove": "Remover",
+    "removed": "Provedor removido.",
+    "router": "Roteamento",
+    "routerOff": "Desligado: todo passo no modelo do chat",
+    "routerHybrid": "Híbrido: passos difíceis no modelo de fronteira",
+    "routerHint": "O híbrido manda os passos difíceis do agente (o primeiro e os que vêm após uma falha) ao modelo de fronteira e os rotineiros ao modelo do chat. O modo avião o desliga.",
+    "frontier": "Modelo de fronteira",
+    "routerSaved": "Roteamento salvo.",
+    "save": "Salvar"
   }
 }

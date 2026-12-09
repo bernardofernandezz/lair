@@ -1028,6 +1028,7 @@ pub(crate) mod tests {
             grammar_triggers: vec![],
             raw: false,
             think_budget: None,
+            tools: vec![],
         }
     }
 

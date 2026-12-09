@@ -6,6 +6,7 @@ import { isEffort, MODES, num } from "../models";
 import { SkillsTab } from "../skills/SkillsPanel";
 import { ModelsTab } from "./ModelsTab";
 import { LanPairing } from "./LanPairing";
+import { CloudModels } from "./CloudModels";
 import { ago, bytes as size, fmt, LOCALES, messages, setLocale, type Locale } from "../i18n";
 import { langOf, loadLang, save as saveKey, type LangPref } from "../storage";
 
@@ -89,6 +90,7 @@ export function SettingsPanel({ api, open, onClose, tab: openOn, onModelsChanged
 
       {st && tab === "general" && <General st={st} save={save} />}
       {st && tab === "general" && <MemoryCard api={api} st={st} save={save} say={(text, ok = true) => setNotice({ ok, text })} />}
+      {st && tab === "models" && <CloudModels st={st} save={save} />}
       {tab === "models" && (
         <ModelsTab
           api={api}
@@ -116,7 +118,7 @@ export function SettingsPanel({ api, open, onClose, tab: openOn, onModelsChanged
           <SkillsTab api={api} />
         </>
       )}
-      {st && tab === "privacy" && <Privacy api={api} st={st} />}
+      {st && tab === "privacy" && <Privacy api={api} st={st} save={save} />}
       {st && tab === "system" && <System st={st} />}
     </dialog>
   );
@@ -450,7 +452,7 @@ function Tailnet({ st, save }: { st: Settings; save: Save }) {
 const bytes = (n: number) => (n < 1e6 ? size(n, "kilobyte") : n < 1e9 ? size(n, "megabyte") : size(n, "gigabyte"));
 
 /** `/privacy` and `lair audit`: what left this machine, the command sandbox, and what the agent ran. */
-function Privacy({ api, st }: { api: Api; st: Settings }) {
+function Privacy({ api, st, save }: { api: Api; st: Settings; save: Save }) {
   const [status, setStatus] = useState<Status | null>(null);
   const [log, setLog] = useState<{ path: string | null; entries: AuditEntry[] } | null>(null);
   useEffect(() => {
@@ -462,6 +464,20 @@ function Privacy({ api, st }: { api: Api; st: Settings }) {
   const now = Math.floor(Date.now() / 1000);
   return (
     <div className="set-grid">
+      <label className="set-toggle">
+        <input
+          type="checkbox"
+          checked={st.flags.offline ?? st.saved.offline ?? false}
+          disabled={locked(st, "offline")}
+          onChange={(e) => save({ offline: e.currentTarget.checked }, e.currentTarget.checked ? T.offlineOn : T.offlineOff)}
+        />
+        <span>
+          {T.offline}
+          <span className="hint">
+            {T.offlineHint} {T.offlineGaps}
+          </span>
+        </span>
+      </label>
       <h3>{T.egress}</h3>
       {status && (
         <p className="sandbox-status">
@@ -478,6 +494,16 @@ function Privacy({ api, st }: { api: Api; st: Settings }) {
                 <span className="skill-name">{(T.dest as Record<string, string | undefined>)[t.name] ?? t.name}</span>
                 <span className="badge">{fmt(T.requests, { n: t.requests })}</span>
                 <span className="badge">{fmt(T.received, { size: bytes(t.bytes) })}</span>
+              </div>
+            </li>
+          ))}
+          {status?.egress.hosts?.map((h) => (
+            <li key={h.host}>
+              <div className="skill-main">
+                <span className="skill-name">☁ {h.host}</span>
+                <span className="badge">{fmt(T.requests, { n: h.requests })}</span>
+                <span className="badge is-warn">{fmt(T.sent, { size: bytes(h.sent) })}</span>
+                <span className="badge">{fmt(T.received, { size: bytes(h.received) })}</span>
               </div>
             </li>
           ))}
