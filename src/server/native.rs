@@ -55,6 +55,7 @@ pub fn routes(state: &Arc<AppState>) -> Router<Arc<AppState>> {
         .route("/conversations/{id}/messages", post(send))
         .route("/conversations/{id}/checkpoints", get(checkpoints))
         .route("/conversations/{id}/undo", post(undo))
+        .route("/conversations/{id}/compact", post(compact))
         .route("/escalate", get(escalate))
         .route("/status", get(status))
         .route("/workspace", get(workspace))
@@ -189,6 +190,22 @@ async fn undo(State(s): S, Path(id): Path<String>, Json(r): Json<UndoRequest>) -
         }
     }
     Json(json!({ "undone": undone, "error": error }))
+}
+
+#[derive(Deserialize, Default)]
+struct CompactRequest {
+    #[serde(default)]
+    focus: Option<String>,
+}
+
+/// Summarizes the conversation's older turns into one stored summary, as `/compact [focus]` does.
+/// `compacted` is null when there is nothing older than the latest turn.
+async fn compact(State(s): S, Path(id): Path<String>, body: Option<Json<CompactRequest>>) -> ApiResult<Json<Value>> {
+    let c = s.lair.store.get(&id)?.ok_or_else(|| missing("conversation not found"))?;
+    let focus = body.unwrap_or_default().0.focus;
+    let model = crate::compact::model_for(&s.lair, c.model.as_deref())?;
+    let done = crate::compact::compact(&s.lair, &id, &model, focus.as_deref(), 0).await?;
+    Ok(Json(json!({ "compacted": done })))
 }
 
 #[derive(Deserialize)]

@@ -5,6 +5,7 @@ mod audit;
 mod bench;
 mod chat;
 mod checkpoint;
+mod compact;
 mod config;
 mod desktop;
 mod download;

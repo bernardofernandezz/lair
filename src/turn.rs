@@ -140,6 +140,11 @@ pub enum Out {
     Recalled {
         notes: Vec<crate::memory::Hit>,
     },
+    /// Older turns were summarized to fit the context: how many messages, and the history's tokens after.
+    Compacted {
+        covered: usize,
+        tokens: usize,
+    },
     /// lair chose the model for this turn (`auto`), and why.
     Model {
         id: String,
@@ -240,13 +245,29 @@ async fn run_inner(lair: &Lair, conv: &str, input: Input, out: &mpsc::UnboundedS
         // and anything that changes early in the prompt makes the model re-read everything after it.
         context.push(format!("{}\n", tools::environment(&workspace, &lair.config()).trim_start()));
     }
-    let mut history = to_prompt(&lair.store.messages(conv)?);
-    let last = history.last_mut().expect("the question was just saved");
-    last.content = with_context(&context, &last.content);
-    // shortcut: only the current question carries its images; earlier ones stay out to fit the context.
-    last.images = images;
+    let build = |messages: &[Message]| {
+        let mut history = to_prompt(messages);
+        let last = history.last_mut().expect("the question was just saved");
+        last.content = with_context(&context, &last.content);
+        history
+    };
+    let mut history = build(&lair.store.messages(conv)?);
     // ~3 characters per token; half the context for history, half for the reply.
-    trim(&mut history, lair.models.ctx(&model) as usize * 3 / 2);
+    let room = lair.models.ctx(&model) as usize * 3 / 2;
+    if crate::compact::needed(chars(&history), room) {
+        // Older turns become one summary; if that fails, the oldest messages are dropped below as before.
+        match crate::compact::compact(lair, conv, &model, None, room * crate::compact::KEEP_SHARE / 100).await {
+            Ok(Some(done)) => {
+                history = build(&lair.store.messages(conv)?);
+                let _ = out.send(Out::Compacted { covered: done.covered, tokens: done.tokens });
+            }
+            Ok(None) => {}
+            Err(e) => eprintln!("compacting the conversation failed, dropping its oldest messages instead: {e:#}"),
+        }
+    }
+    // shortcut: only the current question carries its images; earlier ones stay out to fit the context.
+    history.last_mut().expect("the question was just saved").images = images;
+    trim(&mut history, room);
     let (skill, mut prompt) = lair.skills.read().unwrap().apply(&history);
     if let Some(sys) = input.system.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
         prompt = with_system(&prompt, sys);
@@ -1053,8 +1074,10 @@ impl Step<'_> {
 /// The stored conversation as chat messages: tool steps become the call the model wrote and a
 /// `<tool_response>` user message; consecutive messages from one side are merged. Reasoning stays out,
 /// as chat templates expect.
-fn to_prompt(messages: &[Message]) -> Vec<Msg> {
-    let mut out: Vec<Msg> = Vec::new();
+/// After a compaction, the summary opens the history in place of the messages it covers.
+pub(crate) fn to_prompt(messages: &[Message]) -> Vec<Msg> {
+    let (summary, messages) = crate::compact::live(messages);
+    let mut out: Vec<Msg> = summary.map(|s| crate::compact::opening(s).to_vec()).unwrap_or_default();
     let mut push = |role: &str, content: String| match out.last_mut() {
         Some(last) if last.role == role => last.content = format!("{}\n{content}", last.content),
         _ => out.push(Msg { role: role.into(), content, ..Default::default() }),
@@ -1113,10 +1136,16 @@ fn elide(prompt: &mut [Msg], max_chars: usize) {
     }
 }
 
+fn chars(history: &[Msg]) -> usize {
+    history.iter().map(|m| m.content.chars().count()).sum()
+}
+
 fn trim(history: &mut Vec<Msg>, max_chars: usize) {
-    let mut size: usize = history.iter().map(|m| m.content.chars().count()).sum();
-    while history.len() > 1 && (size > max_chars || history[0].role != "user") {
-        size -= history.remove(0).content.chars().count();
+    let mut size = chars(history);
+    // A summary's opening exchange stays: it holds the user's requests.
+    let from = if history.len() > 3 && history[0].content.starts_with("<summary>") { 2 } else { 0 };
+    while history.len() > from + 1 && (size > max_chars || history[from].role != "user") {
+        size -= history.remove(from).content.chars().count();
     }
 }
 
@@ -1153,6 +1182,11 @@ mod tests {
         let mut h = vec![msg("user", "x".repeat(100).as_str())];
         trim(&mut h, 6);
         assert_eq!(h.len(), 1);
+        let mut h = crate::compact::opening("asked: x").to_vec();
+        h.extend([msg("user", "old"), msg("assistant", "b".repeat(50).as_str()), msg("user", "new")]);
+        trim(&mut h, 100);
+        let kept: Vec<&str> = h.iter().map(|m| m.content.as_str()).collect();
+        assert!(kept[0].contains("asked: x") && kept[2] == "new" && h.len() == 3, "the summary stays: {kept:?}");
     }
 
     #[test]
