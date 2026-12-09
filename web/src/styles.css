@@ -3649,3 +3649,30 @@ a.ref-chip {
 :root[dir="rtl"] { --dir: -1; }
 :root[dir="rtl"] .reasoning summary::before { transform: rotate(135deg); }
 :root[dir="rtl"] .reasoning[open] summary::before { transform: rotate(45deg) translate(1px, -1px); }
+
+/* The meter with its percent; as a button it compacts the conversation. */
+.context-meter:has(.context-pct) {
+  width: auto;
+  grid-auto-flow: column;
+  gap: 4px;
+  padding: 0 6px;
+}
+
+button.context-meter {
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+
+button.context-meter:hover,
+button.context-meter:focus-visible {
+  background: var(--line);
+}
+
+.context-pct {
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-muted);
+}

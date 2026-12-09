@@ -189,17 +189,37 @@ function ReasoningControl({ value, onChange }: { value: Effort; onChange: (e: Ef
   );
 }
 
-/** How full the context was after the last reply; hidden until a reply reports it. */
-export function ContextMeter({ used, size }: { used: number; size: number }) {
+/** How full the context was after the last reply, in percent; hidden until a reply reports it. With
+ * `onCompact`, clicking it summarizes older turns. */
+export function ContextMeter({ used, size, onCompact }: { used: number; size: number; onCompact?: () => void }) {
   if (!used || !size) return null;
   const share = Math.min(1, used / size);
-  const label = fmt(T.used, { used: thousands(used), size: thousands(size) });
-  return (
-    <span className={`context-meter${share > 0.8 ? " is-full" : ""}`} role="img" aria-label={label} title={label}>
+  const used_ = fmt(T.used, { used: thousands(used), size: thousands(size) });
+  const label = onCompact ? `${used_}. ${T.compact}` : used_;
+  const ring = (
+    <>
       <svg viewBox="0 0 20 20" aria-hidden>
         <circle cx="10" cy="10" r="8" />
         <circle cx="10" cy="10" r="8" pathLength="100" strokeDasharray={`${share * 100} 100`} />
       </svg>
+      <span className="context-pct" aria-hidden>
+        {contextPercent(used, size)}%
+      </span>
+    </>
+  );
+  const cls = `context-meter${share > 0.8 ? " is-full" : ""}`;
+  return onCompact ? (
+    <button type="button" className={cls} aria-label={label} title={label} onClick={onCompact}>
+      {ring}
+    </button>
+  ) : (
+    <span className={cls} role="img" aria-label={label} title={label}>
+      {ring}
     </span>
   );
+}
+
+/** Share of the context window in use, as a whole percent from 0 to 100. */
+export function contextPercent(used: number, size: number): number {
+  return size > 0 ? Math.min(100, Math.round((used / size) * 100)) : 0;
 }

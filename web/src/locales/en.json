@@ -18,6 +18,7 @@
     "openSidebar": "Open sidebar",
     "newChat": "New chat",
     "chose": "Auto chose {model}: {why}.",
+    "compacted": "Older turns were compacted into a summary.",
     "recalled": "Recalled from {source}",
     "undone": "Undid the agent's edits to {paths}.",
     "undoFailed": "Undo stopped: ",
@@ -135,6 +136,7 @@
     "reasoning": "Reasoning",
     "more": "Manage & download models…",
     "used": "{used} of {size} context tokens used",
+    "compact": "Compact context: summarize older turns",
     "autoHint": "lair picks per message: the biggest model that is fast right now, here or on your other machines"
   },
   "gate": {

@@ -18,6 +18,7 @@
     "openSidebar": "Buka bilah samping",
     "newChat": "Chat baru",
     "chose": "Auto memilih {model}: {why}.",
+    "compacted": "Giliran lama telah diringkas menjadi ringkasan.",
     "recalled": "Diingat dari {source}",
     "undone": "Perubahan agen di {paths} dibatalkan.",
     "undoFailed": "Pembatalan berhenti: ",
@@ -130,6 +131,7 @@
     "reasoning": "Penalaran",
     "more": "Kelola & unduh model…",
     "used": "{used} dari {size} token konteks terpakai",
+    "compact": "Ringkas konteks: rangkum giliran lama",
     "autoHint": "lair memilih per pesan: model terbesar yang cepat saat ini, di sini atau di mesin lainmu"
   },
   "gate": {

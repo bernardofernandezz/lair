@@ -18,6 +18,7 @@
     "openSidebar": "Seitenleiste öffnen",
     "newChat": "Neuer Chat",
     "chose": "Auto hat {model} gewählt: {why}.",
+    "compacted": "Ältere Runden wurden zu einer Zusammenfassung verdichtet.",
     "recalled": "Aus {source} erinnert",
     "undone": "Die Bearbeitungen des Agenten an {paths} wurden rückgängig gemacht.",
     "undoFailed": "Rückgängig machen gestoppt: ",
@@ -135,6 +136,7 @@
     "reasoning": "Reasoning",
     "more": "Modelle verwalten & herunterladen…",
     "used": "{used} von {size} Kontext-Tokens verwendet",
+    "compact": "Kontext verdichten: ältere Runden zusammenfassen",
     "autoHint": "lair wählt pro Nachricht: das größte Modell, das gerade schnell ist, hier oder auf deinen anderen Maschinen"
   },
   "gate": {

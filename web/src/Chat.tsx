@@ -274,6 +274,10 @@ export function Chat({
             case "recalled":
               setRecalled(e.data.notes);
               return;
+            case "compacted":
+              setTokens(e.data.tokens);
+              setNote(T.compacted);
+              return;
             case "done":
               setTokens(e.data.tokens ?? 0);
               if (e.data.model) setLast({ model: e.data.model, tps: e.data.tps ?? 0 });
@@ -310,6 +314,24 @@ export function Chat({
       setError(T.undoFailed + (e as Error).message);
     }
     refreshEdits();
+  }
+
+  /** The context meter's action: older turns become one summary, so the next reply has room. */
+  async function compact() {
+    if (!conv.current || busy) return;
+    setBusy(true);
+    try {
+      const r = await api.compact(conv.current);
+      if (r.compacted) {
+        setTokens(r.compacted.tokens);
+        setNote(T.compacted);
+      }
+    } catch (e) {
+      if (e instanceof AuthError) return onAuthLost();
+      setError(T.failed + (e as Error).message);
+    } finally {
+      setBusy(false);
+    }
   }
 
   /** `/escalate`: the last prompt again, on the biggest model there is, here or on a peer. */
@@ -369,7 +391,7 @@ export function Chat({
       onStop={() => abort.current?.abort()}
       tools={
         <>
-          <ContextMeter used={tokens} size={(answered ?? current).ctx ?? 0} />
+          <ContextMeter used={tokens} size={(answered ?? current).ctx ?? 0} onCompact={busy ? undefined : compact} />
           <ModelChip
             models={models}
             value={model}

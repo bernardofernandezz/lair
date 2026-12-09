@@ -18,6 +18,7 @@
     "openSidebar": "打开侧边栏",
     "newChat": "新对话",
     "chose": "Auto 选择了 {model}：{why}。",
+    "compacted": "较早的对话轮次已压缩为摘要。",
     "recalled": "从 {source} 回忆",
     "undone": "已撤销智能体对 {paths} 的修改。",
     "undoFailed": "撤销中断： ",
@@ -130,6 +131,7 @@
     "reasoning": "推理",
     "more": "管理并下载模型…",
     "used": "已使用 {used} / {size} 个上下文 token",
+    "compact": "压缩上下文：总结较早的对话轮次",
     "autoHint": "lair 逐条消息挑选：当下最快的最大的模型，无论是在本机还是你的其他机器上"
   },
   "gate": {

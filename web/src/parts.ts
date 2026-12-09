@@ -62,6 +62,8 @@ export function fromStored(messages: StoredMessage[]): Turn[] {
   let reply: AssistantTurn | null = null;
   let asked = 0;
   for (const m of messages) {
+    // A summary only shortens what the model reads; the messages it stands in for are shown as they were.
+    if (m.role === "summary") continue;
     if (m.role === "user") {
       reply = null;
       asked = m.created;
