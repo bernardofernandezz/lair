@@ -30,12 +30,14 @@ mod net;
 mod ollama_store;
 mod peers;
 mod project;
+mod remote;
 mod repomap;
 mod server;
 mod skills;
 mod speed;
 mod sse;
 mod store;
+mod tasks;
 mod tui;
 mod turn;
 mod update;
@@ -199,6 +201,20 @@ enum Cmd {
         #[arg(long)]
         trust: bool,
     },
+    /// Run an agent task in the background in its own git worktree, then review and apply its diff:
+    /// `lair task "<what to do>"` (`@machine …` runs it on another of your machines), `lair task list`,
+    /// `lair task show <id>`, `lair task apply <id>`, `lair task discard <id>`
+    Task {
+        #[arg(
+            trailing_var_arg = true,
+            allow_hyphen_values = true,
+            value_name = "PROMPT | list | show | apply | discard"
+        )]
+        args: Vec<String>,
+        /// The running `lair serve` (or `lair app`) that runs the task; without one it runs here
+        #[arg(long, env = "LAIR_URL", default_value = "http://127.0.0.1:8080")]
+        server: String,
+    },
     /// Show the most recent tools the agent ran, from <data>/audit.jsonl
     Audit {
         /// How many entries to show
@@ -262,6 +278,9 @@ struct TuiArgs {
     /// Every tool call is allowed (commands still run in the sandbox, files stay in the workspace)
     #[arg(short = 'p', long = "prompt", value_name = "TASK")]
     prompt: Option<String>,
+    /// Run this one background task here and wait for it (what `lair task` does when no server runs)
+    #[arg(long, hide = true, value_name = "TASK")]
+    task: Option<String>,
     /// Resume the most recent conversation
     #[arg(short = 'c', long = "continue", conflicts_with = "resume")]
     continue_last: bool,
@@ -304,6 +323,10 @@ struct ServeArgs {
     /// on every interface, and every other machine then needs the token or a pairing
     #[arg(long, env = "LAIR_LAN", value_parser = clap::builder::BoolishValueParser::new())]
     lan: bool,
+    /// Run agent tasks your other machines send (`lair task @this-machine …`, `/best`), in a
+    /// temporary folder with the command sandbox; only from machines this one already trusts
+    #[arg(long, env = "LAIR_ACCEPT_REMOTE_TASKS", value_parser = clap::builder::BoolishValueParser::new())]
+    accept_remote_tasks: bool,
     #[command(flatten)]
     network: NetworkArgs,
 }
@@ -519,6 +542,7 @@ async fn run_serve(mut args: ServeArgs, data: Option<PathBuf>, hf_token: Option<
         sandbox: args.sandbox,
         verify: args.verify,
         offline: egress::offline().then_some(true),
+        accept_remote_tasks: args.accept_remote_tasks.then_some(true),
         ..Config::default()
     }
     .validated()?;
@@ -704,6 +728,9 @@ async fn run_tui(mut args: TuiArgs, data: Option<PathBuf>, hf_token: Option<Stri
     if let Some(prompt) = args.prompt {
         return exec::run(lair, model, prompt, !args.no_agent, args.system).await;
     }
+    if let Some(task) = args.task {
+        return tasks::run_here(&lair, model, &task).await;
+    }
     let effort = lair.params().reasoning;
     let mode = if args.auto {
         tui::state::Mode::Auto
@@ -775,6 +802,16 @@ async fn run(cmd: Cmd, data: Option<PathBuf>, token: Option<String>) -> Result<(
         Cmd::Update => update::run().await,
         Cmd::Import { source, yes } => import::cli(source, yes, &util::ensure_dir(config::data_dir(data)?)?),
         Cmd::Hooks { trust } => import::hooks_cli(trust, &util::ensure_dir(config::data_dir(data)?)?),
+        Cmd::Task { args, server } => {
+            let data = config::data_dir(data)?;
+            import::open(&data);
+            let Some(prompt) = tasks::cli(&args, &server).await? else { return Ok(()) };
+            let Cli { cmd: Some(Cmd::Chat { mut tui, .. }), .. } = Cli::parse_from(["lair", "chat"]) else {
+                unreachable!("chat parses")
+            };
+            tui.task = Some(prompt);
+            run_tui(tui, Some(data), token).await
+        }
         Cmd::Audit { n, json } => {
             let path = audit::file(&config::data_dir(data)?);
             let (entries, now) = (audit::recent(&path, n)?, audit::now());

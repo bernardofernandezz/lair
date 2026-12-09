@@ -41,6 +41,9 @@ pub struct NodeInfo {
     /// Generations running or queued there; older nodes don't say.
     #[serde(default)]
     pub active: u32,
+    /// Takes tasks from the user's other machines now (see [`crate::remote`]); older nodes don't.
+    #[serde(default)]
+    pub tasks: bool,
 }
 
 /// What `GET /settings` says about Tailscale on this machine.
@@ -232,6 +235,11 @@ impl Peers {
         self.nodes.read().unwrap().iter().find(|n| n.info.name == node).map_or(0, |n| n.info.active)
     }
 
+    /// Whether `node` said it takes tasks from other machines.
+    pub fn takes_tasks(&self, node: &str) -> bool {
+        self.nodes.read().unwrap().iter().any(|n| n.info.name == node && n.info.tasks)
+    }
+
     /// Models on other nodes, named `model@node`.
     pub fn models(&self) -> Vec<ModelEntry> {
         self.nodes
@@ -402,6 +410,7 @@ mod tests {
             version: "0.1.0".into(),
             models: vec![ModelEntry { id: "qwen".into(), thinks: true, ..Default::default() }],
             active: 2,
+            tasks: false,
         };
         *p.nodes.write().unwrap() = vec![Node { info, base: "http://doom:8080".into(), secret: None }];
         assert_eq!(p.models()[0].id, "qwen@doom");
@@ -438,7 +447,13 @@ mod tests {
     #[test]
     fn paired_nodes_get_their_secret_and_others_dont() {
         let p = Peers::new(PathBuf::new(), 8080, reqwest::Client::new(), PathBuf::new());
-        let info = |name: &str| NodeInfo { name: name.into(), version: "1.0.0".into(), models: vec![], active: 0 };
+        let info = |name: &str| NodeInfo {
+            name: name.into(),
+            version: "1.0.0".into(),
+            models: vec![],
+            active: 0,
+            tasks: false,
+        };
         *p.nodes.write().unwrap() = vec![
             Node { info: info("desk"), base: "http://192.168.1.20:8080".into(), secret: Some("s3cret".into()) },
             Node { info: info("doom"), base: "http://doom:8080".into(), secret: None },

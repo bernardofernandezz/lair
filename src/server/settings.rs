@@ -3,7 +3,9 @@
 
 use std::sync::Arc;
 
-use axum::extract::State;
+use std::net::SocketAddr;
+
+use axum::extract::{ConnectInfo, State};
 use axum::http::StatusCode;
 use axum::routing::get;
 use axum::{Json, Router};
@@ -38,12 +40,21 @@ async fn read(State(s): S) -> ApiResult<Json<Value>> {
             "models": lair.models.local(),
             "cloud": lair.models.cloud.models(),
             "sandbox": crate::agent::sandbox::status(config.sandbox()),
+            "acceptRemoteTasks": config.accept_remote_tasks(),
         },
     })))
 }
 
 /// Changes some of what the UI saved; see [`crate::lair::Lair::save`].
-async fn write(State(s): S, Json(change): Json<Value>) -> ApiResult<StatusCode> {
+async fn write(
+    State(s): S,
+    ConnectInfo(from): ConnectInfo<SocketAddr>,
+    Json(change): Json<Value>,
+) -> ApiResult<StatusCode> {
+    // Another machine must not open this one to its tasks: only someone here turns that on.
+    if change.get("acceptRemoteTasks").is_some() {
+        super::tasks::here(from)?;
+    }
     s.lair.save(change).map_err(bad)?;
     Ok(StatusCode::NO_CONTENT)
 }

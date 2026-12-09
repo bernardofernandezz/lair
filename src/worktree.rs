@@ -186,7 +186,9 @@ pub async fn run(
 
 /// Stands in for the agent's turn in tests, which have no model: changes the files and returns the answer.
 #[cfg(test)]
-pub static FAKE_TURN: std::sync::Mutex<Option<fn(&Path) -> String>> = std::sync::Mutex::new(None);
+pub static FAKE_TURN: std::sync::Mutex<Option<Fake>> = std::sync::Mutex::new(None);
+#[cfg(test)]
+pub type Fake = fn(&Path) -> String;
 
 /// The agent's turn itself, every tool allowed: a throwaway worktree with nobody watching, like `/mode auto`.
 async fn turn_in(lair: &Arc<Lair>, ws: &Path, job: &Job, progress: &mut (impl FnMut(String) + Send)) -> Result<String> {
