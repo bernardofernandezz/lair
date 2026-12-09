@@ -1,5 +1,6 @@
 import { useState } from "react";
-import type { Edit, WorkspaceInfo } from "../api";
+import type { Change, Edit, WorkspaceInfo } from "../api";
+import { ChangesPanel } from "./ChangesPanel";
 import { ago, fmt, messages, num } from "../i18n";
 
 const T = messages("code");
@@ -13,13 +14,16 @@ type Props = {
   edits: Edit[];
   busy: boolean;
   onUndo: (n: number) => void;
+  /** Files this chat changed, before and now. */
+  files: Change[];
+  onRevert: (path: string) => Promise<void>;
   /** Narrow panels show the card only when asked. */
   open: boolean;
 };
 
 /** Code mode's project card: the workspace folder, its git branch and uncommitted changes, and the agent's
  *  file edits in this chat, each able to undo back to itself (`/timeline`, `/undo N`). */
-export function WorkspaceCard({ ws, edits, busy, onUndo, open }: Props) {
+export function WorkspaceCard({ ws, edits, busy, onUndo, files, onRevert, open }: Props) {
   const [copied, setCopied] = useState(false);
   if (!ws) return null;
   const copy = () =>
@@ -78,6 +82,7 @@ export function WorkspaceCard({ ws, edits, busy, onUndo, open }: Props) {
           </div>
         </>
       )}
+      <ChangesPanel files={files} busy={busy} onRevert={onRevert} />
       <div className="ws-edits">
         <p className="ws-head">
           {T.edits}

@@ -2051,6 +2051,274 @@ code {
   font-size: 12px;
 }
 
+.ws-edits li:has(> .ws-file) {
+  display: block;
+  padding: 0;
+}
+
+.ws-file {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  padding: 5px 4px;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.ws-file:hover:not(:disabled) {
+  background: var(--raised);
+}
+
+.ws-file:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+/* Diffs: tool cards and the Changes panel */
+
+.diff {
+  display: grid;
+  gap: 8px;
+  padding: 8px 10px 10px;
+  border-top: 1px solid var(--line);
+  background: var(--rail);
+}
+
+.diff-hunk {
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: var(--surface);
+}
+
+.diff-hunk.is-rejected {
+  opacity: 0.55;
+}
+
+.diff-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 30px;
+  padding: 2px 4px 2px 10px;
+  border-bottom: 1px solid var(--line);
+  color: var(--ink-muted);
+  font-size: 12px;
+}
+
+.diff-head code {
+  padding: 0;
+  background: none;
+  color: var(--accent);
+}
+
+.diff-head .hint {
+  margin: 0 6px;
+  font-size: 12px;
+}
+
+.diff-actions {
+  display: flex;
+  gap: 4px;
+}
+
+.diff-actions button {
+  padding: 2px 9px;
+  font-size: 12px;
+}
+
+.diff-body {
+  margin: 0;
+  overflow-x: auto;
+  font: 12.5px/1.55 var(--mono);
+  tab-size: 4;
+}
+
+.diff-line {
+  display: block;
+  min-width: max-content;
+  padding-inline-end: 12px;
+  color: var(--ink);
+  white-space: pre;
+}
+
+.diff-line.is-add {
+  background: color-mix(in srgb, var(--ok) 13%, transparent);
+}
+
+.diff-line.is-del {
+  background: color-mix(in srgb, var(--danger) 13%, transparent);
+}
+
+.diff-n {
+  display: inline-block;
+  width: 4ch;
+  padding-inline-end: 6px;
+  color: var(--faint);
+  text-align: end;
+  user-select: none;
+}
+
+.diff-sign {
+  display: inline-block;
+  width: 2ch;
+  color: var(--ink-muted);
+  text-align: center;
+  user-select: none;
+}
+
+.is-add > .diff-sign {
+  color: var(--ok);
+}
+
+.is-del > .diff-sign {
+  color: var(--danger);
+}
+
+.diff-more {
+  justify-self: start;
+  font-size: 12.5px;
+}
+
+.diff-note {
+  margin: 6px 10px 8px;
+  font-size: 12.5px;
+}
+
+.code-modal {
+  width: min(1040px, calc(100% - 32px));
+}
+
+.code-modal-title {
+  min-width: 0;
+  overflow: hidden;
+  font-family: var(--mono);
+  font-size: 15px !important;
+  font-weight: 600 !important;
+  letter-spacing: 0 !important;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.code-modal .diff {
+  margin-top: 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+}
+
+/* Opening a project folder */
+
+.folder-picker {
+  display: grid;
+  gap: 14px;
+  margin-top: 16px;
+}
+
+.folder-picker > .solid {
+  justify-self: start;
+}
+
+.folder-path {
+  display: grid;
+  gap: 6px;
+}
+
+.folder-path label {
+  color: var(--ink-muted);
+  font-size: 13px;
+}
+
+.folder-row {
+  display: flex;
+  gap: 8px;
+}
+
+.folder-row input {
+  flex: 1;
+  min-width: 0;
+  font-family: var(--mono);
+}
+
+.folder-recent {
+  display: grid;
+  gap: 2px;
+  margin: -8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.folder-recent .ws-file {
+  justify-content: start;
+}
+
+.folder-name {
+  flex: none;
+  font-weight: 600;
+}
+
+.folder-recent code {
+  min-width: 0;
+  overflow: hidden;
+  padding: 0;
+  background: none;
+  color: var(--ink-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.crumb-btn {
+  padding: 2px 6px;
+  margin: 0 -6px;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: none;
+  font: inherit;
+  cursor: pointer;
+}
+
+.crumb-btn:hover {
+  background: var(--raised);
+  color: var(--ink);
+}
+
+.hero-folder {
+  margin-inline-start: 10px;
+  padding: 1px 9px;
+  font-size: 12.5px;
+}
+
+.conv-group-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-inline-end: 2px;
+}
+
+.conv-group-row .icon-btn {
+  width: 24px;
+  height: 24px;
+}
+
+.hud-model {
+  max-width: 34ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hud-seg.is-warn {
+  color: var(--warn);
+}
+
 /* Reasoning trace */
 
 .reasoning {

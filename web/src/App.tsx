@@ -21,6 +21,7 @@ import { useStatus } from "./Hud";
 import { pressed, SHORTCUTS } from "./keys";
 import { applyTheme, load, loadTheme, save, type ThemePref } from "./storage";
 import { messages, useLocale } from "./i18n";
+import { FolderPicker, recentFolders } from "./agent/FolderPicker";
 
 const T = messages("app");
 
@@ -40,6 +41,9 @@ type Phase =
     };
 
 const idFromPath = () => /^\/c\/([^/]+)/.exec(location.pathname)?.[1] ?? null;
+
+/** `lair app <path>` opens the UI on `/?folder=<path>`: Code mode on that folder. Read once at startup. */
+const launched = new URLSearchParams(location.search).get("folder");
 
 const NEXT_THEME: Record<ThemePref, ThemePref> = { system: "dark", dark: "light", light: "system" };
 
@@ -176,7 +180,9 @@ function Workspace({
   const [visit, setVisit] = useState(0);
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [open, setOpen] = useState(() => innerWidth > 900 && load("sidebar") !== "closed");
-  const [mode, setMode] = useState<Mode>(() => (load("mode") === "code" ? "code" : "chat"));
+  const [mode, setMode] = useState<Mode>(() => (launched || load("mode") === "code" ? "code" : "chat"));
+  const [folder, setFolder] = useState<string | null>(() => launched || load("folder") || null);
+  const [picking, setPicking] = useState(false);
   const status = useStatus(api);
   const search = useRef<HTMLInputElement>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -195,6 +201,10 @@ function Workspace({
   useEffect(refresh, [refresh]);
   useEffect(() => save("sidebar", open ? "open" : "closed"), [open]);
   useEffect(() => save("mode", mode), [mode]);
+  useEffect(() => save("folder", folder ?? ""), [folder]);
+  useEffect(() => {
+    if (launched) history.replaceState(null, "", location.pathname);
+  }, []);
   useEffect(() => {
     if (location.hash === "#config") setSettingsOpen(true);
   }, []);
@@ -250,6 +260,18 @@ function Workspace({
     return () => removeEventListener("keydown", onKey);
   }, [go, switchMode]);
 
+  /** A new Code conversation in `path`. */
+  const openFolder = useCallback(
+    (path: string) => {
+      setPicking(false);
+      setFolder(path);
+      setMode("code");
+      go(null);
+    },
+    [go],
+  );
+  const recent = recentFolders(conversations, folder);
+
   const activeTitle = current ? conversations.find((c) => c.id === current)?.title || null : null;
 
   return (
@@ -272,7 +294,11 @@ function Workspace({
         mode={mode}
         onMode={switchMode}
         searchRef={search}
+        projects={recent}
+        onProject={openFolder}
+        onOpenFolder={() => setPicking(true)}
       />
+      {picking && <FolderPicker api={api} recent={recent} onPick={openFolder} onClose={() => setPicking(false)} />}
       <SettingsPanel
         api={api}
         open={settingsOpen}
@@ -309,6 +335,8 @@ function Workspace({
         onPrivacy={() => openSettings("privacy")}
         modelsKey={modelsKey}
         onMoreModels={() => openSettings("models")}
+        folder={folder}
+        onPickFolder={() => setPicking(true)}
       />
     </div>
   );

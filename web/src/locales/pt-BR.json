@@ -113,6 +113,50 @@
       "one": "{n} passo",
       "many": "{n} passos",
       "other": "{n} passos"
+    },
+    "openFolder": "Abrir uma pasta",
+    "changeFolder": "Trocar de pasta",
+    "tasks": {
+      "review": {
+        "label": "Revisar as mudanças",
+        "hint": "{arg} arquivos mudaram desde o último commit.",
+        "prompt": "Revise os {arg} arquivos alterados desde o último commit em busca de bugs, código arriscado e testes faltando."
+      },
+      "tests": {
+        "label": "Rodar {arg}",
+        "hint": "Rode os testes e corrija o que falhar.",
+        "prompt": "Rode {arg} e corrija o que falhar até passar."
+      },
+      "testsFind": {
+        "label": "Rodar os testes",
+        "hint": "Descubra como o projeto se testa, rode e corrija o que falhar.",
+        "prompt": "Descubra como este projeto roda os testes, rode-os e corrija o que falhar."
+      },
+      "todos": {
+        "label": "Resolver um TODO",
+        "hint": "O primeiro está em {arg}.",
+        "prompt": "Veja o comentário TODO ou FIXME em {arg}, faça o que ele pede e remova o comentário."
+      },
+      "readme": {
+        "label": "Escrever um README",
+        "hint": "Este projeto ainda não tem.",
+        "prompt": "Leia o projeto e escreva um README.md: o que ele faz e como instalar, rodar e testar."
+      },
+      "lint": {
+        "label": "Corrigir os avisos do lint",
+        "hint": "Rode {arg} e limpe o que ele apontar.",
+        "prompt": "Rode {arg} e corrija o que ele apontar."
+      },
+      "map": {
+        "label": "Mapear este projeto",
+        "hint": "Um tour pelas pastas, pontos de entrada e módulos principais.",
+        "prompt": "Leia os arquivos do workspace e explique como este projeto é estruturado: pontos de entrada, módulos principais e como se conectam."
+      },
+      "improve": {
+        "label": "Sugerir melhorias",
+        "hint": "Três mudanças concretas que valem a pena.",
+        "prompt": "Leia este projeto e sugira as três melhorias mais valiosas, cada uma com os arquivos que ela toca."
+      }
     }
   },
   "composer": {
@@ -177,7 +221,12 @@
     "escalate": "Modelo maior",
     "escalateHint": "Tenta a última pergunta de novo no maior modelo disponível, aqui ou num peer",
     "privacy": "O que saiu desta máquina; abre Privacidade",
-    "undoHintOne": "Reverte esta edição"
+    "undoHintOne": "Reverte esta edição",
+    "context": "ctx {pct}%",
+    "sandbox": "As ferramentas pedem permissão antes de rodar; sandbox: {mode}",
+    "ask": "agente · pergunta",
+    "chat": "chat",
+    "offline": "offline"
   },
   "modelTags": {
     "thinks": "Pensa",
@@ -610,5 +659,31 @@
     "copy": "Copiar",
     "copied": "Copiado",
     "code": "código"
+  },
+  "diff": {
+    "same": "Nenhuma mudança.",
+    "keep": "Manter",
+    "reject": "Desfazer trecho",
+    "kept": "Mantido",
+    "rejected": "Desfeito",
+    "showAll": "Mostrar o diff inteiro",
+    "fold": "Mostrar menos",
+    "binary": "Arquivo binário ou muito grande: sem diff.",
+    "binaryShort": "binário",
+    "fromCall": "Refeito a partir da chamada: o lair reiniciou desde então, então esta mudança não pode ser desfeita aqui.",
+    "changes": "Arquivos alterados",
+    "none": "Os arquivos que esta conversa alterar aparecem aqui com seus diffs.",
+    "revert": "Reverter arquivo",
+    "confirmRevert": "Voltar {path} para como estava antes desta conversa?"
+  },
+  "folder": {
+    "title": "Abrir uma pasta",
+    "browse": "Escolher uma pasta…",
+    "type": "Ou digite o caminho completo",
+    "typeNoDialog": "Digite o caminho completo da pasta",
+    "placeholder": "/home/voce/projeto",
+    "open": "Abrir",
+    "recent": "Recentes",
+    "projects": "Projetos"
   }
 }

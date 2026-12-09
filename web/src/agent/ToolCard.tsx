@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { ToolStep } from "../parts";
 import { domain, parseSources, type Source } from "./sources";
+import { FILE_TOOLS, FileDiff } from "./DiffView";
 import { fmt, messages } from "../i18n";
 
 const T = messages("toolCard");
@@ -24,6 +25,7 @@ export function ToolCard({ step, onDecide, undo, onUndo }: Props) {
   const detail = pending ? JSON.stringify(step.arguments, null, 2) : step.output;
   const results = !pending && step.name === "web_search" ? parseSources(step.output) : [];
   const page = !pending && step.name === "fetch_url" && step.status === "ok" ? readPage(step.output) : null;
+  const edited = FILE_TOOLS.has(step.name) && step.status === "ok";
 
   function decide(allow: boolean, always = false) {
     setDeciding(true);
@@ -32,14 +34,16 @@ export function ToolCard({ step, onDecide, undo, onUndo }: Props) {
 
   return (
     <div className={`tool is-${step.status}`} role={pending ? "group" : undefined} aria-label={pending ? T.awaiting : undefined}>
-      <details open={pending}>
+      <details open={pending || edited}>
         <summary>
           <span className="tool-dot" aria-hidden />
           <span className="tool-name">{LABEL[step.name] ?? step.label}</span>
           <code className="tool-subject">{step.subject}</code>
           <span className="tool-status">{STATUS[step.status]}</span>
         </summary>
-        {results.length > 0 ? (
+        {edited ? (
+          <FileDiff step={step} />
+        ) : results.length > 0 ? (
           <SearchResults results={results} />
         ) : page ? (
           <PageText {...page} />

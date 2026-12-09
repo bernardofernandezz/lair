@@ -103,6 +103,50 @@
     },
     "steps": {
       "other": "{n} 步"
+    },
+    "openFolder": "打开文件夹",
+    "changeFolder": "更换文件夹",
+    "tasks": {
+      "review": {
+        "label": "审查改动",
+        "hint": "自上次提交以来有 {arg} 个文件改动。",
+        "prompt": "审查自上次提交以来改动的 {arg} 个文件，找出 bug、有风险的代码和缺失的测试。"
+      },
+      "tests": {
+        "label": "运行 {arg}",
+        "hint": "运行测试并修复失败项。",
+        "prompt": "运行 {arg}，修复失败的地方直到通过。"
+      },
+      "testsFind": {
+        "label": "运行测试",
+        "hint": "找出项目的测试方式，运行并修复失败项。",
+        "prompt": "找出这个项目如何运行测试，运行它们并修复失败的地方。"
+      },
+      "todos": {
+        "label": "处理一个 TODO",
+        "hint": "第一个在 {arg}。",
+        "prompt": "查看 {arg} 处的 TODO 或 FIXME 注释，完成它要求的事并删除该注释。"
+      },
+      "readme": {
+        "label": "编写 README",
+        "hint": "这个项目还没有。",
+        "prompt": "阅读项目并编写 README.md：它做什么，如何安装、运行和测试。"
+      },
+      "lint": {
+        "label": "修复 lint 警告",
+        "hint": "运行 {arg} 并清理它报告的问题。",
+        "prompt": "运行 {arg} 并修复它报告的问题。"
+      },
+      "map": {
+        "label": "梳理这个项目",
+        "hint": "了解文件夹、入口和主要模块。",
+        "prompt": "阅读工作区中的文件，解释这个项目的结构：入口、主要模块以及它们如何关联。"
+      },
+      "improve": {
+        "label": "提出改进建议",
+        "hint": "接下来值得做的三项具体改动。",
+        "prompt": "阅读这个项目，提出三项最有价值的改进，并列出每项涉及的文件。"
+      }
     }
   },
   "composer": {
@@ -161,7 +205,12 @@
     "escalate": "更大的模型",
     "escalateHint": "在本机或对等节点上，用可用的最大模型重试上一条提问",
     "privacy": "哪些内容离开了本机；打开隐私",
-    "undoHintOne": "撤销此修改"
+    "undoHintOne": "撤销此修改",
+    "context": "上下文 {pct}%",
+    "sandbox": "工具运行前会先询问；沙箱：{mode}",
+    "ask": "智能体 · 询问",
+    "chat": "聊天",
+    "offline": "离线"
   },
   "modelTags": {
     "thinks": "会思考",
@@ -582,5 +631,31 @@
     "copy": "复制",
     "copied": "已复制",
     "code": "代码"
+  },
+  "diff": {
+    "same": "没有改动。",
+    "keep": "保留",
+    "reject": "撤销此块",
+    "kept": "已保留",
+    "rejected": "已撤销",
+    "showAll": "显示完整 diff",
+    "fold": "收起",
+    "binary": "二进制或过大的文件：不显示 diff。",
+    "binaryShort": "二进制",
+    "fromCall": "根据工具调用重建：lair 此后已重启，因此无法在此撤销这项改动。",
+    "changes": "改动的文件",
+    "none": "此会话改动的文件会连同 diff 显示在这里。",
+    "revert": "还原文件",
+    "confirmRevert": "将 {path} 恢复到此会话改动之前的样子？"
+  },
+  "folder": {
+    "title": "打开文件夹",
+    "browse": "选择文件夹…",
+    "type": "或输入完整路径",
+    "typeNoDialog": "输入文件夹的完整路径",
+    "placeholder": "/home/you/project",
+    "open": "打开",
+    "recent": "最近",
+    "projects": "项目"
   }
 }

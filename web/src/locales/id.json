@@ -103,6 +103,50 @@
     },
     "steps": {
       "other": "{n} langkah"
+    },
+    "openFolder": "Buka folder",
+    "changeFolder": "Ganti folder",
+    "tasks": {
+      "review": {
+        "label": "Tinjau perubahan",
+        "hint": "{arg} file berubah sejak commit terakhir.",
+        "prompt": "Tinjau {arg} file yang berubah sejak commit terakhir untuk mencari bug, kode berisiko, dan tes yang kurang."
+      },
+      "tests": {
+        "label": "Jalankan {arg}",
+        "hint": "Jalankan tes dan perbaiki yang gagal.",
+        "prompt": "Jalankan {arg}, lalu perbaiki yang gagal sampai lolos."
+      },
+      "testsFind": {
+        "label": "Jalankan tes",
+        "hint": "Cari cara proyek ini dites, jalankan, dan perbaiki yang gagal.",
+        "prompt": "Cari tahu cara proyek ini menjalankan tesnya, jalankan, dan perbaiki yang gagal."
+      },
+      "todos": {
+        "label": "Selesaikan TODO",
+        "hint": "Yang pertama ada di {arg}.",
+        "prompt": "Lihat komentar TODO atau FIXME di {arg}, kerjakan yang diminta, lalu hapus komentarnya."
+      },
+      "readme": {
+        "label": "Tulis README",
+        "hint": "Proyek ini belum punya.",
+        "prompt": "Baca proyek ini dan tulis README.md: apa fungsinya dan cara memasang, menjalankan, dan mengetesnya."
+      },
+      "lint": {
+        "label": "Perbaiki peringatan lint",
+        "hint": "Jalankan {arg} dan bereskan yang dilaporkan.",
+        "prompt": "Jalankan {arg} dan perbaiki yang dilaporkan."
+      },
+      "map": {
+        "label": "Petakan proyek ini",
+        "hint": "Tur folder, titik masuk, dan modul utama.",
+        "prompt": "Baca file di workspace dan jelaskan struktur proyek ini: titik masuk, modul utama, dan cara keduanya terhubung."
+      },
+      "improve": {
+        "label": "Sarankan perbaikan",
+        "hint": "Tiga perubahan konkret yang layak dikerjakan.",
+        "prompt": "Baca proyek ini dan sarankan tiga perbaikan paling berharga, masing-masing dengan file yang disentuhnya."
+      }
     }
   },
   "composer": {
@@ -161,7 +205,12 @@
     "escalate": "Model lebih besar",
     "escalateHint": "Coba ulang prompt terakhir di model terbesar yang tersedia, di sini atau di peer",
     "privacy": "Apa yang keluar dari mesin ini; buka Privasi",
-    "undoHintOne": "Mengembalikan edit ini"
+    "undoHintOne": "Mengembalikan edit ini",
+    "context": "ctx {pct}%",
+    "sandbox": "Alat bertanya sebelum berjalan; sandbox: {mode}",
+    "ask": "agen · bertanya",
+    "chat": "obrolan",
+    "offline": "luring"
   },
   "modelTags": {
     "thinks": "Berpikir",
@@ -582,5 +631,31 @@
     "copy": "Salin",
     "copied": "Disalin",
     "code": "kode"
+  },
+  "diff": {
+    "same": "Tidak ada perubahan.",
+    "keep": "Simpan",
+    "reject": "Batalkan bagian",
+    "kept": "Disimpan",
+    "rejected": "Dibatalkan",
+    "showAll": "Tampilkan seluruh diff",
+    "fold": "Tampilkan lebih sedikit",
+    "binary": "File biner atau terlalu besar: diff tidak ditampilkan.",
+    "binaryShort": "biner",
+    "fromCall": "Dibangun ulang dari panggilan alat: lair sudah dimulai ulang sejak itu, jadi perubahan ini tidak bisa dibatalkan di sini.",
+    "changes": "File yang berubah",
+    "none": "File yang diubah utas ini muncul di sini beserta diff-nya.",
+    "revert": "Kembalikan file",
+    "confirmRevert": "Kembalikan {path} seperti sebelum diubah utas ini?"
+  },
+  "folder": {
+    "title": "Buka folder",
+    "browse": "Pilih folder…",
+    "type": "Atau ketik path lengkapnya",
+    "typeNoDialog": "Ketik path lengkap folder",
+    "placeholder": "/home/kamu/proyek",
+    "open": "Buka",
+    "recent": "Terbaru",
+    "projects": "Proyek"
   }
 }
