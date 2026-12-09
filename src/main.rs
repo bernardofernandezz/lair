@@ -40,6 +40,7 @@ mod tui;
 mod turn;
 mod update;
 mod util;
+mod worktree;
 
 use std::io::IsTerminal;
 use std::net::IpAddr;
