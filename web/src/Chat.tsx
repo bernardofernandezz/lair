@@ -19,6 +19,8 @@ import {
 } from "./api";
 import { folderOf, WorkspaceCard } from "./agent/WorkspaceCard";
 import { ChangesContext, rejection, type Changes } from "./agent/DiffView";
+import { isAgentMode, ModeSwitch, type AgentMode } from "./agent/ModeSwitch";
+import { TasksPanel } from "./agent/TasksPanel";
 import { Composer, type Pending } from "./Composer";
 import { ContextMeter, ModelChip } from "./Controls";
 import { Hud } from "./Hud";
@@ -32,6 +34,10 @@ import { fmt, messages } from "./i18n";
 
 const T = messages("chat");
 const C = messages("code");
+const K = messages("tasks");
+
+/** What the model reads when the user approves its plan; the plan itself is the turn before. */
+const APPROVED = "The plan is approved. Carry it out now, step by step, marking each step done with update_plan.";
 
 export type Mode = "chat" | "code";
 
@@ -163,6 +169,13 @@ export function Chat({
     return isEffort(saved) ? saved : null;
   });
   const agent = mode === "code";
+  const [agentMode, setAgentMode] = useState<AgentMode>(() => {
+    const saved = load("agentMode");
+    return isAgentMode(saved) ? saved : "agent";
+  });
+  // A plan-mode turn ended with a plan the user can approve.
+  const [planReady, setPlanReady] = useState(false);
+  const [tasksOpen, setTasksOpen] = useState(false);
   const [ws, setWs] = useState<WorkspaceInfo | null>(null);
   const [cardOpen, setCardOpen] = useState(false);
   const [turns, setTurns] = useState<Turn[]>([]);
@@ -224,6 +237,7 @@ export function Chat({
     if (modelsKey) api.models().then(setModels, () => {});
   }, [api, modelsKey]);
   useEffect(() => save("effort", effort ?? ""), [effort]);
+  useEffect(() => save("agentMode", agentMode), [agentMode]);
 
   useEffect(() => {
     if (!conversationId) return;
@@ -244,8 +258,11 @@ export function Chat({
     if (el && pinned.current) el.scrollTop = el.scrollHeight;
   }, [turns]);
 
-  async function send(text: string, refs: Ref[], files: Pending[], using = model) {
+  async function send(text: string, refs: Ref[], files: Pending[], using = model, as = agentMode) {
     if (busy) return;
+    const planning = agent && as === "plan";
+    let finished = false;
+    setPlanReady(false);
     const ctl = new AbortController();
     abort.current = ctl;
     pinned.current = true;
@@ -283,7 +300,7 @@ export function Chat({
       const sig = signal.current;
       await api.turn(
         conv.current,
-        { content: text, refs: refs.map((r) => r.id), model: using, effort: effort ?? undefined, agent, attachments },
+        { content: text, refs: refs.map((r) => r.id), model: using, effort: effort ?? undefined, agent, plan: planning, attachments },
         ctl.signal,
         (e) => {
           switch (e.event) {
@@ -300,10 +317,14 @@ export function Chat({
               addText(reply, e.data.text);
               token(sig, false);
               break;
-            case "tool_call":
-              addCall(reply, e.data, e.data.needs_approval);
-              toolStarted(sig, e.data.needs_approval);
+            case "tool_call": {
+              // Auto mode answers for the user; the server may not be waiting yet, so it tries again briefly.
+              const waits = e.data.needs_approval && !(agent && as === "auto");
+              if (e.data.needs_approval && !waits) approveSoon(e.data.id);
+              addCall(reply, e.data, waits);
+              toolStarted(sig, waits);
               break;
+            }
             case "tool_result":
               reply.workMs = performance.now() - started;
               setResult(reply, e.data);
@@ -323,6 +344,7 @@ export function Chat({
               setNote(T.compacted);
               return;
             case "done":
+              finished = true;
               setTokens(e.data.tokens ?? 0);
               if (e.data.model) setLast({ model: e.data.model, tps: e.data.tps ?? 0 });
               reply.workMs = performance.now() - started;
@@ -340,11 +362,32 @@ export function Chat({
     } finally {
       settle(signal.current);
       setBusy(false);
+      if (planning && finished && alive.current) setPlanReady(true);
       abort.current = null;
       onTurnEnd();
       refreshEdits();
       api.models().then(setModels, () => {});
     }
+  }
+
+  function approveSoon(id: string, tries = 20) {
+    api.approve(id, { allow: true }).catch(() => tries > 0 && setTimeout(() => approveSoon(id, tries - 1), 50));
+  }
+
+  /** Approve plan: from now on the agent acts, starting with the plan it just made. */
+  function approvePlan() {
+    setAgentMode("agent");
+    setPlanReady(false);
+    send(APPROVED, [], [], model, "agent");
+  }
+
+  /** Runs the draft as a background task on this conversation's folder; the Tasks panel follows it. */
+  function runInBackground(text: string) {
+    setError(null);
+    api.startTask({ prompt: text, folder: ws?.path, model, effort: effort ?? undefined }).then(
+      () => (setNote(K.started), setTasksOpen(true)),
+      (e) => setError((e as Error).message),
+    );
   }
 
   /** `/undo N`: reverts the agent's last `n` file edits in this chat, newest first. */
@@ -457,8 +500,10 @@ export function Chat({
       fileTypes={fileTypes}
       onType={() => typed(signal.current)}
       onStop={() => abort.current?.abort()}
+      onBackground={agent ? runInBackground : undefined}
       tools={
         <>
+          {agent && <ModeSwitch value={agentMode} onChange={setAgentMode} disabled={busy} />}
           <ContextMeter used={tokens} size={(answered ?? current).ctx ?? 0} onCompact={busy ? undefined : compact} />
           <ModelChip
             models={models}
@@ -523,6 +568,14 @@ export function Chat({
             </nav>
           )}
         </div>
+        {agent && (
+          <button type="button" className="icon-btn tasks-toggle" aria-label={K.tasks} title={K.tasks} onClick={() => setTasksOpen(true)}>
+            <svg viewBox="0 0 24 24" aria-hidden>
+              <path d="M9 6h11M9 12h11M9 18h11M4 6l1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2" />
+            </svg>
+          </button>
+        )}
+        {tasksOpen && <TasksPanel api={api} onClose={() => setTasksOpen(false)} onApplied={refreshEdits} />}
         {agent && ws && (
           <button
             type="button"
@@ -568,6 +621,14 @@ export function Chat({
               grouped={agent}
             />
             {note && <p className="hint turn-note">{note}</p>}
+            {planReady && !busy && (
+              <div className="plan-ready" role="status">
+                <span className="hint">{K.planReady}</span>
+                <button type="button" title={K.approveHint} onClick={approvePlan}>
+                  {K.approve}
+                </button>
+              </div>
+            )}
             {route && <p className="hint turn-note">{fmt(route.step ? T.routed : T.chose, { model: nameOf(route.id), why: route.why })}</p>}
             {recalled.length > 0 && (
               <p className="hint turn-note" title={recalled.map((n) => n.text).join("\n\n")}>
@@ -585,6 +646,7 @@ export function Chat({
               tps={last?.tps ?? 0}
               busy={busy}
               agent={agent}
+              agentMode={agentMode}
               context={ctxSize ? (tokens / ctxSize) * 100 : 0}
               onEscalate={lastPrompt && escalate}
               onPrivacy={onPrivacy}

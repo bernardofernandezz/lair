@@ -707,5 +707,37 @@
     "open": "Buka",
     "recent": "Terbaru",
     "projects": "Proyek"
+  },
+  "tasks": {
+    "mode": "Mode agen",
+    "plan": "Rencana",
+    "agent": "Agen",
+    "auto": "Otomatis",
+    "planHint": "Hanya baca: agen melihat-lihat dan mengusulkan rencana untuk Anda setujui",
+    "agentHint": "Bertanya sebelum mengubah file atau menjalankan perintah",
+    "autoHint": "Menjalankan setiap alat tanpa bertanya",
+    "approve": "Setujui rencana",
+    "approveHint": "Beralih ke Agen dan jalankan rencananya",
+    "planReady": "Rencana siap.",
+    "background": "Jalankan di latar belakang",
+    "backgroundHint": "Jalankan sebagai tugas latar belakang di salinan proyeknya sendiri; awali dengan @mesin untuk menjalankannya di sana",
+    "started": "Tugas dimulai di latar belakang.",
+    "tasks": "Tugas",
+    "none": "Belum ada tugas. Tulis satu di kotak tulis lalu pilih Jalankan di latar belakang.",
+    "on": "di {machine}",
+    "apply": "Terapkan",
+    "discard": "Buang",
+    "acceptRemote": "Terima tugas dari mesin saya yang lain",
+    "acceptRemoteHint": "Mesin tepercaya Anda dapat menjalankan tugas agen di sini, masing-masing di folder sementara dengan sandbox perintah. Hanya mesin ini yang dapat menyalakannya.",
+    "acceptSaved": "Tersimpan.",
+    "status": {
+      "running": "berjalan",
+      "done": "selesai",
+      "failed": "gagal",
+      "applied": "diterapkan",
+      "interrupted": "terputus"
+    },
+    "hudPlan": "agen · rencana",
+    "hudAuto": "agen · otomatis"
   }
 }

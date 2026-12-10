@@ -11,6 +11,7 @@ import { ago, bytes as size, fmt, LOCALES, messages, setLocale, type Locale } fr
 import { langOf, loadLang, save as saveKey, type LangPref } from "../storage";
 
 const T = messages("settings");
+const K = messages("tasks");
 
 export type Tab = "general" | "models" | "tailnet" | "skills" | "privacy" | "system";
 type Props = {
@@ -402,6 +403,18 @@ function Tailnet({ st, save }: { st: Settings; save: Save }) {
               ? T.trustOn
               : T.trustOff}
           </span>
+        </span>
+      </label>
+      <label className="set-toggle">
+        <input
+          type="checkbox"
+          checked={st.system.acceptRemoteTasks}
+          disabled={locked(st, "acceptRemoteTasks")}
+          onChange={(e) => save({ acceptRemoteTasks: e.currentTarget.checked }, K.acceptSaved)}
+        />
+        <span>
+          <strong>{K.acceptRemote}</strong>
+          <span className="hint">{K.acceptRemoteHint}</span>
         </span>
       </label>
       <form

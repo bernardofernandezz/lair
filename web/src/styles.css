@@ -3974,3 +3974,101 @@ button.context-meter:focus-visible {
   font-variant-numeric: tabular-nums;
   color: var(--ink-muted);
 }
+
+/* Agent mode switch, plan approval and background tasks */
+
+.agent-mode button {
+  padding: 4px 9px;
+  font-size: 12px;
+}
+
+.agent-mode[data-mode="plan"] button[aria-checked="true"] {
+  color: var(--accent);
+}
+
+.agent-mode[data-mode="auto"] button[aria-checked="true"] {
+  color: var(--warn);
+}
+
+.tasks-toggle {
+  margin-inline-start: auto;
+}
+
+.plan-ready {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin: 8px 0;
+}
+
+.task-list {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.task-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+}
+
+.task-row.is-on {
+  background: var(--raised);
+}
+
+.task-prompt {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-align: start;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.task-status {
+  flex: none;
+  color: var(--ink-muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.task-status.is-running {
+  color: var(--accent);
+}
+
+.task-status.is-done,
+.task-status.is-applied {
+  color: var(--ok);
+}
+
+.task-status.is-failed,
+.task-status.is-interrupted {
+  color: var(--danger);
+}
+
+.task-detail {
+  display: grid;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.task-tail {
+  max-height: 12em;
+  margin: 0;
+  padding: 8px 10px;
+  overflow: auto;
+  border-radius: var(--r-md);
+  background: var(--bg);
+  font-size: 12px;
+  white-space: pre-wrap;
+}
+
+.task-answer {
+  margin: 0;
+  white-space: pre-wrap;
+}

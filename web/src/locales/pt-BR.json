@@ -737,5 +737,37 @@
     "open": "Abrir",
     "recent": "Recentes",
     "projects": "Projetos"
+  },
+  "tasks": {
+    "mode": "Modo do agente",
+    "plan": "Planejar",
+    "agent": "Agente",
+    "auto": "Auto",
+    "planHint": "Somente leitura: o agente explora e propõe um plano para você aprovar",
+    "agentHint": "Pergunta antes de alterar arquivos ou executar comandos",
+    "autoHint": "Executa todas as ferramentas sem perguntar",
+    "approve": "Aprovar plano",
+    "approveHint": "Mudar para Agente e executar o plano",
+    "planReady": "O plano está pronto.",
+    "background": "Executar em segundo plano",
+    "backgroundHint": "Executar como tarefa em segundo plano numa cópia própria do projeto; comece com @máquina para executá-la lá",
+    "started": "Tarefa iniciada em segundo plano.",
+    "tasks": "Tarefas",
+    "none": "Nenhuma tarefa ainda. Escreva uma na caixa e escolha Executar em segundo plano.",
+    "on": "em {machine}",
+    "apply": "Aplicar",
+    "discard": "Descartar",
+    "acceptRemote": "Aceitar tarefas das minhas outras máquinas",
+    "acceptRemoteHint": "Suas máquinas confiáveis podem executar tarefas do agente aqui, cada uma numa pasta temporária com o sandbox de comandos. Só esta máquina pode ativar isso.",
+    "acceptSaved": "Salvo.",
+    "status": {
+      "running": "executando",
+      "done": "concluída",
+      "failed": "falhou",
+      "applied": "aplicada",
+      "interrupted": "interrompida"
+    },
+    "hudPlan": "agente · planejar",
+    "hudAuto": "agente · auto"
   }
 }

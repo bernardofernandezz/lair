@@ -99,3 +99,36 @@ export function stat(hunks: Hunk[]) {
   for (const h of hunks) for (const l of h.lines) l.kind === "+" ? added++ : l.kind === "-" && removed++;
   return { added, removed };
 }
+
+/** A file in a unified diff as git writes it (`git diff`): its path and hunks. Binary files have no hunks. */
+export type FilePatch = { path: string; hunks: Hunk[] };
+
+/** Reads `git diff` output into files and hunks, counting each hunk's lines so content like `--- x` stays content. */
+export function parsePatch(text: string): FilePatch[] {
+  const files: FilePatch[] = [];
+  const rows = text.split("\n");
+  for (let i = 0; i < rows.length; i++) {
+    const row = rows[i];
+    if (row.startsWith("diff --git ")) {
+      files.push({ path: row.slice(row.lastIndexOf(" b/") + 3), hunks: [] });
+      continue;
+    }
+    const head = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/.exec(row);
+    const file = files[files.length - 1];
+    if (!head || !file) continue;
+    let [oldLeft, newLeft] = [Number(head[2] ?? 1), Number(head[4] ?? 1)];
+    let [old, nu] = [Number(head[1]), Number(head[3])];
+    const hunk: Hunk = { oldStart: Math.max(0, old - 1), newStart: Math.max(0, nu - 1), lines: [] };
+    while ((oldLeft > 0 || newLeft > 0) && i + 1 < rows.length) {
+      const line = rows[++i];
+      if (line.startsWith("\\")) continue; // "\ No newline at end of file"
+      const kind = line[0] === "+" || line[0] === "-" ? line[0] : " ";
+      const text = line.slice(1);
+      if (kind === "+") hunk.lines.push({ kind, text, new: nu++ }), newLeft--;
+      else if (kind === "-") hunk.lines.push({ kind, text, old: old++ }), oldLeft--;
+      else hunk.lines.push({ kind, text, old: old++, new: nu++ }), oldLeft--, newLeft--;
+    }
+    file.hunks.push(hunk);
+  }
+  return files;
+}

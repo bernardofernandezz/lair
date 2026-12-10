@@ -722,5 +722,37 @@
     "open": "Öffnen",
     "recent": "Zuletzt",
     "projects": "Projekte"
+  },
+  "tasks": {
+    "mode": "Agentenmodus",
+    "plan": "Planen",
+    "agent": "Agent",
+    "auto": "Auto",
+    "planHint": "Nur lesen: Der Agent sieht sich um und schlägt einen Plan zur Freigabe vor",
+    "agentHint": "Fragt, bevor er Dateien ändert oder Befehle ausführt",
+    "autoHint": "Führt jedes Werkzeug ohne Nachfrage aus",
+    "approve": "Plan freigeben",
+    "approveHint": "Zu Agent wechseln und den Plan ausführen",
+    "planReady": "Der Plan steht.",
+    "background": "Im Hintergrund ausführen",
+    "backgroundHint": "Als Hintergrundaufgabe in einer eigenen Kopie des Projekts ausführen; mit @Rechner davor läuft sie dort",
+    "started": "Aufgabe im Hintergrund gestartet.",
+    "tasks": "Aufgaben",
+    "none": "Noch keine Aufgaben. Schreib eine in das Eingabefeld und wähle Im Hintergrund ausführen.",
+    "on": "auf {machine}",
+    "apply": "Übernehmen",
+    "discard": "Verwerfen",
+    "acceptRemote": "Aufgaben von meinen anderen Rechnern annehmen",
+    "acceptRemoteHint": "Deine vertrauenswürdigen Rechner können hier Agentenaufgaben ausführen, jede in einem temporären Ordner mit der Befehls-Sandbox. Nur dieser Rechner kann das einschalten.",
+    "acceptSaved": "Gespeichert.",
+    "status": {
+      "running": "läuft",
+      "done": "fertig",
+      "failed": "fehlgeschlagen",
+      "applied": "übernommen",
+      "interrupted": "unterbrochen"
+    },
+    "hudPlan": "Agent · planen",
+    "hudAuto": "Agent · auto"
   }
 }

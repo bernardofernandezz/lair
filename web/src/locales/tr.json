@@ -722,5 +722,37 @@
     "open": "Aç",
     "recent": "Son",
     "projects": "Projeler"
+  },
+  "tasks": {
+    "mode": "Ajan modu",
+    "plan": "Plan",
+    "agent": "Ajan",
+    "auto": "Otomatik",
+    "planHint": "Salt okunur: ajan etrafa bakar ve onaylaman için bir plan önerir",
+    "agentHint": "Dosyaları değiştirmeden veya komut çalıştırmadan önce sorar",
+    "autoHint": "Her aracı sormadan çalıştırır",
+    "approve": "Planı onayla",
+    "approveHint": "Ajan moduna geç ve planı uygula",
+    "planReady": "Plan hazır.",
+    "background": "Arka planda çalıştır",
+    "backgroundHint": "Projenin kendi kopyasında arka plan görevi olarak çalıştır; orada çalışması için @makine ile başlat",
+    "started": "Görev arka planda başlatıldı.",
+    "tasks": "Görevler",
+    "none": "Henüz görev yok. Kutuya bir görev yaz ve Arka planda çalıştır'ı seç.",
+    "on": "{machine} üzerinde",
+    "apply": "Uygula",
+    "discard": "At",
+    "acceptRemote": "Diğer makinelerimden görev kabul et",
+    "acceptRemoteHint": "Güvendiğin makineler burada ajan görevleri çalıştırabilir; her biri komut korumalı alanıyla geçici bir klasörde. Bunu yalnızca bu makine açabilir.",
+    "acceptSaved": "Kaydedildi.",
+    "status": {
+      "running": "çalışıyor",
+      "done": "bitti",
+      "failed": "başarısız",
+      "applied": "uygulandı",
+      "interrupted": "yarıda kaldı"
+    },
+    "hudPlan": "ajan · plan",
+    "hudAuto": "ajan · otomatik"
   }
 }
