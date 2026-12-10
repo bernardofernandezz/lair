@@ -25,7 +25,7 @@ A task is one agent run, unattended, in its own throwaway git worktree. It start
 
 **Where tasks run.** A task belongs to the lair server when one runs (`lair serve` or `lair app`), so it keeps going after the TUI or the command that started it ends. The TUI and `lair task` hand new tasks to the server at `LAIR_URL` (default `http://127.0.0.1:8080`). When no server answers, the task runs in the TUI, which must stay open until it finishes, or in `lair task`, which waits for it. Either way, every process reads the same records in `<data>/tasks/<id>/`: `task.json`, the `log` of its steps, and the `patch` it left. A task whose process died shows as *interrupted*.
 
-Tasks run like `/best` attempts: every tool is allowed inside the worktree, and commands still run in the sandbox. When a task finishes, lair shows a desktop notification (`notify-send` on Linux, `osascript` on macOS, a toast on Windows).
+Tasks run like `/best` attempts: every tool is allowed inside the worktree, and commands still run in the sandbox. Servers the agent started there, and the language servers for that worktree, stop when the task ends. When a task finishes, lair shows a desktop notification (`notify-send` on Linux, `osascript` on macOS, a toast on Windows).
 
 **Apply** applies the patch only if all of it applies cleanly to your checkout as it is now. Otherwise it refuses, changes nothing, and names the files that clash.
 

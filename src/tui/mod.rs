@@ -301,6 +301,7 @@ async fn run_inner(lair: Arc<Lair>, opts: TuiOpts) -> Result<()> {
     drop(_guard);
     // Avoid waiting for a detached llama.cpp `spawn_blocking` load/decode thread on runtime shutdown.
     if was_blocking {
+        crate::agent::process::stop_all();
         std::process::exit(0);
     }
     Ok(())
@@ -1157,7 +1158,7 @@ fn run_shell(command: String, app: &mut App, lair: &Arc<Lair>, bg_tx: &mpsc::Unb
     app.push_notice("!", format!("$ {command}"), MUTED);
     let (ws, tx) = (lair.workspace.clone(), bg_tx.clone());
     tokio::spawn(async move {
-        let ran = tools::run_command_with(&ws, &command, crate::agent::sandbox::SandboxMode::Off).await;
+        let ran = tools::run_command_with(&ws, &command, None).await;
         let output = ran.map(tools::shorten).unwrap_or_else(|e| format!("{e:#}"));
         let _ = tx.send(BgEvent::Shell { command, output });
     });

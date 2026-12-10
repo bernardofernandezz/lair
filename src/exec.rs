@@ -4,7 +4,7 @@
 //! in Claude Code's `-p` shapes plus the turn's receipt (see docs/receipts.md).
 //!
 //! Exit code: 1 when the turn errored or its receipt's verdict is `failing`, else 0 (also when nothing
-//! could verify the work: the receipt says so).
+//! could verify the work: the receipt says so); 130 or 143 when Ctrl+C or SIGTERM ended it.
 
 use std::io::Write;
 use std::sync::Arc;
@@ -64,7 +64,17 @@ pub async fn run(
         out.line(json!({ "type": "system", "subtype": "init", "session_id": conv, "model": model, "cwd": cwd, "tools": tools }));
     }
     let (mut failed, mut answer, mut receipt, mut done) = (None, String::new(), None, None);
-    while let Some(event) = rx.recv().await {
+    let mut stopped = std::pin::pin!(stopped());
+    loop {
+        let event = tokio::select! {
+            event = rx.recv() => event,
+            // Commands run in process groups of their own, so the signal that ends lair doesn't reach them.
+            code = &mut stopped => {
+                crate::agent::process::stop_all();
+                std::process::exit(code)
+            }
+        };
+        let Some(event) = event else { break };
         match event {
             Out::Answer { text } => {
                 answer.push_str(&text);
@@ -125,6 +135,14 @@ pub async fn run(
         std::process::exit(1);
     }
     Ok(())
+}
+
+/// Resolves when the user or the system asks lair to end, with the exit code that says which.
+async fn stopped() -> i32 {
+    tokio::select! {
+        _ = tokio::signal::ctrl_c() => 130,
+        _ = crate::server::terminated() => 143,
+    }
 }
 
 struct Ended<'a> {

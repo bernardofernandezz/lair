@@ -228,13 +228,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_task_runs_on_another_server_and_only_its_diff_comes_back() {
-        fn fake(ws: &Path) -> String {
-            std::fs::write(ws.join("made.txt"), "made there\n").unwrap();
-            let a = std::fs::read_to_string(ws.join("a.txt")).unwrap();
-            std::fs::write(ws.join("a.txt"), format!("{a}there\n")).unwrap();
-            "done there".into()
-        }
-        *worktree::FAKE_TURN.lock().unwrap() = Some(fake);
+        *worktree::FAKE_TURN.lock().unwrap() = Some(worktree::tests::fake_turn);
         let (here, there) = (state(None), state(None));
         let addr = listen(there.clone()).await.to_string();
         let top = worktree::tests::repo("remote");

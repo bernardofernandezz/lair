@@ -168,7 +168,7 @@ pub static SPECS: &[Spec] = &[
                 }
                 let timeout = num_arg(a, "timeout")
                     .map_or(COMMAND_TIMEOUT, |s| Duration::from_secs((s as u64).clamp(1, MAX_COMMAND_TIMEOUT)));
-                let (ok, mut text) = run_command_for(c.workspace, command, mode, timeout, true).await?;
+                let (ok, mut text) = run_command_for(c.workspace, command, mode, timeout, may_serve(command)).await?;
                 if let Some(hint) = diagnose(&text) {
                     text.push_str(&format!("\n[lair: {hint}]"));
                 }
@@ -1110,16 +1110,26 @@ fn diagnose(output: &str) -> Option<&'static str> {
     DOCTOR.iter().find(|(signs, _)| signs.iter().any(|s| lower.contains(s))).map(|(_, hint)| *hint)
 }
 
-/// Runs the user's own commands (verify, /best): the default timeout, output as `[exit code N]` and text.
-pub(crate) async fn run_command_with(ws: &Path, command: &str, mode: SandboxMode) -> Result<String> {
+/// Runs the user's own commands (verify, /best, and `!command` with no `mode`, as their terminal would): the
+/// default timeout, output as `[exit code N]` and text.
+pub(crate) async fn run_command_with(ws: &Path, command: &str, mode: impl Into<Option<SandboxMode>>) -> Result<String> {
     Ok(run_command_for(ws, command, mode, COMMAND_TIMEOUT, false).await?.1)
+}
+
+/// Whether `command`, still running after it printed a local address, may be a server that is up. Tests and
+/// builds print such addresses too, and what matters there is how they end. In `npm run build && npm start`
+/// only the last part can be the server.
+fn may_serve(command: &str) -> bool {
+    let last = command.rsplit("&&").next().unwrap_or(command).trim();
+    let starts = last.split_whitespace().any(|w| matches!(w, "dev" | "start" | "serve" | "runserver"));
+    starts || !super::evidence::is_check(last) && !last.starts_with("echo")
 }
 
 /// Whether the command succeeded (exited 0, or keeps running in the background), and its report.
 async fn run_command_for(
     ws: &Path,
     command: &str,
-    mode: SandboxMode,
+    mode: impl Into<Option<SandboxMode>>,
     timeout: Duration,
     promote: bool,
 ) -> Result<(bool, String)> {
@@ -1410,6 +1420,16 @@ mod tests {
         let err = spec("run_command").unwrap().run(&mut ctx, &args).await.unwrap_err().to_string();
         assert!(err.starts_with("[exit code 1]\n1\n") && err.ends_with("the end"), "{}", &err[..100]);
         assert!(err.chars().count() < MAX_OUTPUT + 100, "{} characters", err.chars().count());
+    }
+
+    #[test]
+    fn only_what_may_be_a_server_is_moved_to_the_background() {
+        for serves in ["npm start", "make dev", "npm run build && npm start", "cargo build && ./target/debug/api"] {
+            assert!(may_serve(serves), "{serves}");
+        }
+        for ends in ["npm test", "pytest -q; echo $?", "npm run build", "npm test && echo ok"] {
+            assert!(!may_serve(ends), "{ends}");
+        }
     }
 
     #[tokio::test]

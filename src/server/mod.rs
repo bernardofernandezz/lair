@@ -141,7 +141,7 @@ async fn shutdown() {
 }
 
 #[cfg(unix)]
-async fn terminated() {
+pub(crate) async fn terminated() {
     let mut term =
         tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate()).expect("SIGTERM handler installs");
     term.recv().await;
@@ -149,7 +149,7 @@ async fn terminated() {
 
 /// Windows has no SIGTERM: Ctrl+C is the only way to ask it to stop.
 #[cfg(not(unix))]
-async fn terminated() {
+pub(crate) async fn terminated() {
     std::future::pending().await
 }
 

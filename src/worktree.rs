@@ -11,7 +11,7 @@ use std::sync::Arc;
 use anyhow::{Context, Result, bail};
 use tokio::sync::mpsc;
 
-use crate::agent::tools;
+use crate::agent::{process, tools};
 use crate::generation::Reasoning;
 use crate::lair::Lair;
 use crate::store::Settings;
@@ -147,9 +147,20 @@ pub fn apply_clean(top: &Path, patch: &[u8]) -> Result<()> {
 
 /// Removes the worktree at `dir` of the repository at `top`, and whatever is left of the folder.
 pub fn remove(top: &Path, dir: &Path) {
+    process::stop_in(dir);
     let _ = git(top, &["worktree", "remove", "--force", &dir.to_string_lossy()], None);
     let _ = std::fs::remove_dir_all(dir);
     let _ = git(top, &["worktree", "prune"], None);
+}
+
+/// Stops what a turn left running in its checkout (dev servers, language servers) when the run ends, however
+/// it ends: they would hold their memory and ports for as long as lair runs.
+struct Leftovers(PathBuf);
+
+impl Drop for Leftovers {
+    fn drop(&mut self) {
+        process::stop_in(&self.0);
+    }
 }
 
 /// Runs `job` as one agent turn in `ws` (inside the checkout at `dir`), then takes its diff from `base`
@@ -162,6 +173,8 @@ pub async fn run(
     job: &Job,
     mut progress: impl FnMut(String) + Send,
 ) -> Result<Done> {
+    // The real path now: an aborted run may end after its folder is gone.
+    let _leftovers = Leftovers(dir.canonicalize()?);
     #[cfg(test)]
     let fake = *FAKE_TURN.lock().unwrap();
     #[cfg(test)]
@@ -281,6 +294,36 @@ pub(crate) mod tests {
         git(&top, &["add", "."], None).unwrap();
         git(&top, &[&WHO[..], &["commit", "-qm", "init"]].concat(), None).unwrap();
         top
+    }
+
+    /// The agent's turn of every test that sets [`FAKE_TURN`]: they share it, so it is one.
+    pub(crate) fn fake_turn(ws: &Path) -> String {
+        std::fs::write(ws.join("made.txt"), "made there\n").unwrap();
+        let a = std::fs::read_to_string(ws.join("a.txt")).unwrap();
+        std::fs::write(ws.join("a.txt"), format!("{a}there\n")).unwrap();
+        "done there".into()
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn what_a_run_left_running_ends_with_it() {
+        use crate::agent::sandbox::SandboxMode;
+        *FAKE_TURN.lock().unwrap() = Some(fake_turn);
+        let lair = crate::server::tests::state(None).lair.clone();
+        let top = repo("leftovers");
+        let dir = top.with_extension("attempt");
+        let base = prepare(&top, &dir, b"").unwrap();
+        process::start(&dir, "sleep 304", SandboxMode::Off).await.unwrap();
+        process::start(&top, "sleep 305", SandboxMode::Off).await.unwrap();
+        let job = Job { title: "t".into(), prompt: "p".into(), model: None, effort: None, system: None, verify: None };
+        let done = run(&lair, dir.clone(), dir.clone(), base, &job, drop).await.unwrap();
+        assert_eq!(done.answer, "done there");
+        let runs = process::running();
+        assert!(!runs.iter().any(|(_, c)| c == "sleep 304"), "{runs:?}");
+        assert!(runs.iter().any(|(_, c)| c == "sleep 305"), "the checkout's own stay: {runs:?}");
+        process::stop_in(&top);
+        remove(&top, &dir);
+        let _ = std::fs::remove_dir_all(&top);
     }
 
     #[test]
