@@ -5,7 +5,7 @@ import { bytes, fmt, messages, num } from "./i18n";
 const T = messages("models");
 
 /** The reasoning levels; label and hint read the current language each time. */
-export const MODES = (["none", "low", "high"] as const).map((value: Effort & keyof typeof T.modes) => ({
+export const MODES = (["none", "low", "medium", "high"] as const).map((value: Effort & keyof typeof T.modes) => ({
   value: value as Effort,
   get label() {
     return T.modes[value].label;

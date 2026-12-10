@@ -229,7 +229,7 @@ function General({ st, save }: { st: Settings; save: Save }) {
         <select id="set-reasoning" name="reasoning" defaultValue={st.system.reasoning} disabled={locked(st, "reasoning")}>
           {MODES.map((m) => (
             <option key={m.value} value={m.value}>
-              {m.label}: {m.hint.toLowerCase()}
+              {m.label}: {m.hint}
             </option>
           ))}
         </select>

@@ -38,7 +38,7 @@ export const modelName = (m: ModelInfo) => (m.node ? m.id.slice(0, -(m.node.leng
 /** Where the app shows a conversation. */
 export const convPath = (id: string) => `/c/${id}`;
 /** `reasoning_effort` values the server understands. */
-export type Effort = "none" | "low" | "high";
+export type Effort = "none" | "low" | "medium" | "high";
 export type SkillInfo = { id: string; name: string };
 export type Ref = { id: string; title: string };
 

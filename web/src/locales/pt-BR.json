@@ -250,9 +250,13 @@
         "label": "Leve",
         "hint": "Pensa um pouco antes de responder"
       },
+      "medium": {
+        "label": "Médio",
+        "hint": "Pensa um pouco mais antes de responder"
+      },
       "high": {
         "label": "Profundo",
-        "hint": "Pensa o quanto precisar"
+        "hint": "Pensa o máximo, deixando espaço para responder"
       }
     },
     "auto": "Auto",

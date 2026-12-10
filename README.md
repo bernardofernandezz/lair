@@ -99,7 +99,7 @@ VRAM model picks, laptop-to-desktop Tailscale setup, and troubleshooting: [docs/
 
 1. **Picks and tunes for your hardware** — Probes CPU, RAM, and every GPU (Metal, Vulkan, CUDA, CPU), ranks live trending and curated Hugging Face GGUF repos against your machine, estimates `~tok/s` before you download (scaling MoE models like `Qwen3-30B-A3B` by active weights per token), fits GPU layers and 8k–32k context per model, keeps multiple models loaded concurrently with LRU eviction, and verifies speed with reproducible `lair bench --compare-ollama` ([docs/benchmarks.md](docs/benchmarks.md)).
 2. **All your machines, one AI** — Nodes on your [Tailscale](https://tailscale.com) network discover each other automatically and trust requests via `tailscale whois`. Pick any remote model as `model@machine`, download or manage models on another node (`lair pull <repo> --node <box>` or **Settings → Models**), or use `auto` to route each message to the biggest fast model across your machines while chat history, files, and agent tools stay local. No Tailscale? `lair serve --lan` finds lair nodes on the local network over mDNS, and `lair pair` (or **Settings → Machines**) pairs two of them with a one-time code; nothing found there is trusted until it is paired (see [docs/security.md](docs/security.md#3-network--authentication-trust-model)).
-3. **Works with every tool you already use** — OpenAI (`/v1`), Ollama (`/api`), and Anthropic (`/v1/messages`) on one port with CORS, tool calling on any chat model (even without a native tool template), grammar-constrained JSON output (`response_format` / `format`), local embeddings (`/v1/embeddings`, `/api/embed`), inline base64 images, and controllable reasoning modes (`none` / `low` / `high`). Ready-to-paste configs for Continue, Zed, Open WebUI, Aider, Cline, and SDKs in [docs/integrations.md](docs/integrations.md).
+3. **Works with every tool you already use** — OpenAI (`/v1`), Ollama (`/api`), and Anthropic (`/v1/messages`) on one port with CORS, tool calling on any chat model (even without a native tool template), grammar-constrained JSON output (`response_format` / `format`), local embeddings (`/v1/embeddings`, `/api/embed`), inline base64 images, and controllable reasoning modes (`none` / `low` / `medium` / `high`). Ready-to-paste configs for Continue, Zed, Open WebUI, Aider, Cline, and SDKs in [docs/integrations.md](docs/integrations.md).
 4. **Agent, memory & desktop UX** — Persistent SQLite chats searchable and citable with `@`, local hybrid semantic memory (FTS5 + local `bge-m3` embeddings over chats and workspace PDFs/code/Markdown), agent mode that builds, runs and checks its work (it re-runs failing tests after each edit and won't let an answer claim a check passes when it doesn't), `update_plan`, up to 100 tool steps, and hot-reloaded `mcp.json` servers, plus the desktop app (`lair app`) and background autostart (`lair service install`) ([docs/desktop.md](docs/desktop.md)).
 
 ## Usage
@@ -195,7 +195,7 @@ Run `lair serve --help` for the full flag list. Common environment variables:
 | `LAIR_TRACE` | unset | Print one JSON line per generation, tool call and engine pass to stderr (timings, tokens, cache use) |
 | `LAIR_SANDBOX` | `auto` | OS sandbox for `run_command`: `auto`, `strict`, or `off` (`--sandbox`) |
 
-Key flags: `--port` (`8080`), `--host` (`127.0.0.1`), `--reasoning` (`none` / `low` / `high`), and per-model overrides `--ctx`, `--gpu-layers` (`0` for CPU only), and `--threads`.
+Key flags: `--port` (`8080`), `--host` (`127.0.0.1`), `--reasoning` (`none` / `low` / `medium` / `high`), and per-model overrides `--ctx`, `--gpu-layers` (`0` for CPU only), and `--threads`.
 
 lair binds to `127.0.0.1` by default. To expose it beyond localhost, set `LAIR_TOKEN`, pass `--host 0.0.0.0`, and put HTTPS in front.
 
@@ -267,7 +267,7 @@ web/                 React UI the desktop app shows (chat, sidebar, agent cards,
 
 - See what shipped and what is next in [ROADMAP.md](ROADMAP.md).
 - Share setups, ask questions, or propose ideas in [GitHub Discussions](https://github.com/bernardofernandezz/lair/discussions).
-- Want to contribute? Read [CONTRIBUTING.md](CONTRIBUTING.md) and browse [docs/good-first-issues.md](docs/good-first-issues.md).
+- Want to contribute? Read [CONTRIBUTING.md](CONTRIBUTING.md) and browse the [`good first issue`](https://github.com/bernardofernandezz/lair/labels/good%20first%20issue) label.
 - Maintainers cutting releases: see [docs/releasing.md](docs/releasing.md).
 - All community spaces follow our [Code of Conduct](CODE_OF_CONDUCT.md).
 - Licensed under [MIT](LICENSE).

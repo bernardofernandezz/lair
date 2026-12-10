@@ -4,11 +4,14 @@
 # (packages.yml), and pushes Docker images.
 # The release stays a draft until SHA256SUMS and attestations are ready: /releases/latest skips
 # drafts, so installers and `lair update` never see a release they can't verify.
+# Run by hand (Actions → release → Run workflow) it's a dry run: the same builds, with the tarballs kept
+# as workflow artifacts and nothing released, committed or pushed.
 name: release
 
 on:
   push:
     tags: ["v*"]
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -16,9 +19,10 @@ permissions:
   id-token: write
   attestations: write
 
-# A tag pushed again replaces the run still going for it.
+# A tag pushed again replaces the run still going for it. The event is in the group so a dry run
+# started on a tag can't cancel that tag's real release (or the other way round).
 concurrency:
-  group: release-${{ github.ref }}
+  group: release-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -30,7 +34,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - run: grep -qx "version = \"${GITHUB_REF_NAME#v}\"" Cargo.toml || { echo "Cargo.toml version doesn't match tag $GITHUB_REF_NAME"; exit 1; }
+      - if: github.event_name == 'push'
+        run: grep -qx "version = \"${GITHUB_REF_NAME#v}\"" Cargo.toml || { echo "Cargo.toml version doesn't match tag $GITHUB_REF_NAME"; exit 1; }
 
   # One job creates the draft, so the binary jobs can't race to create it; notes come from the commits.
   draft:
@@ -40,7 +45,8 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
     steps:
-      - run: gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" --draft --generate-notes --verify-tag
+      - if: github.event_name == 'push'
+        run: gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" --draft --generate-notes --verify-tag
 
   binaries:
     needs: draft
@@ -251,11 +257,20 @@ jobs:
         run: for f in ${{ matrix.dlls }}; do cp "$(cygpath -u "$CUDA_PATH")/bin/$f" target/release/; done
       # .tar.gz on Windows too: its own tar unpacks it, and `publish` checksums one kind of file.
       - run: tar -czf ${{ matrix.asset }}.tar.gz -C target/release lair${{ runner.os == 'Windows' && '.exe' || '' }} ${{ matrix.dlls }}
-      - run: gh release upload "$GITHUB_REF_NAME" ${{ matrix.asset }}.tar.gz --clobber
+      - if: github.event_name == 'push'
+        run: gh release upload "$GITHUB_REF_NAME" ${{ matrix.asset }}.tar.gz --clobber
         env:
           GH_TOKEN: ${{ github.token }}
+      - if: github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.asset }}
+          path: ${{ matrix.asset }}.tar.gz
+          retention-days: 3
 
+  # Skipping publish in a dry run skips homebrew and packages too.
   publish:
+    if: github.event_name == 'push'
     needs: binaries
     runs-on: ubuntu-latest
     env:
@@ -350,12 +365,14 @@ jobs:
           build-args: |
             BUILD_JOBS=4
             ${{ matrix.arch && format('CUDA_ARCH={0}', matrix.arch) || '' }}
-          push: true
+          push: ${{ github.event_name == 'push' }}
+          # The version tag only on a tag push: a dry run's ref_name is a branch, and a '/' in it is an
+          # invalid Docker tag that buildx rejects even with push: false.
           tags: |
             ghcr.io/${{ github.repository_owner }}/lair:${{ matrix.target }}
-            ghcr.io/${{ github.repository_owner }}/lair:${{ github.ref_name }}-${{ matrix.target }}
+            ${{ github.event_name == 'push' && format('ghcr.io/{0}/lair:{1}-{2}', github.repository_owner, github.ref_name, matrix.target) || '' }}
             ${{ matrix.target == 'cuda' && format('ghcr.io/{0}/lair:latest', github.repository_owner) || '' }}
           # In the registry, not the Actions cache: that one is scoped per tag, so no release could reuse
           # the last one's. mode=max keeps the dependency layer (llama.cpp, the CUDA kernels).
           cache-from: type=registry,ref=ghcr.io/${{ github.repository_owner }}/lair:buildcache-${{ matrix.target }}
-          cache-to: type=registry,ref=ghcr.io/${{ github.repository_owner }}/lair:buildcache-${{ matrix.target }},mode=max
+          cache-to: ${{ github.event_name == 'push' && format('type=registry,ref=ghcr.io/{0}/lair:buildcache-{1},mode=max', github.repository_owner, matrix.target) || '' }}

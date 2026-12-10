@@ -173,7 +173,8 @@ pub fn rule_style(focused_approval: bool, streaming: bool) -> Style {
 pub fn effort_badge(effort: Reasoning) -> (&'static str, &'static str, Color) {
     match effort {
         Reasoning::Off => ("○", "none", MUTED),
-        Reasoning::Light => ("◐", "low", WARN),
+        Reasoning::Light => ("◔", "low", WARN),
+        Reasoning::Medium => ("◑", "medium", WARN),
         Reasoning::Deep => ("●", "high", ACCENT_SOFT),
     }
 }

@@ -234,9 +234,13 @@
         "label": "Ringan",
         "hint": "Berpikir sedikit sebelum menjawab"
       },
+      "medium": {
+        "label": "Sedang",
+        "hint": "Berpikir sejenak sebelum menjawab"
+      },
       "high": {
         "label": "Mendalam",
-        "hint": "Berpikir selama perlu"
+        "hint": "Berpikir paling lama, tetap menyisakan ruang untuk menjawab"
       }
     },
     "auto": "Auto",

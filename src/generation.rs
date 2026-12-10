@@ -32,8 +32,11 @@ pub enum Reasoning {
     Off,
     #[serde(rename = "low", alias = "minimal")]
     Light,
+    /// Older peers read `"medium"` as `Deep`.
+    #[serde(rename = "medium")]
+    Medium,
     #[default]
-    #[serde(rename = "high", alias = "medium")]
+    #[serde(rename = "high")]
     Deep,
 }
 
@@ -48,7 +51,8 @@ impl std::str::FromStr for Reasoning {
     type Err = String;
 
     fn from_str(s: &str) -> Result<Self, String> {
-        serde_json::from_value(serde_json::Value::String(s.into())).map_err(|_| "expected none, low or high".into())
+        serde_json::from_value(serde_json::Value::String(s.into()))
+            .map_err(|_| "expected none, low, medium or high".into())
     }
 }
 
@@ -83,9 +87,9 @@ pub struct Params {
     /// The prompt is the messages' text as it is, with no chat template: plain completion.
     #[serde(default)]
     pub raw: bool,
-    /// Thinking tokens before the thought is closed, overriding what `reasoning` allows (unlimited for
-    /// `Deep`): agent steps bound even a deep thought, since a weak model thinking for thousands of
-    /// tokens per step was where an agent's time went.
+    /// Thinking tokens allowed before the block is closed for the model; `None` keeps the level's default.
+    /// Agent steps bound even a deep thought, since a weak model thinking for thousands of tokens per step
+    /// was where an agent's time went.
     #[serde(default)]
     pub think_budget: Option<usize>,
     /// The agent's tools, for models that take them natively (cloud providers); local ones get `grammar`.
@@ -178,4 +182,24 @@ pub enum Event {
     Answer { text: String },
     Done(Done),
     Failed { message: String },
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reasoning_levels_keep_their_api_names() {
+        for (r, name) in [
+            (Reasoning::Off, "none"),
+            (Reasoning::Light, "low"),
+            (Reasoning::Medium, "medium"),
+            (Reasoning::Deep, "high"),
+        ] {
+            assert_eq!(r.to_string(), name);
+            assert_eq!(name.parse(), Ok(r));
+        }
+        assert_eq!("minimal".parse(), Ok(Reasoning::Light));
+        assert!("max".parse::<Reasoning>().is_err());
+    }
 }

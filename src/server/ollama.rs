@@ -651,7 +651,8 @@ mod tests {
         assert_eq!(r(json!(false)), Some(Reasoning::Off));
         assert_eq!(r(json!(true)), Some(Reasoning::Deep));
         assert_eq!(r(json!("low")), Some(Reasoning::Light));
-        assert_eq!(r(json!("medium")), Some(Reasoning::Deep));
+        assert_eq!(r(json!("medium")), Some(Reasoning::Medium));
+        assert_eq!(r(json!("max")), Some(Reasoning::Deep));
         assert_eq!(Options { num_predict: Some(-1), ..Default::default() }.sampling().max_tokens, None);
         assert_eq!(Options { seed: Some(-1), ..Default::default() }.sampling().seed, None, "not a wrapped-around seed");
         assert_eq!(schema(Some(json!("json"))), Some(core::any_object()));

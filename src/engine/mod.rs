@@ -20,6 +20,7 @@ use llama_cpp_2::token::data::LlamaTokenData;
 use llama_cpp_2::token::data_array::LlamaTokenDataArray;
 use serde::Serialize;
 
+use crate::fit;
 use crate::generation::{Done, Finish, Msg, Params, Part, Reasoning};
 use crate::gguf::{self, Meta};
 use crate::ollama_store;
@@ -35,6 +36,28 @@ pub(crate) const CLOSE: &str = "</think>";
 const FORCED_CLOSE: &str = "\n\n</think>\n\n";
 /// Thinking tokens allowed in `Reasoning::Light` before the block is closed for the model.
 const LIGHT_BUDGET: usize = 512;
+/// The same for `Reasoning::Medium`.
+const MEDIUM_BUDGET: usize = 2048;
+
+/// Thinking tokens allowed before the block is closed for the model: the asked budget, else the level's,
+/// and never more than 3/4 of `max_tokens`, so the answer always has room.
+fn think_budget(reasoning: Reasoning, asked: Option<usize>, max_tokens: usize) -> Option<usize> {
+    let level = match reasoning {
+        Reasoning::Off => return None,
+        Reasoning::Light => Some(LIGHT_BUDGET),
+        Reasoning::Medium => Some(MEDIUM_BUDGET),
+        Reasoning::Deep => None,
+    };
+    let room = max_tokens / 4 * 3;
+    Some(asked.or(level).map_or(room, |b| b.min(room)))
+}
+
+/// Context kept for the answer: `max_tokens`, but never more than a quarter of it all. shortcut: a raw prompt
+/// is the client's exact text (maybe with fill-in-the-middle markers a cut would break), so it is not
+/// fitted and gets no more room than before.
+fn reserve(raw: bool, max_tokens: usize, n_ctx: usize) -> usize {
+    if raw { 1 } else { max_tokens.min(n_ctx / 4).max(1) }
+}
 
 /// The context a model gets when nothing says otherwise and memory is not measured (no GPU); also the
 /// least a GPU fit may shrink it to, so history trimmed for it always fits.
@@ -591,63 +614,77 @@ impl Engine {
         if info.speech.is_some() {
             bail!("{model_id} is a speech model; it doesn't chat");
         }
-        let images: Vec<&PathBuf> = msgs.iter().flat_map(|m| &m.images).collect();
+        let vision = msgs.iter().any(|m| !m.images.is_empty());
         let (loaded, load_us) = self.acquire(model_id)?;
         // Raw completion has no reasoning block to sort out, and a grammar leaves no room for one (a lazy one does).
         let thinks = info.thinks && !p.raw;
         let reasoning = if p.grammar.is_some() && p.grammar_triggers.is_empty() { Reasoning::Off } else { p.reasoning };
         let done = lock(&loaded).with_dependent_mut(|model, session| {
             let n_ctx = session.ctx.n_ctx() as usize;
+            let reserve = reserve(p.raw, p.max_tokens, n_ctx);
+            let room = n_ctx - reserve;
             let started = Instant::now();
-            let mut prompt = if p.raw {
-                msgs.iter().map(|m| m.content.as_str()).collect::<String>()
-            } else {
-                render_prompt(model, msgs, !images.is_empty())?
-            };
-            // Some templates open the block themselves, so the output starts mid-thought.
-            let opened = thinks && prompt.trim_end().ends_with(OPEN);
-            if thinks && reasoning == Reasoning::Off {
-                if !opened {
-                    prompt.push_str(OPEN);
-                }
-                prompt.push_str(FORCED_CLOSE);
-            }
-            let mut split = ThinkSplit::new(opened && reasoning != Reasoning::Off);
-            let budget = match reasoning {
-                _ if !thinks => None,
-                Reasoning::Off => None,
-                Reasoning::Light => Some(p.think_budget.unwrap_or(LIGHT_BUDGET).min(LIGHT_BUDGET)),
-                Reasoning::Deep => p.think_budget,
-            };
-
             let vocab = model.vocab();
             // Templates usually emit BOS themselves; avoid a double BOS.
             let bos = vocab.text(vocab.bos()).and_then(|s| s.to_str().ok()).unwrap_or("");
-            let add_bos = bos.is_empty() || !prompt.starts_with(bos);
+            // The prompt for `msgs`, whether its template opened the reasoning block, and whether it needs a BOS.
+            let render = |msgs: &[Msg]| -> Result<(String, bool, bool)> {
+                let mut prompt = if p.raw {
+                    msgs.iter().map(|m| m.content.as_str()).collect::<String>()
+                } else {
+                    render_prompt(model, msgs, vision)?
+                };
+                // Some templates open the block themselves, so the output starts mid-thought.
+                let opened = thinks && prompt.trim_end().ends_with(OPEN);
+                if thinks && reasoning == Reasoning::Off {
+                    if !opened {
+                        prompt.push_str(OPEN);
+                    }
+                    prompt.push_str(FORCED_CLOSE);
+                }
+                let add_bos = bos.is_empty() || !prompt.starts_with(bos);
+                Ok((prompt, opened, add_bos))
+            };
             let mut batch = LlamaBatch::new(session.ctx.n_batch() as usize, 1);
             let mut cached_tokens = 0;
-            let prompt_tokens = if images.is_empty() {
-                let tokens = vocab.tokenize(prompt.as_bytes(), add_bos, true);
-                if tokens.is_empty() || tokens.len() >= n_ctx {
-                    bail!("prompt is {} tokens, context is {n_ctx}", tokens.len());
+            let (prompt_tokens, opened) = if !vision {
+                let measure = |m: &[Msg]| -> Result<_> {
+                    let (prompt, opened, add_bos) = render(m)?;
+                    let tokens = vocab.tokenize(prompt.as_bytes(), add_bos, true);
+                    let n = tokens.len();
+                    Ok(((tokens, opened), n))
+                };
+                let ((tokens, opened), n) = if p.raw { measure(msgs)? } else { fit::to_tokens(msgs, room, measure)? };
+                if n == 0 || n > room {
+                    bail!("prompt is {n} tokens, context is {n_ctx} with {reserve} kept for the answer");
                 }
                 cached_tokens = session.reuse(&tokens);
                 session.feed(&mut batch, &tokens[cached_tokens..])?;
-                tokens.len()
+                (n, opened)
             } else {
                 // shortcut: a prompt with images starts from an empty context instead of reusing a prefix; cache it if it gets slow.
                 let mtmd = session.mtmd.as_mut().context("this model has no vision projector")?;
-                let bitmaps = images
-                    .iter()
-                    .map(|p| {
-                        MtmdBitmap::from_file(mtmd, &p.to_string_lossy(), false)
-                            .with_context(|| format!("reading image {}", p.display()))
-                    })
-                    .collect::<Result<Vec<_>>>()?;
-                let text = MtmdInputText { text: prompt.clone(), add_special: add_bos, parse_special: true };
-                let chunks = mtmd.tokenize(text, &bitmaps.iter().collect::<Vec<_>>())?;
-                if chunks.total_tokens() >= n_ctx {
-                    bail!("prompt is {} tokens with the images, context is {n_ctx}", chunks.total_tokens());
+                // shortcut: fitting drops old messages with their images; the last message always stays.
+                let measure = |m: &[Msg]| -> Result<_> {
+                    let (text, opened, add_special) = render(m)?;
+                    let bitmaps = m
+                        .iter()
+                        .flat_map(|m| &m.images)
+                        .map(|p| {
+                            MtmdBitmap::from_file(mtmd, &p.to_string_lossy(), false)
+                                .with_context(|| format!("reading image {}", p.display()))
+                        })
+                        .collect::<Result<Vec<_>>>()?;
+                    let text = MtmdInputText { text, add_special, parse_special: true };
+                    let chunks = mtmd.tokenize(text, &bitmaps.iter().collect::<Vec<_>>())?;
+                    let n = chunks.total_tokens();
+                    Ok(((chunks, opened), n))
+                };
+                let ((chunks, opened), n) = if p.raw { measure(msgs)? } else { fit::to_tokens(msgs, room, measure)? };
+                if n > room {
+                    bail!(
+                        "prompt is {n} tokens with the images, context is {n_ctx} with {reserve} kept for the answer"
+                    );
                 }
                 session.ctx.clear_kv_cache();
                 session.cached.clear();
@@ -657,8 +694,10 @@ impl Engine {
                 session.cached = vec![NOT_A_TOKEN; n_past as usize];
                 // The image chunks were decoded outside `batch`; the sampler reads the last logits.
                 batch.clear();
-                chunks.total_tokens()
+                (n, opened)
             };
+            let mut split = ThinkSplit::new(opened && reasoning != Reasoning::Off);
+            let budget = think_budget(reasoning, p.think_budget, p.max_tokens).filter(|_| thinks);
             let prompt_us = started.elapsed().as_micros() as u64;
             let started = Instant::now();
 
@@ -716,7 +755,7 @@ impl Engine {
             let mut logits_at = last_logits(&batch);
             // Tokens guessed from the context and decoded after the last sampled one, still to be checked.
             let mut drafted: std::collections::VecDeque<LlamaToken> = Default::default();
-            let mut speculate = speculation() && images.is_empty();
+            let mut speculate = speculation() && !vision;
             let (mut n_drafted, mut n_accepted) = (0, 0);
             // Guesses grow while they are taken and shrink when they are not, so text that isn't a copy
             // costs little and text that is goes fast.
@@ -1084,6 +1123,49 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn thinking_stops_where_asked_and_leaves_room_for_the_answer() {
+        assert_eq!(think_budget(Reasoning::Off, Some(100), 4096), None);
+        assert_eq!(think_budget(Reasoning::Light, None, 4096), Some(LIGHT_BUDGET));
+        assert_eq!(think_budget(Reasoning::Medium, None, 4096), Some(MEDIUM_BUDGET));
+        assert_eq!(think_budget(Reasoning::Deep, None, 4096), Some(3072), "deep is bounded by max_tokens only");
+        assert_eq!(think_budget(Reasoning::Deep, Some(100), 4096), Some(100), "an asked budget wins");
+        assert_eq!(think_budget(Reasoning::Light, Some(1000), 4096), Some(1000));
+        assert_eq!(think_budget(Reasoning::Medium, None, 1000), Some(750));
+        assert_eq!(think_budget(Reasoning::Deep, Some(9000), 1000), Some(750));
+        assert_eq!(think_budget(Reasoning::Deep, None, usize::MAX), Some(usize::MAX / 4 * 3), "no overflow");
+    }
+
+    #[test]
+    fn the_answer_keeps_its_room_but_never_most_of_the_context() {
+        assert_eq!(reserve(false, 512, 4096), 512);
+        assert_eq!(reserve(false, 100_000, 4096), 1024);
+        assert_eq!(reserve(false, 0, 4096), 1);
+        assert_eq!(reserve(true, 512, 4096), 1, "a raw prompt keeps its old room");
+    }
+
+    #[test]
+    #[ignore = "needs LAIR_TEST_MODEL=/path/to/a-chat-model.gguf"]
+    fn a_prompt_too_long_is_fitted_and_its_start_reused() {
+        let _alone = REAL_MODEL.blocking_lock();
+        let engine = &*test_engine();
+        let id = chat_model(engine).id;
+        let say = |role: &str, content: String| Msg { role: role.into(), content, ..Default::default() };
+        let mut msgs = vec![say("system", "Answer in one word.".into())];
+        for i in 0..40 {
+            msgs.push(say("user", format!("Note {i}: {}", "the quick brown fox jumps over the lazy dog. ".repeat(40))));
+            msgs.push(say("assistant", "Noted.".into()));
+        }
+        msgs.push(say("user", "What colour is the sky?".into()));
+        let p = Params { max_tokens: 8, ..test_params() };
+        let (_, _, done) = run(engine, &id, &msgs, &p);
+        assert!(done.prompt_tokens + 8 <= 4096 && done.completion_tokens > 0, "{done:?}");
+        msgs.push(say("assistant", "Blue.".into()));
+        msgs.push(say("user", "And grass?".into()));
+        let (_, _, again) = run(engine, &id, &msgs, &p);
+        assert!(again.cached_tokens > done.prompt_tokens / 2, "the fitted start is reused: {again:?}");
+    }
+
+    #[test]
     #[ignore = "needs LAIR_TEST_MODEL=/path/to/thinking-model.gguf"]
     fn reasoning_modes_with_a_real_model() {
         let _alone = REAL_MODEL.blocking_lock();
@@ -1107,9 +1189,10 @@ pub(crate) mod tests {
         assert!(!answer.is_empty(), "light must reach an answer within its budget");
         assert!(done.completion_tokens <= LIGHT_BUDGET + 200);
 
+        // Even unbounded thinking leaves a quarter of max_tokens for the answer.
         let deep = Params { reasoning: Reasoning::Deep, max_tokens: 16, ..base.clone() };
-        let (_, _, done) = run(engine, id, &msgs, &deep);
-        assert_eq!((done.completion_tokens, done.finish_reason), (16, Finish::Length));
+        let (_, answer, done) = run(engine, id, &msgs, &deep);
+        assert!(!answer.is_empty() && done.completion_tokens <= 16, "{answer:?} {done:?}");
         // Other models (an embedding one, say) may be in memory beside it.
         let loaded = engine.loaded();
         assert_eq!(loaded.iter().find(|l| l.id == id).map(|l| l.ctx), Some(4096), "{loaded:?}");

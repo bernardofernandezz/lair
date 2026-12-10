@@ -261,7 +261,7 @@ pub async fn chat_completions(State(s): State<Arc<AppState>>, Json(req): Json<Ch
         reasoning: req.reasoning_effort,
         stop: stops(req.stop),
         schema: response_schema(&req.response_format).map_err(bad)?,
-        raw: false,
+        ..Default::default()
     };
     let Started { model, why, skill, out } = core::start(&s.lair, request)?;
     let created = now();
@@ -434,7 +434,8 @@ mod tests {
         assert_eq!(response_schema(&schema), Ok(Some(json!({ "type": "array" }))));
         assert!(response_schema(&json!({ "type": "json_schema" })).is_err());
         let req: ChatRequest = serde_json::from_value(json!({
-            "messages": [], "max_completion_tokens": 9, "repetition_penalty": 1.1, "temperature": 0.2
+            "messages": [], "max_completion_tokens": 9, "repetition_penalty": 1.1, "temperature": 0.2,
+            "reasoning_effort": "medium"
         }))
         .unwrap();
         assert_eq!(
@@ -442,5 +443,6 @@ mod tests {
             (Some(9), Some(1.1)),
             "other servers' names"
         );
+        assert_eq!(req.reasoning_effort, Some(Reasoning::Medium));
     }
 }

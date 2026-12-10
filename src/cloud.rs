@@ -361,8 +361,8 @@ impl Run {
             .with_context(|| format!("no API key for {}: add one in Settings or set {}", p.name, p.kind.env()))?;
         let (system, messages) = anthropic_messages(msgs, &self.replay.lock().unwrap());
         let effort = match params.reasoning {
-            Reasoning::Off => "low",
-            Reasoning::Light => "medium",
+            Reasoning::Off | Reasoning::Light => "low",
+            Reasoning::Medium => "medium",
             Reasoning::Deep => "high",
         };
         // shortcut: adaptive thinking and effort are Claude 4.6+; an older model answers 400. Add per-model

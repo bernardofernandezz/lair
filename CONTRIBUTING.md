@@ -36,7 +36,7 @@ Tests that load a real model are skipped unless you point them at one:
 
 ## Good places to start
 
-See [ROADMAP.md](ROADMAP.md) for where the project is headed, and look for [`good first issue`](https://github.com/bernardofernandezz/lair/labels/good%20first%20issue) (also collected in [docs/good-first-issues.md](docs/good-first-issues.md)) for scoped starter tasks. These modules are particularly self-contained and have fast unit tests:
+See [ROADMAP.md](ROADMAP.md) for where the project is headed, and look for [`good first issue`](https://github.com/bernardofernandezz/lair/labels/good%20first%20issue) for scoped starter tasks. These modules are particularly self-contained and have fast unit tests:
 
 - `src/hub.rs` — Hugging Face search, GGUF file grouping, quant selection, Ollama library name mappings, and hardware fit/ranking logic.
 - `src/ollama_store.rs` — reading `~/.ollama/models` manifests and blobs in place.

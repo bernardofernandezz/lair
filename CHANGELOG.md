@@ -2,8 +2,6 @@
 
 ## Unreleased
 
-## 1.0.1
-
 ### Switch from Claude Code
 
 - `lair import claude-code` shows what it would bring and `--yes` applies it: skills, slash commands, `~/.claude/CLAUDE.md` and hooks are read in place, MCP servers are merged into `mcp.json`. `lair import codex` brings `AGENTS.md` and `[mcp_servers]`. See docs/migrate-from-claude-code.md.
@@ -93,6 +91,8 @@
 - The TUI was redone in the same spirit: a welcome box that scrolls away, `● tool(args)` lines with `⎿` results (`ctrl+o` expands the latest), numbered approvals (`1` `2` `3`, arrows, Enter), a rounded input that collapses long pastes to `[Pasted N lines]`, a status line with mode, model, context and sandbox, and `?` for shortcuts. `NO_COLOR` is honoured, and `LAIR_THEME=light|dark` (or a light `COLORFGBG`) picks the palette.
 - `lair serve --open` is gone, and so is the PWA: `lair serve` is the headless API server for integrations, and `lair app` is how you open the UI.
 
+## 1.0.1
+
 ### Install anywhere
 
 - `HF_ENDPOINT` / `--hf-endpoint` sends all Hugging Face traffic through a mirror (e.g. `https://hf-mirror.com`); `HF_TOKEN` goes only to that endpoint.
@@ -120,8 +120,16 @@
 - Web UI, TUI and landing page share one brand: graphite neutrals, one indigo accent and the same emblem (tokens in `docs/brand.md`). The TUI header shows the emblem instead of the pearl mascot.
 - `lair chat` is the single terminal command; `run` and `tui` still work as aliases.
 - Skills can be standard `SKILL.md` folders (Agent Skills format); a skill without `when` activates on its name when the name is specific (two words, or one of 6+ letters). `skill.json` + `prompt.md` still load.
-- Removed the unmaintained macOS, Windows and Linux tray helpers; `lair app` and `lair service` are the desktop story.
+- Removed the unmaintained macOS, Windows and Linux tray helpers; `lair app`, the PWA and `lair service` are the desktop story.
 - The landing page is published to GitHub Pages at https://bernardofernandezz.github.io/lair/ in the same 13 languages, each at its own URL with hreflang, canonical links and right-to-left Arabic, plus a hint when the browser prefers another language.
+
+### Thinking budget
+
+- A `medium` reasoning level (~2048 thinking tokens) between `low` and `high`, in `--reasoning`, `reasoning_effort`, Ollama's `think`, the TUI's `/effort` and the web UI. Older peers read `medium` as `high`.
+- Thinking never takes more than 3/4 of `max_tokens`, so a reasoning model always leaves room for an answer instead of ending mid-thought.
+- Anthropic `/v1/messages` honors `thinking.budget_tokens`; `adaptive` thinking follows `output_config.effort`, else `--reasoning`.
+- A prompt too long for the context is fitted instead of refused: old tool results are shortened, then old messages dropped (with a note to the model), then the middle of the longest message cut; the system prompt stays whole. Up to `max_tokens` (at most a quarter of the context) is kept for the answer. The cut moves in quarter-context steps, so clients that resend the whole history keep reusing the cached prefix.
+- Anthropic usage no longer counts cache reads twice: `input_tokens` leaves out `cache_read_input_tokens`.
 
 ## 1.0.0
 

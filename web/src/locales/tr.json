@@ -242,9 +242,13 @@
         "label": "Hafif",
         "hint": "Yanıtlamadan önce biraz düşünür"
       },
+      "medium": {
+        "label": "Orta",
+        "hint": "Yanıtlamadan önce bir süre düşünür"
+      },
       "high": {
         "label": "Derin",
-        "hint": "İhtiyaç duyduğu kadar düşünür"
+        "hint": "En uzun süre düşünür, yanıta yer bırakır"
       }
     },
     "auto": "Auto",
