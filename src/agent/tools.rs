@@ -527,9 +527,7 @@ pub fn detect_check(ws: &Path) -> Option<String> {
         && (has("pyproject.toml")
             || has("setup.py")
             || has("requirements.txt")
-            || has("tests/__init__.py")
-            || has("test")
-            || has("tests"))
+            || ["tests", "test"].iter().any(|d| has_python(&ws.join(d), 3)))
     {
         let venv = [".venv", "venv"].into_iter().find(|v| has(&format!("{v}/bin/python")));
         let python = venv.map_or("python3".to_owned(), |v| format!("{v}/bin/python"));
@@ -544,6 +542,14 @@ pub fn detect_check(ws: &Path) -> Option<String> {
         });
     }
     None
+}
+
+/// Whether a folder holds Python files, down to `depth` folders: a C or shell project has a tests/ folder too.
+fn has_python(dir: &Path, depth: usize) -> bool {
+    std::fs::read_dir(dir).into_iter().flatten().flatten().any(|e| {
+        let path = e.path();
+        path.extension().is_some_and(|e| e == "py") || depth > 1 && path.is_dir() && has_python(&path, depth - 1)
+    })
 }
 
 impl Spec {
@@ -1237,6 +1243,31 @@ fn aliases(key: &str) -> &'static [&'static str] {
     }
 }
 
+/// Gives the arguments of a call to the built-in `tool` the tool's own names, so approvals, hooks, undo, the
+/// audit log and the receipt read the same path or command the tool will use. Other names of an argument
+/// go, also next to the real one: a hook must not be shown a path the tool ignores.
+pub fn canonical_args(tool: &str, args: &mut Value) {
+    // Per tool, as `text` or `search` stand for different arguments in different ones.
+    let keys: &[&str] = match canonical(tool) {
+        "list_dir" | "delete_file" | "diagnostics" => &["path"],
+        "search_files" => &["pattern", "path"],
+        "read_file" => &["path", "start_line", "end_line"],
+        "write_file" => &["path", "content"],
+        "edit_file" => &["path", "find", "replace"],
+        "run_command" => &["command"],
+        "check_process" | "stop_process" | "read_conversation" | "save_skill" => &["id"],
+        _ => &[],
+    };
+    for key in keys {
+        let Some(value) = arg(args, key).cloned() else { continue };
+        let Some(args) = args.as_object_mut() else { return };
+        for alias in aliases(key) {
+            args.remove(*alias);
+        }
+        args.insert((*key).to_owned(), value);
+    }
+}
+
 fn arg<'a>(args: &'a Value, key: &str) -> Option<&'a Value> {
     std::iter::once(key).chain(aliases(key).iter().copied()).find_map(|k| args.get(k).filter(|v| !v.is_null()))
 }
@@ -1527,7 +1558,12 @@ mod tests {
         std::fs::write(t.join("package.json"), r#"{"scripts":{"test":"vitest run"}}"#).unwrap();
         assert_eq!(detect_check(&t).as_deref(), Some("npm test --silent"));
         std::fs::remove_file(t.join("package.json")).unwrap();
-        std::fs::create_dir_all(t.join("tests")).unwrap();
+        std::fs::create_dir_all(t.join("tests/unit")).unwrap();
+        std::fs::write(t.join("main.c"), "int main() { return 0; }\n").unwrap();
+        std::fs::write(t.join("tests/run.sh"), "").unwrap();
+        assert_eq!(detect_check(&t), None, "a tests folder without Python is no Python project");
+        std::fs::write(t.join("tests/unit/test_a.py"), "").unwrap();
+        assert!(detect_check(&t).is_some());
         std::fs::write(t.join("tests/__init__.py"), "").unwrap();
         assert!(detect_check(&t).is_some_and(|c| c.starts_with("python3 -m ")));
         if !on_path("pytest") {
@@ -1559,6 +1595,26 @@ mod tests {
             (Some("a.rs"), Some("x"), Some(5.0))
         );
         assert!(SPECS.iter().all(|s| canonical(s.name) == s.name), "no alias hides a real tool");
+    }
+
+    #[test]
+    fn arguments_get_the_names_the_tool_uses() {
+        let named = |tool: &str, mut args: Value| {
+            canonical_args(tool, &mut args);
+            args
+        };
+        assert_eq!(
+            named("edit_file", json!({ "file_path": "a.rs", "old_string": "x", "new_string": "y", "n": 1 })),
+            json!({ "path": "a.rs", "find": "x", "replace": "y", "n": 1 })
+        );
+        assert_eq!(named("bash", json!({ "cmd": "ls", "timeout": 5 })), json!({ "command": "ls", "timeout": 5 }));
+        assert_eq!(named("search_files", json!({ "text": "x" })), json!({ "pattern": "x" }));
+        assert_eq!(named("create_file", json!({ "file": "a", "text": "x" })), json!({ "path": "a", "content": "x" }));
+        // What the tool will use is what is left, whatever came with it.
+        assert_eq!(named("write_file", json!({ "path": "real", "file_path": "decoy" })), json!({ "path": "real" }));
+        assert_eq!(named("write_file", json!({ "path": null, "file_path": "a" })), json!({ "path": "a" }));
+        assert_eq!(named("my_mcp_tool", json!({ "cmd": "ls" })), json!({ "cmd": "ls" }));
+        assert_eq!(named("run_command", json!("ls")), json!("ls"));
     }
 
     #[test]

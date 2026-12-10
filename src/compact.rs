@@ -24,6 +24,9 @@ const SUMMARY_TOKENS: usize = 700;
 /// Requests copied into a summary, the first always among them, and the characters kept of each.
 const MAX_REQUESTS: usize = 6;
 const REQUEST_CHARS: usize = 600;
+/// Characters a summary may add to the prompt: the requests with their bullets, what the model wrote (about 4
+/// characters per token) and the words around them.
+pub const SUMMARY_CHARS: usize = MAX_REQUESTS * (REQUEST_CHARS + 4) + SUMMARY_TOKENS * 4 + 300;
 /// Characters of each kind of message the summarizer reads.
 const USER_CHARS: usize = 1500;
 const ASSISTANT_CHARS: usize = 600;
@@ -88,7 +91,7 @@ pub struct Plan {
 pub fn plan(messages: &[Message], keep_chars: usize) -> Option<Plan> {
     let (earlier, rest) = live(messages);
     let starts: Vec<usize> = (0..rest.len()).filter(|&i| rest[i].role == "user").collect();
-    let size = |from: usize| rest[from..].iter().map(|m| m.content.chars().count() + raw(m).len()).sum::<usize>();
+    let size = |from: usize| size(&rest[from..]);
     let mut cut = *starts.last()?;
     for &s in starts.iter().rev().skip(1) {
         if size(s) > keep_chars {
@@ -107,6 +110,11 @@ pub fn plan(messages: &[Message], keep_chars: usize) -> Option<Plan> {
     let lines = rest[..cut].iter().filter_map(|m| line(m)).collect();
     let covered = messages.iter().filter(|m| m.id <= upto).count();
     Some(Plan { upto, covered, requests, earlier: earlier.map(str::to_owned), lines })
+}
+
+/// Characters `messages` take in the prompt.
+pub fn size(messages: &[&Message]) -> usize {
+    messages.iter().map(|m| m.content.chars().count() + raw(m).len()).sum()
 }
 
 fn raw(m: &Message) -> &str {
