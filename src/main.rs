@@ -1,3 +1,4 @@
+mod acp;
 mod agent;
 mod assets;
 mod attach;
@@ -31,6 +32,7 @@ mod ollama_store;
 mod peers;
 mod project;
 mod repomap;
+mod review;
 mod server;
 mod skills;
 mod speed;
@@ -98,6 +100,26 @@ enum Cmd {
         /// Use plain line-by-line terminal output instead of the full-screen TUI
         #[arg(long)]
         plain: bool,
+    },
+    /// Be the agent of Zed, JetBrains and other editors: the Agent Client Protocol on stdin and stdout
+    Acp {
+        #[command(flatten)]
+        tui: TuiArgs,
+    },
+    /// Review a branch or pull request: the agent reads the diff and the code around it (it only reads)
+    /// and prints findings ranked by severity
+    Review {
+        /// Compare against this branch or commit (default: where this branch left the default branch).
+        /// With --pr, the one name given is the model
+        base: Option<String>,
+        /// Review this GitHub pull request instead (needs the GitHub CLI, gh): `lair review --pr 42 [MODEL]`
+        #[arg(long)]
+        pr: Option<u64>,
+        /// Print the findings as JSON
+        #[arg(long)]
+        json: bool,
+        #[command(flatten)]
+        tui: TuiArgs,
     },
     /// Download a model: a Hugging Face repo (`Qwen/Qwen3-8B-GGUF`, `...:Q5_K_M`, or a name to search) or a .gguf URL
     Pull {
@@ -652,8 +674,15 @@ fn run_app(
     })
 }
 
+/// What `run_tui` runs once lair is up: the TUI (or `-p`), or another front end over the same boot.
+enum Front {
+    Tui,
+    Acp,
+    Review { base: Option<String>, pr: Option<u64>, json: bool },
+}
+
 /// Boots the local engine, SQLite store, workspace tools, and launches the interactive TUI.
-async fn run_tui(mut args: TuiArgs, data: Option<PathBuf>, hf_token: Option<String>) -> Result<()> {
+async fn run_tui(mut args: TuiArgs, data: Option<PathBuf>, hf_token: Option<String>, front: Front) -> Result<()> {
     let data = config::data_dir(data)?;
     audit::open(&data);
     import::open(&data);
@@ -704,6 +733,11 @@ async fn run_tui(mut args: TuiArgs, data: Option<PathBuf>, hf_token: Option<Stri
         http,
         mcp: agent::mcp::Live::new(data.join("mcp.json")),
     })?);
+    match front {
+        Front::Acp => return acp::run(lair, model).await,
+        Front::Review { base, pr, json } => return review::run(lair, model, base, pr, json).await,
+        Front::Tui => {}
+    }
     if let Some(prompt) = args.prompt {
         return exec::run(lair, model, prompt, !args.no_agent, args.system, args.output_format).await;
     }
@@ -747,7 +781,7 @@ async fn run(cmd: Cmd, data: Option<PathBuf>, token: Option<String>) -> Result<(
     match cmd {
         Cmd::Chat { mut tui, plain } => {
             if tui.prompt.is_some() || !plain && std::io::stdin().is_terminal() && std::io::stdout().is_terminal() {
-                return run_tui(tui, data, token).await;
+                return run_tui(tui, data, token, Front::Tui).await;
             }
             tui.model.prepare(&config::data_dir(data)?, token.as_deref()).await?;
             let (engine, params) = tui.model.load(true)?;
@@ -774,6 +808,13 @@ async fn run(cmd: Cmd, data: Option<PathBuf>, token: Option<String>) -> Result<(
                     bench::run_with_opts(engine, &id, &params, &store, &opts)
                 }
             })
+        }
+        Cmd::Acp { tui } => run_tui(tui, data, token, Front::Acp).await,
+        Cmd::Review { mut base, pr, json, mut tui } => {
+            if pr.is_some() && tui.target.is_none() {
+                tui.target = base.take();
+            }
+            run_tui(tui, data, token, Front::Review { base, pr, json }).await
         }
         Cmd::Update => update::run().await,
         Cmd::Import { source, yes } => import::cli(source, yes, &util::ensure_dir(config::data_dir(data)?)?),
@@ -986,6 +1027,28 @@ mod tests {
         };
         assert_eq!(tui.output_format, exec::Format::StreamJson);
         assert!(parse(&["lair", "chat", "--output-format", "json"]).is_err(), "needs -p");
+    }
+
+    #[test]
+    fn cli_parses_review_and_acp() {
+        use clap::CommandFactory;
+        Cli::command().debug_assert();
+        let Cli { cmd: Some(Cmd::Review { base, pr, json, tui }), .. } =
+            Cli::try_parse_from(["lair", "review", "--pr", "42", "qwen", "--json"]).unwrap()
+        else {
+            unreachable!()
+        };
+        assert_eq!((base.as_deref(), pr, json, tui.target), (Some("qwen"), Some(42), true, None));
+        let Cli { cmd: Some(Cmd::Review { base, tui, .. }), .. } =
+            Cli::try_parse_from(["lair", "review", "main", "qwen"]).unwrap()
+        else {
+            unreachable!()
+        };
+        assert_eq!((base.as_deref(), tui.target.as_deref()), (Some("main"), Some("qwen")));
+        let Cli { cmd: Some(Cmd::Acp { tui }), .. } = Cli::try_parse_from(["lair", "acp", "auto"]).unwrap() else {
+            unreachable!()
+        };
+        assert_eq!(tui.target.as_deref(), Some("auto"));
     }
 
     #[test]
