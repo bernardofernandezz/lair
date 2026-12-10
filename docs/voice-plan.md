@@ -1,6 +1,15 @@
 # Voice chat: implementation plan
 
-Status: **planned** (nothing shipped yet). Target: v1.1.
+Status: **phases 0–5 built** (see [voice.md](voice.md) for what it does). Target: v1.1.
+
+What changed from this plan while building it:
+- **TTS model:** ggml-org publishes Qwen3-TTS only as the 1.7B Base GGUF; there is no 0.6B GGUF there. The Phase 0 measurement (1.7B Q4_K_M, 6-core CPU, no GPU): first audio ~2.9 s after the request, ~2.8 s of compute per second of speech. That misses the CPU target, so per the Phase 0 exit the app speaks with the system's local voices on CPU-only machines and with the model on GPU machines. STT met its target: 0.9 s warm for a 2.5 s clip (RTF ~0.36 including prompt), pt and en both transcribed exactly.
+- **Engine layout:** the engine-bound code is `src/engine/speech.rs` (a child module, so it reuses the slot and session internals); the text-side helpers are `src/voice.rs`. TTS runs on `llama-cpp-sys-2` directly (already in the tree) because `llama-cpp-2` exposes no raw context pointers; it keeps one TTS model loaded outside the engine slots, freed after 5 idle minutes (no `pin` flag was needed).
+- **Speech models are a `speech` kind** (`stt`/`tts`) on the model entry, from the projector's capabilities (`mtmd_get_cap_from_file`: audio and no vision) or the `qwen3tts`/`pockettts` architecture, instead of `meta.audio_in`.
+- **The `language X<asr_text>` prefix** is stripped in code; when a language is given, lair writes the prefix itself so the model doesn't detect it.
+- **VAD:** a loudness endpointer with an adaptive noise floor (the plan's fallback), not Silero: no 12 MB of wasm and model in `web/dist`.
+- **Settings:** voice preferences (who speaks, auto-send, voice approvals) are per browser in `storage.ts`, not in `Config`; the TTS language follows the app's language.
+- **Not done:** trimming an interrupted reply to what was heard, showing the Orb inside an active conversation (it is fed mic and playback levels on the empty screen), Smart Turn, and Phase 6.
 
 Goal: talk to lair out loud with **any downloaded chat model**, have it **hear accurately** (Portuguese and English first), answer by voice, and **run agent tasks** (tools, approvals) by voice. Fully offline after the speech models are downloaded, with zero telemetry and the single binary unchanged.
 
