@@ -74,8 +74,11 @@ longest matching prefix of the model id wins:
 { "prices": { "gpt-5": [1.25, 10], "deepseek/": [0.27, 1.1] }, "costReference": "gpt-5" }
 ```
 
-Tokens read from a provider's prompt cache are priced at 10% of the input rate. lair asks Anthropic to cache
-the prompt, which is most of an agent turn's input.
+Tokens read from a provider's prompt cache are priced at 10% of the input rate, or at Anthropic's lower rate for
+the models that have one (5% for Claude Opus 5.5 and Sonnet 5.5, 2.5% for Fable 5.1 and 5.2). lair asks Anthropic
+to cache the prompt, which is most of an agent turn's input, so the rest of a Claude prompt is priced as written to
+the cache: 125% of the input rate. That is slightly high for a prompt too short to be cached. Claude Haiku 5.5 costs
+5 times more when the prompt is over 100,000 tokens, and lair counts that too.
 
 ## Airplane mode
 

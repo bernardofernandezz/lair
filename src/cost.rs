@@ -6,24 +6,34 @@ use std::sync::{Mutex, RwLock};
 
 use serde::Serialize;
 
-/// USD per million input and output tokens, by model id prefix; the longest matching prefix wins.
-/// Anthropic's first-party rates as of November 2026. Others have no built-in price: set one with
-/// `prices` in the settings.
-const PRICES: &[(&str, f64, f64)] = &[
-    ("claude-fable-5-2", 8.0, 40.0),
-    ("claude-fable-5", 10.0, 50.0),
-    ("claude-opus-5-5", 4.0, 20.0),
-    ("claude-opus-5", 5.0, 25.0),
-    ("claude-opus-4", 5.0, 25.0),
-    ("claude-sonnet-5", 2.0, 10.0),
-    ("claude-sonnet-4", 3.0, 15.0),
-    ("claude-haiku-5", 0.10, 0.50),
-    ("claude-haiku-4", 1.0, 5.0),
+/// USD per million input and output tokens, and the share of the input price a token read from the prompt
+/// cache costs, by model id prefix; the longest matching prefix wins. Anthropic's first-party rates as of
+/// December 2026. Others have no built-in price: set one with `prices` in the settings.
+const PRICES: &[(&str, [f64; 2], f64)] = &[
+    ("claude-fable-5-2", [8.0, 40.0], 0.025),
+    ("claude-fable-5-1", [10.0, 50.0], 0.025),
+    ("claude-fable-5", [10.0, 50.0], 0.1),
+    ("claude-mythos-5-2", [8.0, 40.0], 0.025),
+    ("claude-mythos-5-1", [10.0, 50.0], 0.025),
+    ("claude-mythos-5", [10.0, 50.0], 0.1),
+    ("claude-opus-5-5", [4.0, 20.0], 0.05),
+    ("claude-opus-5", [5.0, 25.0], 0.1),
+    ("claude-opus-4", [5.0, 25.0], 0.1),
+    ("claude-sonnet-5-5", [2.0, 10.0], 0.05),
+    ("claude-sonnet-5", [2.0, 10.0], 0.1),
+    ("claude-sonnet-4", [3.0, 15.0], 0.1),
+    (HAIKU, [0.10, 0.50], 0.1),
+    ("claude-haiku-4", [1.0, 5.0], 0.1),
 ];
+/// The one Claude model priced by prompt length: past this many prompt tokens, every token costs 5 times more.
+const HAIKU: &str = "claude-haiku-5";
+const HAIKU_LONG: (usize, f64) = (100_000, 5.0);
 /// What local tokens are priced at when the settings name no other model.
 pub const REFERENCE: &str = "claude-sonnet-5-5";
-/// Share of the input price a token read from a provider's prompt cache costs.
+/// Share of the input price a token read from a provider's prompt cache costs, for models not in the table.
 const CACHED: f64 = 0.1;
+/// Claude tokens written to the prompt cache cost this many times the input price.
+const CACHE_WRITE: f64 = 1.25;
 
 static OVERRIDES: RwLock<BTreeMap<String, [f64; 2]>> = RwLock::new(BTreeMap::new());
 static REF: RwLock<Option<String>> = RwLock::new(None);
@@ -49,39 +59,60 @@ pub fn reference() -> String {
     REF.read().unwrap().clone().unwrap_or_else(|| REFERENCE.to_owned())
 }
 
+fn builtin(model: &str) -> Option<&'static (&'static str, [f64; 2], f64)> {
+    PRICES.iter().filter(|(p, ..)| model.starts_with(p)).max_by_key(|(p, ..)| p.len())
+}
+
+/// The model without its `@provider`.
+fn bare(id: &str) -> &str {
+    id.rsplit_once('@').map_or(id, |(m, _)| m)
+}
+
 /// USD per million input and output tokens for `model` (a bare id, or `model@provider`).
 pub fn price(model: &str) -> Option<[f64; 2]> {
-    let model = model.rsplit_once('@').map_or(model, |(m, _)| m);
+    let model = bare(model);
     let overrides = OVERRIDES.read().unwrap();
     let custom = overrides.iter().filter(|(p, _)| model.starts_with(p.as_str())).max_by_key(|(p, _)| p.len());
-    let builtin = PRICES.iter().filter(|(p, ..)| model.starts_with(p)).max_by_key(|(p, ..)| p.len());
-    match (custom, builtin) {
+    match (custom, builtin(model)) {
         (Some((p, &v)), Some((b, ..))) if p.len() >= b.len() => Some(v),
         (Some((_, &v)), None) => Some(v),
-        (_, Some(&(_, i, o))) => Some([i, o]),
+        (_, Some(&(_, v, _))) => Some(v),
         (None, None) => None,
     }
 }
 
-fn usd(price: [f64; 2], input: usize, cached: usize, output: usize) -> f64 {
-    let fresh = input.saturating_sub(cached) as f64 + cached as f64 * CACHED;
-    (fresh * price[0] + output as f64 * price[1]) / 1e6
+/// What one generation costs on `model`, when it has a price. lair asks Anthropic to cache every prompt, so
+/// on a Claude model in the cloud the input that wasn't read from the cache is priced as written to it.
+fn usd(model: &str, cloud: bool, input: usize, cached: usize, output: usize) -> Option<f64> {
+    let price = price(model)?;
+    let builtin = builtin(bare(model));
+    let write = if cloud && builtin.is_some() { CACHE_WRITE } else { 1.0 };
+    let long = match builtin {
+        Some((HAIKU, own, _)) if *own == price && input > HAIKU_LONG.0 => HAIKU_LONG.1,
+        _ => 1.0,
+    };
+    let input = input.saturating_sub(cached) as f64 * write + cached as f64 * builtin.map_or(CACHED, |b| b.2);
+    Some((input * price[0] + output as f64 * price[1]) * long / 1e6)
 }
 
 /// What one cloud generation cost, when `id` has a price.
 pub fn cloud_usd(id: &str, input: usize, cached: usize, output: usize) -> Option<f64> {
-    price(id).map(|p| usd(p, input, cached, output))
+    usd(id, true, input, cached, output)
 }
 
 /// Counts one generation's tokens; `cached` of the `input` ones came from a prompt cache.
 pub fn record(id: &str, cloud: bool, input: usize, cached: usize, output: usize) {
-    let price = if cloud { price(id) } else { price(&reference()) };
+    if cfg!(test) {
+        return; // the fake providers of cloud.rs's tests would show in the UI's tests
+    }
+    let cost =
+        if cloud { cloud_usd(id, input, cached, output) } else { usd(&reference(), false, input, cached, output) };
     let mut uses = USES.lock().unwrap();
     let u = uses.entry(id.to_owned()).or_insert_with(|| Use { id: id.to_owned(), cloud, ..Default::default() });
     u.input += input as u64;
     u.output += output as u64;
-    if let Some(p) = price {
-        *u.usd.get_or_insert(0.0) += usd(p, input, cached, output);
+    if let Some(cost) = cost {
+        *u.usd.get_or_insert(0.0) += cost;
     }
 }
 
@@ -126,6 +157,7 @@ pub fn badge(s: &Summary) -> Option<String> {
 }
 
 fn dollars(usd: f64) -> String {
+    let usd = usd + 0.0; // no prices at all sum up to -0
     if usd > 0.0 && usd < 0.01 { "<$0.01".into() } else { format!("${usd:.2}") }
 }
 
@@ -149,12 +181,39 @@ mod tests {
         assert_eq!(price("gpt-something@openai"), None);
     }
 
+    fn costs(model: &str, cloud: bool, tokens: [usize; 3], dollars: f64) {
+        let [input, cached, output] = tokens;
+        let got = usd(model, cloud, input, cached, output).unwrap();
+        assert!((got - dollars).abs() < 1e-9, "{model} {tokens:?}: {got}, not {dollars}");
+    }
+
     #[test]
     fn cached_input_costs_a_tenth() {
-        let p = [2.0, 10.0];
-        assert!((usd(p, 1_000_000, 0, 0) - 2.0).abs() < 1e-9);
-        assert!((usd(p, 1_000_000, 1_000_000, 0) - 0.2).abs() < 1e-9);
-        assert!((usd(p, 0, 0, 100_000) - 1.0).abs() < 1e-9);
+        costs("claude-sonnet-5", false, [1_000_000, 0, 0], 2.0);
+        costs("claude-sonnet-5", false, [1_000_000, 1_000_000, 0], 0.2);
+        costs("claude-sonnet-5", false, [0, 0, 100_000], 1.0);
+    }
+
+    #[test]
+    fn claude_cache_reads_and_writes_cost_what_anthropic_charges() {
+        // Cache hits per million tokens, from Anthropic's pricing page.
+        for (model, dollars) in [
+            ("claude-opus-5-5@anthropic", 0.20),
+            ("claude-sonnet-5-5@anthropic", 0.10),
+            ("claude-fable-5-2", 0.20),
+            ("claude-fable-5-1", 0.25),
+            ("claude-fable-5", 1.0),
+            ("claude-opus-5", 0.50),
+            ("claude-opus-4-8", 0.50),
+            ("claude-haiku-4-5", 0.10),
+        ] {
+            costs(model, true, [1_000_000, 1_000_000, 0], dollars);
+        }
+        costs("claude-opus-5-5@anthropic", true, [1_000_000, 0, 0], 5.0);
+        costs("claude-sonnet-5-5@anthropic", true, [100_000, 60_000, 1000], 0.1 + 0.006 + 0.01);
+        // Past 100,000 prompt tokens, cached or not, Haiku 5.5 costs 5 times more.
+        costs("claude-haiku-5-5", true, [100_000, 100_000, 1_000_000], 0.001 + 0.5);
+        costs("claude-haiku-5-5", true, [100_001, 100_001, 1_000_000], 0.005_000_05 + 2.5);
     }
 
     #[test]
@@ -170,5 +229,7 @@ mod tests {
         assert_eq!(line(&s), "$0.42 cloud · local 123k tok ≈ <$0.01 on claude-sonnet-5-5");
         assert_eq!(line(&Summary::default()), "");
         assert_eq!(badge(&s).as_deref(), Some("$0.42"));
+        let unpriced = Summary { cloud_tokens: 9, cloud_usd: std::iter::empty::<f64>().sum(), ..Default::default() };
+        assert_eq!(badge(&unpriced).as_deref(), Some("$0.00"));
     }
 }
