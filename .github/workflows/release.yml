@@ -86,8 +86,9 @@ jobs:
             os: windows-latest
             features: vulkan
           # NVIDIA ships the CUDA runtime and cuBLAS for Windows only as DLLs; they go next to lair.exe.
+          # windows-latest has Visual Studio 2026, and CUDA 12.8 takes no newer than 2022.
           - asset: lair-windows-x86_64-cuda
-            os: windows-latest
+            os: windows-2022
             features: cuda
             dlls: cudart64_12.dll cublas64_12.dll cublasLt64_12.dll
     runs-on: ${{ matrix.os }}
