@@ -144,7 +144,7 @@
       },
       "high": {
         "label": "Deep",
-        "hint": "Thinks as long as it needs"
+        "hint": "Thinks the longest, keeping room to answer"
       }
     },
     "auto": "Auto",
