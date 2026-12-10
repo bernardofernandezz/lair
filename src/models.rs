@@ -176,7 +176,8 @@ impl Models {
                     cloud: false,
                     thinks: m.thinks,
                     loaded: loaded.iter().any(|l| l.id == m.id),
-                    vision: m.mmproj.is_some(),
+                    // A speech model's projector hears, it doesn't see.
+                    vision: m.mmproj.is_some() && m.speech.is_none(),
                     size: m.size,
                     ctx: self.engine.ctx_of(&m.id),
                     family: m.meta.arch,
@@ -201,7 +202,7 @@ impl Models {
 
     /// Runs here and sees images; remote models never get images, their paths would be ours.
     pub fn sees_images(&self, id: &str) -> bool {
-        self.engine.models().iter().any(|m| m.id == id && m.mmproj.is_some())
+        self.engine.models().iter().any(|m| m.id == id && m.mmproj.is_some() && m.speech.is_none())
     }
 
     fn is_local(&self, id: &str) -> bool {

@@ -12,17 +12,19 @@ export type ModelInfo = {
   quant?: string; family?: string; params?: number; embedding?: boolean; tps?: number; measured?: boolean;
   /** Runs at a cloud provider the user added (`model@provider`, `node` is the provider). */
   cloud?: boolean;
+  /** A speech model for voice mode: `stt` hears, `tts` speaks. */
+  speech?: "stt" | "tts";
 };
 
 /** The model id that lets lair choose per request. */
 export const AUTO = "auto";
 
 /**
- * The models a chat can pick: embedding models are left out, and `auto` comes first, standing for
+ * The models a chat can pick: embedding and speech models are left out, and `auto` comes first, standing for
  * whatever lair would choose (so it thinks or sees if any model does).
  */
 export function chatModels(all: ModelInfo[]): ModelInfo[] {
-  const chat = all.filter((m) => !m.embedding);
+  const chat = all.filter((m) => !m.embedding && !m.speech);
   const auto: ModelInfo = { id: AUTO, thinks: chat.some((m) => m.thinks), loaded: false, vision: chat.some((m) => m.vision && !m.node) };
   return [auto, ...chat];
 }
