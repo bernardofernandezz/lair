@@ -257,10 +257,20 @@ async fn ranked(lair: &Lair, query: &str, source: Option<&str>) -> Result<(Vec<i
 /// Characters of each piece of code `search_code` shows.
 const CODE_CHARS: usize = 1100;
 
+/// Whether memory indexes `folder`: only lair's own workspace, not the folder another conversation opened nor
+/// the worktree of a task.
+pub fn covers(lair: &Lair, folder: &Path) -> bool {
+    folder == lair.workspace || folder.canonicalize().is_ok_and(|f| lair.workspace.canonicalize().is_ok_and(|w| f == w))
+}
+
 /// The pieces of the workspace's source files most related to `query`, by words and meaning, each
 /// headed with where it is (`path:first-last`), for the agent's `search_code`. Memory's own index of
-/// the workspace serves it; nothing is indexed twice.
-pub async fn search_code(lair: &Lair, query: &str, k: usize) -> Result<String> {
+/// the workspace serves it; nothing is indexed twice. In any other `folder` it refuses: its paths would name
+/// files that are not there, or other ones.
+pub async fn search_code(lair: &Lair, folder: &Path, query: &str, k: usize) -> Result<String> {
+    if !covers(lair, folder) {
+        anyhow::bail!("search_code only covers lair's own workspace, not this folder; use search_files instead");
+    }
     let (ids, _) = ranked(lair, query, Some(FILE)).await?;
     let mut out = Vec::new();
     for id in ids {
@@ -349,13 +359,13 @@ mod tests {
         std::fs::write(lair.workspace.join("src/lib.rs"), src).unwrap();
         std::fs::write(lair.workspace.join("notes.md"), "trim_history is discussed here").unwrap();
         sync(&lair).unwrap();
-        let found = search_code(&lair, "trim_history", 5).await.unwrap();
+        let found = search_code(&lair, &lair.workspace, "trim_history", 5).await.unwrap();
         assert!(found.starts_with("src/lib.rs:1-6\nuse std::io;"), "{found}");
         assert!(!found.contains("notes.md"), "only source files: {found}");
         std::fs::write(lair.workspace.join("src/lib.rs"), "fn other() {}\n").unwrap();
-        let stale = search_code(&lair, "trim_history", 5).await.unwrap();
+        let stale = search_code(&lair, &lair.workspace, "trim_history", 5).await.unwrap();
         assert!(stale.contains("changed since it was indexed"), "{stale}");
-        assert!(search_code(&lair, "zzzz_nothing", 5).await.unwrap().starts_with("no indexed code"));
+        assert!(search_code(&lair, &lair.workspace, "zzzz_nothing", 5).await.unwrap().starts_with("no indexed code"));
     }
 
     #[test]

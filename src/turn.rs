@@ -319,9 +319,10 @@ async fn run_inner(lair: &Lair, conv: &str, mut input: Input, out: &mpsc::Unboun
     let plan = c.agent && input.plan;
     // MCP tools may change anything; plan mode offers none of them.
     let mcp = if c.agent && !plan { lair.mcp.get().await } else { Default::default() };
+    let indexed = crate::memory::covers(lair, &workspace);
     if c.agent {
         let config = lair.config();
-        let mut system = tools::system_prompt(&config, plan);
+        let mut system = tools::system_prompt(&config, plan, indexed);
         for t in mcp.tools() {
             system.push_str(&format!("- {}: {}\n", t.name, t.usage));
         }
@@ -336,10 +337,11 @@ async fn run_inner(lair: &Lair, conv: &str, mut input: Input, out: &mpsc::Unboun
     if c.agent {
         // Free text until the model opens a Hermes call, then only a well-formed call to an offered tool.
         let config = lair.config();
-        let builtin = tools::SPECS.iter().filter(|s| tools::offered(s, &config, plan)).map(|s| s.name);
+        let builtin = tools::SPECS.iter().filter(|s| tools::offered(s, &config, plan, indexed)).map(|s| s.name);
         params.grammar = Some(agent::call_grammar(builtin.chain(mcp.tools().iter().map(|t| t.name.as_str())))?);
         params.grammar_triggers = vec![agent::OPEN.into()];
-        let builtin = tools::SPECS.iter().filter(|s| tools::offered(s, &config, plan)).map(|s| (s.name, s.usage));
+        let builtin =
+            tools::SPECS.iter().filter(|s| tools::offered(s, &config, plan, indexed)).map(|s| (s.name, s.usage));
         let mcp_tools = mcp.tools().iter().map(|t| (t.name.as_str(), t.usage.as_str()));
         params.tools = builtin
             .chain(mcp_tools)
@@ -569,8 +571,11 @@ async fn run_inner(lair: &Lair, conv: &str, mut input: Input, out: &mpsc::Unboun
         let key = call.as_ref().map(|c| format!("{}{}", tools::canonical(&c.name), c.arguments)).unwrap_or_default();
         let args = call.as_ref().map_or(Value::Null, |c| c.arguments.clone());
         let ran = std::time::Instant::now();
-        // The same edit again would apply it again (a weak model stuck on an error elsewhere stacks copies).
-        let again = call.as_ref().is_ok_and(|c| tools::canonical(&c.name) == "edit_file") && applied.contains(&key);
+        // The same edit again would apply it again (a weak model stuck on an error elsewhere stacks copies),
+        // unless another edit took it back in between.
+        let again = call.as_ref().is_ok_and(|c| tools::canonical(&c.name) == "edit_file")
+            && applied.contains(&key)
+            && !tools::edit_undone(&step.workspace, &args);
         let (name, mut output, status) = if again {
             let no = "Not done: this exact edit was already applied, so the file has it. Read the file to see what it \
                       holds now, and change what is actually wrong.";
@@ -1114,7 +1119,10 @@ impl Step<'_> {
                                     Ctx { lair: self.lair, sources: &mut self.sources, workspace: &self.workspace };
                                 spec.run(&mut ctx, &arguments).await
                             }
-                            None => self.mcp.call(&name, &arguments).await.map(tools::shorten),
+                            None => {
+                                let ran = self.mcp.call(&name, &arguments).await;
+                                ran.map(tools::shorten).map_err(|e| anyhow::anyhow!(tools::shorten(format!("{e:#}"))))
+                            }
                         };
                         if ran.is_err() {
                             self.lair.checkpoints.forget(&id);

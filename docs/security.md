@@ -86,13 +86,15 @@ The language servers the agent starts for diagnostics after each edit (see [lsp.
 | `strict` | Same confinement with the **network cut off**, or refuses to execute `run_command` with an actionable error if no backend is available. |
 | `off` | Disables OS sandboxing and runs commands directly in `sh` (Unix) or `powershell` (Windows). |
 
+In every mode, the agent's commands, the verify command and language servers don't get `GH_TOKEN`, `GITHUB_TOKEN`, `HF_TOKEN`, `LAIR_TOKEN`, `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY` or `GOOGLE_API_KEY` from lair's environment. Other variables pass through. `!command` in the TUI is yours, not the agent's, and keeps them all.
+
 #### Platform Backends
 
 - **Linux — `bubblewrap` (`bwrap`):**
   - Detected once at runtime by probing `bwrap` with the actual isolation flags. If `bwrap` is missing, or if unprivileged user/network namespaces are blocked (for example inside an unprivileged container or under restrictive AppArmor policies), detection cleanly reports unavailable so `auto` does not break and `strict` fails closed.
   - Invoked with:
     `bwrap --ro-bind / / --dev /dev --proc /proc --tmpfs /tmp --bind <ws> <ws> --chdir <ws> [--bind-try <cache> <cache>]… [--unshare-net] --unshare-pid --die-with-parent --new-session -- sh -c <cmd>`
-  - Caches (bound only if they exist): `~/.npm`, `~/.cache`, `~/.cargo/registry`, `~/.cargo/git`, `~/.bun/install/cache`, `~/go/pkg/mod`, `~/.m2/repository`, `~/.gradle/caches`, `~/.local/share/pnpm`, `~/.yarn`. Never folders on `PATH` such as `~/.cargo/bin`.
+  - Caches (bound only if they exist): `~/.npm`, `~/.cache`, `~/.cargo/registry`, `~/.cargo/git`, `~/.bun/install/cache`, `~/go/pkg/mod`, `~/.m2/repository`, `~/.gradle/caches`, `~/.local/share/pnpm/store`, `~/.yarn/berry`. Never folders on `PATH` such as `~/.cargo/bin`: when a cache holds one (`~/.cache/lm-studio/bin`), only the cache's other folders are bound.
   - Guarantees: root filesystem is read-only; only the canonical workspace, a fresh ephemeral `/tmp` and those caches are writable; in `strict` mode outbound network is cut off in an isolated network namespace (`--unshare-net`); each command gets its own PID namespace, so stopping it (timeout, `stop_process`, lair exiting) stops everything it started (`--unshare-pid`, `--die-with-parent`); terminal injection via `TIOCSTI` is blocked (`--new-session`).
 - **macOS — Seatbelt (`/usr/bin/sandbox-exec`):**
   - Invoked with a generated SBPL profile (`(version 1) (allow default) (deny file-write*) (allow file-write* (subpath "<ws>") (subpath "/tmp") (subpath "/private/tmp") (subpath "/dev/null") (subpath "/dev/tty") <caches>) [(deny network-outbound)]`), with path quotes/backslashes escaped and the workspace canonicalized so `/tmp` and `/var` symlinks match kernel real paths.

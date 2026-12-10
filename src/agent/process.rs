@@ -2,7 +2,7 @@
 //! background processes (dev servers, watchers) the agent starts, reads and stops across steps.
 
 use std::collections::HashMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::sync::{Arc, LazyLock, Mutex};
 use std::time::Duration;
@@ -39,40 +39,65 @@ fn capture(pipe: Option<impl AsyncRead + Unpin + Send + 'static>, bufs: Vec<Buf>
     })
 }
 
-/// Output of a program that is serving: dev servers announce where they listen.
+/// Output of a program that is serving: dev servers announce where they listen, on this machine. Any other
+/// URL says nothing: installs, clones and test logs print them too.
 fn serving(output: &str) -> bool {
     let lower = output.to_lowercase();
-    [
-        "http://",
-        "https://",
-        "localhost:",
-        "127.0.0.1:",
-        "0.0.0.0:",
-        "listening",
-        "ready in",
-        "running on",
-        "server started",
-    ]
-    .iter()
-    .any(|s| lower.contains(s))
+    ["localhost:", "127.0.0.1:", "0.0.0.0:", "[::1]:", "listening", "ready in", "running on", "server started"]
+        .iter()
+        .any(|s| lower.contains(s))
 }
 
-fn spawn(ws: &Path, command: &str, mode: SandboxMode) -> Result<Child> {
-    let mut cmd = sandbox::command(ws, command, mode)?;
+/// The process groups of the commands running now, foreground ones too, and the folder each works in.
+static GROUPS: LazyLock<Mutex<HashMap<u32, PathBuf>>> = LazyLock::new(Default::default);
+
+/// A command and everything it started. Dropping it (a stopped process, a cancelled turn) kills them all,
+/// unless the command already ended.
+struct Group {
+    child: Child,
+    pid: u32,
+    ws: PathBuf,
+}
+
+impl Drop for Group {
+    fn drop(&mut self) {
+        GROUPS.lock().unwrap().remove(&self.pid);
+        // None once it was waited for: its number may be another process's by now.
+        if self.child.id().is_some() {
+            kill_group(self.pid);
+            let _ = self.child.start_kill();
+        }
+    }
+}
+
+/// Runs `command` in `ws`; without a `mode` it is the user's own, with no sandbox and all of their environment.
+fn spawn(ws: &Path, command: &str, mode: Option<SandboxMode>) -> Result<Group> {
+    let mut cmd = match mode {
+        Some(mode) => sandbox::command(ws, command, mode)?,
+        None => sandbox::plain_command(ws, command).into(),
+    };
     cmd.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).kill_on_drop(true);
     // Its own process group, so stopping it also stops what it started.
     #[cfg(unix)]
     cmd.process_group(0);
-    Ok(cmd.spawn()?)
+    let child = cmd.spawn()?;
+    let pid = child.id().context("the command ended before it started")?;
+    let ws = real(ws);
+    GROUPS.lock().unwrap().insert(pid, ws.clone());
+    Ok(Group { child, pid, ws })
 }
 
-/// Kills `child` and, on Unix, its whole process group.
-fn kill(child: &mut Child) {
+/// Kills every process of group `pid` (Unix only: Windows has no groups, and its console stops them all).
+fn kill_group(pid: u32) {
     #[cfg(unix)]
-    if let Some(pid) = child.id() {
-        let _ = std::process::Command::new("kill").args(["-KILL", &format!("-{pid}")]).stderr(Stdio::null()).status();
-    }
-    let _ = child.start_kill();
+    let _ = std::process::Command::new("kill").args(["-KILL", &format!("-{pid}")]).stderr(Stdio::null()).status();
+    #[cfg(not(unix))]
+    let _ = pid;
+}
+
+/// `dir` without symlinks, so two spellings of a folder compare equal; as it is when it's gone.
+fn real(dir: &Path) -> PathBuf {
+    dir.canonicalize().unwrap_or_else(|_| dir.to_owned())
 }
 
 fn text(buf: &Buf) -> String {
@@ -120,25 +145,26 @@ pub enum End {
 /// Runs `command` to the end or until `timeout`, and returns how it ended and what it printed, stderr
 /// after stdout. With `promote`, a command still running at the timeout, or one that announced an
 /// address and went quiet, keeps running in the background instead of being killed: the model started
-/// a server in the foreground, and what it needs next is that server, not a timeout.
+/// a server in the foreground, and what it needs next is that server, not a timeout. Without a `mode` the
+/// command is the user's own (see [`spawn`]). Dropping the run stops the command.
 pub async fn run(
     ws: &Path,
     command: &str,
-    mode: SandboxMode,
+    mode: impl Into<Option<SandboxMode>>,
     timeout: Duration,
     promote: bool,
 ) -> Result<(End, String)> {
-    let mut child = spawn(ws, command, mode)?;
+    let mut group = spawn(ws, command, mode.into())?;
     let (out, err, all): (Buf, Buf, Buf) = Default::default();
     let readers = [
-        capture(child.stdout.take(), vec![out.clone(), all.clone()]),
-        capture(child.stderr.take(), vec![err.clone(), all.clone()]),
+        capture(group.child.stdout.take(), vec![out.clone(), all.clone()]),
+        capture(group.child.stderr.take(), vec![err.clone(), all.clone()]),
     ];
     let started = std::time::Instant::now();
     let (mut printed, mut quiet_since) = (0, started);
     let end = loop {
         tokio::select! {
-            status = child.wait() => break End::Exit(status?.code().unwrap_or(-1)),
+            status = group.child.wait() => break End::Exit(status?.code().unwrap_or(-1)),
             _ = tokio::time::sleep(Duration::from_millis(250)) => {}
         }
         let len = all.lock().unwrap().len();
@@ -150,11 +176,11 @@ pub async fn run(
         // Past the timeout only a server is kept: an install that hangs is reported as hung, not "running".
         if promote && (up || serves && started.elapsed() >= timeout) {
             let id = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-            PROCS.lock().unwrap().insert(id, Proc { command: command.to_owned(), child, out: all, read: len });
+            PROCS.lock().unwrap().insert(id, Proc { command: command.to_owned(), group, out: all, read: len });
             break End::Background(id);
         }
         if started.elapsed() >= timeout {
-            kill(&mut child);
+            drop(group);
             break End::Killed;
         }
     };
@@ -177,7 +203,7 @@ async fn futures_join(handles: [tokio::task::JoinHandle<()>; 2]) {
 
 struct Proc {
     command: String,
-    child: Child,
+    group: Group,
     /// stdout and stderr together, as a terminal shows them.
     out: Buf,
     /// Bytes of `out` the agent has already read.
@@ -190,13 +216,13 @@ static NEXT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(1)
 /// Starts `command` in the background and reports its first seconds of output, or how it ended if it
 /// ended in that time.
 pub async fn start(ws: &Path, command: &str, mode: SandboxMode) -> Result<String> {
-    let mut child = spawn(ws, command, mode)?;
+    let mut group = spawn(ws, command, Some(mode))?;
     let out: Buf = Default::default();
-    capture(child.stdout.take(), vec![out.clone()]);
-    capture(child.stderr.take(), vec![out.clone()]);
+    capture(group.child.stdout.take(), vec![out.clone()]);
+    capture(group.child.stderr.take(), vec![out.clone()]);
     let id = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     // It finished on its own (the model sent a plain command to the background): report it as a run.
-    if let Ok(status) = tokio::time::timeout(STARTUP, child.wait()).await {
+    if let Ok(status) = tokio::time::timeout(STARTUP, group.child.wait()).await {
         tokio::time::sleep(Duration::from_millis(100)).await;
         let code = status?.code().unwrap_or(-1);
         let report = format!("[exit code {code}]\n{}", text(&out).trim_end());
@@ -204,7 +230,7 @@ pub async fn start(ws: &Path, command: &str, mode: SandboxMode) -> Result<String
     }
     let printed = text(&out);
     let read = out.lock().unwrap().len();
-    PROCS.lock().unwrap().insert(id, Proc { command: command.to_owned(), child, out, read });
+    PROCS.lock().unwrap().insert(id, Proc { command: command.to_owned(), group, out, read });
     Ok(format!(
         "[running in the background as process {id}]\n{}\nUse check_process with {{\"id\": {id}}} to read its new output, stop_process to end it.",
         if printed.trim().is_empty() { "(no output yet)" } else { printed.trim_end() }
@@ -216,7 +242,7 @@ pub fn check(id: u32) -> Result<String> {
     let mut procs = PROCS.lock().unwrap();
     let running = list(&procs);
     let p = procs.get_mut(&id).with_context(|| format!("no background process {id}; running: {running}"))?;
-    let state = match p.child.try_wait()? {
+    let state = match p.group.child.try_wait()? {
         Some(s) => format!("exited with code {}", s.code().unwrap_or(-1)),
         None => "running".to_owned(),
     };
@@ -233,9 +259,7 @@ pub fn check(id: u32) -> Result<String> {
 /// Stops process `id` and returns its unread output.
 pub fn stop(id: u32) -> Result<String> {
     let report = check(id)?;
-    if let Some(mut p) = PROCS.lock().unwrap().remove(&id) {
-        kill(&mut p.child);
-    }
+    PROCS.lock().unwrap().remove(&id);
     Ok(format!("{report}\n[stopped]"))
 }
 
@@ -249,18 +273,31 @@ fn list(procs: &HashMap<u32, Proc>) -> String {
 /// The background processes still registered, for the agent's context.
 pub fn running() -> Vec<(u32, String)> {
     let mut procs = PROCS.lock().unwrap();
-    procs.retain(|_, p| p.child.try_wait().ok().flatten().is_none());
+    procs.retain(|_, p| p.group.child.try_wait().ok().flatten().is_none());
     let mut v: Vec<_> = procs.iter().map(|(id, p)| (*id, p.command.clone())).collect();
     v.sort();
     v
 }
 
-/// Stops every background process and language server; called when lair exits.
+/// Stops every command, background process and language server; called when lair exits.
 pub fn stop_all() {
-    for (_, mut p) in PROCS.lock().unwrap().drain() {
-        kill(&mut p.child);
-    }
+    stop_where(|_| true);
     super::lsp::stop_all();
+}
+
+/// Stops the commands, background processes and language servers working in `dir` or below it; called when
+/// the folder is about to go (the worktree of a task or a `/best` attempt).
+pub fn stop_in(dir: &Path) {
+    let dir = real(dir);
+    stop_where(|ws| ws.starts_with(&dir));
+    super::lsp::stop_in(&dir);
+}
+
+fn stop_where(chosen: impl Fn(&Path) -> bool) {
+    PROCS.lock().unwrap().retain(|_, p| !chosen(&p.group.ws));
+    // What is left are commands in the foreground: whoever waits for one sees it end.
+    let left: Vec<u32> = GROUPS.lock().unwrap().iter().filter(|(_, ws)| chosen(ws)).map(|(pid, _)| *pid).collect();
+    left.into_iter().for_each(kill_group);
 }
 
 #[cfg(all(test, unix))]
@@ -301,6 +338,51 @@ mod tests {
         stop(id).unwrap();
         let (end, _) = run(&ws(), "sleep 60", SandboxMode::Off, Duration::from_secs(1), true).await.unwrap();
         assert_eq!(end, End::Killed, "a command that never served is not kept past the timeout");
+    }
+
+    #[tokio::test]
+    async fn only_a_local_address_makes_a_quiet_command_a_server() {
+        for local in ["  Local:   http://localhost:5173/", "Serving on http://[::1]:8000/", "Listening on port 3000"] {
+            assert!(serving(local), "{local}");
+        }
+        for other in ["Looking in indexes: https://pypi.org/simple", "Cloning into 'x' from https://github.com/a/b"] {
+            assert!(!serving(other), "{other}");
+        }
+        let cmd = "echo 'Looking in indexes: https://pypi.org/simple'; sleep 4; echo finished; exit 1";
+        let (end, out) = run(&ws(), cmd, SandboxMode::Off, Duration::from_secs(60), true).await.unwrap();
+        assert!(end == End::Exit(1) && out.ends_with("finished"), "its real result is kept: {end:?} {out}");
+    }
+
+    #[tokio::test]
+    async fn stopping_a_folder_stops_what_runs_there_and_nothing_else() {
+        let (gone, other) = (ws().join("gone"), ws().join("other"));
+        std::fs::create_dir_all(gone.join("sub")).unwrap();
+        std::fs::create_dir_all(&other).unwrap();
+        start(&gone.join("sub"), "sleep 301", SandboxMode::Off).await.unwrap();
+        start(&other, "sleep 302", SandboxMode::Off).await.unwrap();
+        let (dir, t) = (gone.clone(), std::time::Instant::now());
+        let foreground =
+            tokio::spawn(async move { run(&dir, "sleep 30", SandboxMode::Off, Duration::from_secs(60), false).await });
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        stop_in(&gone);
+        let runs = running();
+        assert!(!runs.iter().any(|(_, c)| c == "sleep 301"), "{runs:?}");
+        let (id, _) = runs.iter().find(|(_, c)| c == "sleep 302").expect("another folder's process stays");
+        stop(*id).unwrap();
+        let (end, _) = foreground.await.unwrap().unwrap();
+        assert!(end != End::Exit(0) && t.elapsed() < Duration::from_secs(10), "the running command stopped too");
+    }
+
+    #[tokio::test]
+    async fn a_cancelled_run_stops_the_command_and_what_it_started() {
+        let late = ws().join("late.txt");
+        let _ = std::fs::remove_file(&late);
+        let cmd = "(sleep 1; touch late.txt) & wait";
+        let task = tokio::spawn(run(Box::leak(Box::new(ws())), cmd, SandboxMode::Off, Duration::from_secs(60), false));
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        task.abort();
+        tokio::time::sleep(Duration::from_millis(1500)).await;
+        assert!(!late.exists(), "nothing it started goes on changing files");
     }
 
     #[tokio::test]

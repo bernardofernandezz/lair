@@ -22,4 +22,4 @@ The outline comes from a per-language heuristic (Rust, TypeScript/JavaScript, Py
 
 ## search_code
 
-When memory is on, the agent can call `search_code` to find the pieces of source code most related to a question or a name, ranked by words and, with the local embedding model, by meaning. Each piece comes with `path:first-last` lines. It reads memory's existing index of the workspace, so nothing is indexed twice. Memory re-indexes after each turn, so a file changed during the current turn may be reported as changed since it was indexed.
+When memory is on, the agent can call `search_code` to find the pieces of source code most related to a question or a name, ranked by words and, with the local embedding model, by meaning. Each piece comes with `path:first-last` lines. It reads memory's existing index of the workspace, so nothing is indexed twice. That index covers lair's own workspace only: in another folder opened in Code mode, or in the worktree of a background task, the agent isn't offered `search_code` and uses `search_files`. Memory re-indexes after each turn, so a file changed during the current turn may be reported as changed since it was indexed.

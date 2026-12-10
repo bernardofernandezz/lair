@@ -5,7 +5,8 @@
 //! A minimal LSP client over stdio: `Content-Length` framing, initialize/initialized, didOpen/didChange/
 //! didSave, pushed `publishDiagnostics`, pulled `textDocument/diagnostic` where the server offers it, and
 //! shutdown/exit. One server per workspace and language, started on the first edit of such a file, kept
-//! for the session and stopped with [`super::process::stop_all`]. Waits are bounded: a server still
+//! for the session and stopped with [`super::process::stop_all`], or with [`super::process::stop_in`] when
+//! its workspace goes away. Waits are bounded: a server still
 //! starting or indexing reports at a later step instead (see [`late`]).
 //!
 //! Servers run under the same OS sandbox as `run_command` (see `sandbox.rs`): they read the whole
@@ -798,9 +799,22 @@ pub fn stop_all() {
     }
 }
 
+/// Stops the language servers of the workspaces in `dir` (a real path). The folder is being deleted, so
+/// they are killed without the goodbyes of [`stop_all`].
+pub fn stop_in(dir: &Path) {
+    let gone: Vec<Arc<Server>> =
+        SERVERS.lock().unwrap().extract_if(|(root, _), _| root.starts_with(dir)).filter_map(|(_, s)| s).collect();
+    for s in gone {
+        s.kill();
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Held by the tests that stop servers: `stop_all` would take another test's too.
+    static ALONE: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
     fn diag(line: usize, severity: u8, message: &str) -> Diag {
         Diag {
@@ -918,6 +932,28 @@ mod tests {
         assert_eq!(normal(&uri.replace("%20", " ")), uri);
     }
 
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_folder_that_goes_takes_only_its_own_servers() {
+        let _alone = ALONE.lock().await;
+        let top = std::env::temp_dir().join(format!("lair-lsp-gone-{}", std::process::id()));
+        let (gone, stays) = (top.join("gone/sub"), top.join("stays"));
+        // Never answers, like a server still starting: it has to be stopped all the same.
+        let lsp = Settings { servers: [("c".to_owned(), "sleep 303".to_owned())].into(), ..Default::default() };
+        let config = Config { lsp: Some(lsp), ..Default::default() };
+        for ws in [&gone, &stays] {
+            std::fs::create_dir_all(ws).unwrap();
+            assert!(watch(ws, "a.c", &config).is_some());
+        }
+        let server = servers_of(&gone).remove(0);
+        crate::agent::process::stop_in(&top.join("gone"));
+        assert!(servers_of(&gone).is_empty());
+        assert!(server.child.lock().unwrap().try_wait().unwrap().is_some(), "its process ended");
+        assert_eq!(servers_of(&stays).len(), 1, "another workspace keeps its server");
+        crate::agent::process::stop_in(&top);
+        let _ = std::fs::remove_dir_all(&top);
+    }
+
     /// A real server, when one is installed: clangd, rust-analyzer or typescript-language-server.
     #[tokio::test]
     async fn a_real_language_server_reports_an_error_and_its_fix() {
@@ -939,6 +975,7 @@ mod tests {
         .map(|(_, f, b, x)| (f, b, x)) else {
             return; // none installed here
         };
+        let _alone = ALONE.lock().await;
         let ws = std::env::temp_dir().join(format!("lair-lsp-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&ws);
         std::fs::create_dir_all(ws.join("src")).unwrap();
