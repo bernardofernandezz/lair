@@ -37,7 +37,14 @@ static PATH: OnceLock<PathBuf> = OnceLock::new();
 
 /// Turns the log on for this process; until then (tests, plain chat) nothing is written.
 pub fn open(data: &Path) {
-    let _ = PATH.set(file(data));
+    let path = file(data);
+    // One from before lair kept it private.
+    if path.exists()
+        && let Err(e) = crate::util::keep_private(&path)
+    {
+        eprintln!("lair: could not make {} private: {e}", path.display());
+    }
+    let _ = PATH.set(path);
 }
 
 pub fn file(data: &Path) -> PathBuf {
@@ -90,6 +97,10 @@ fn write(path: &Path, entry: &Entry) {
 fn append(path: &Path, entry: &Entry) -> Result<()> {
     let mut line = serde_json::to_vec(entry)?;
     line.push(b'\n');
+    // It holds commands and their arguments.
+    if !path.exists() {
+        crate::util::keep_private(path)?;
+    }
     // One write per line, so concurrent turns can't interleave inside one.
     std::fs::OpenOptions::new().create(true).append(true).open(path)?.write_all(&line)?;
     Ok(())

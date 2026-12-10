@@ -460,7 +460,11 @@ mod action {
         }
 
         fn task(&self, on_pr: &str) -> Output {
-            let env = [("BODY", "/lair fix the failing test"), ("NUMBER", "5"), ("ON_PR", on_pr)];
+            self.asked("/lair fix the failing test", on_pr)
+        }
+
+        fn asked(&self, comment: &str, on_pr: &str) -> Output {
+            let env = [("BODY", comment), ("NUMBER", "5"), ("ON_PR", on_pr)];
             self.run(&script("Do the task"), &env)
         }
 
@@ -503,6 +507,16 @@ mod action {
         assert_eq!(r.read("output"), "pr-url=https://pr/9\n");
         assert_eq!(r.sh("git show origin/lair/5-77:a.txt"), "two\n");
         assert!(r.read("temp/body.md").starts_with("It was the import.\n"));
+    }
+
+    #[test]
+    fn a_long_comment_still_gets_its_pull_request() {
+        let r = Runner::new();
+        r.stub("gh", "[ \"$1 $2\" != 'pr create' ] || echo https://pr/9");
+        r.stub("lair", "echo 'Done.'; echo two > a.txt");
+        let out = r.asked(&format!("/lair fix the import\n{}", "a line of a log\n".repeat(7000)), "false");
+        assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+        assert!(r.read("gh.log").contains("lair: fix the import\n"));
     }
 
     #[test]

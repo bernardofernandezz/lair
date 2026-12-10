@@ -295,6 +295,16 @@ async fn a_website_cannot_call_lair_but_local_apps_and_token_holders_can() {
         }
     }
 
+    // Such a page's own GETs carry no origin at all: only the name it was reached at tells it.
+    for path in ["/lair/v1/conversations", "/v1/models", "/api/tags"] {
+        let (status, headers, _) = call_as(&s, THIS, ("GET", path), &[("host", "evil.example:8080")], None).await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "{path}");
+        assert!(headers.get(header::ACCESS_CONTROL_ALLOW_ORIGIN).is_none());
+        for host in ["127.0.0.1:8080", "[::1]:8080", "localhost:8080", "desk:8080", "desk.tail1234.ts.net"] {
+            assert_eq!(call_as(&s, THIS, ("GET", path), &[("host", host)], None).await.0, StatusCode::OK, "{host}");
+        }
+    }
+
     let local: &[&[(&str, &str)]] = &[
         &[], // SDKs, curl, Ollama clients
         &[("origin", "http://localhost:3000"), ("host", "127.0.0.1:8080")],
@@ -331,6 +341,9 @@ async fn a_website_cannot_call_lair_but_local_apps_and_token_holders_can() {
     let desk = [192, 168, 1, 30];
     assert_eq!(call_as(&s, desk, models, &[("authorization", &paired)], None).await.0, StatusCode::OK);
     assert_eq!(call_as(&s, desk, models, &[evil, ("authorization", &paired)], None).await.0, StatusCode::UNAUTHORIZED);
+    // A holder of the token may come by any name.
+    let public = [("host", "lair.example"), ("authorization", "Bearer tok")];
+    assert_eq!(call_as(&s, THIS, models, &public, None).await.0, StatusCode::OK);
 }
 
 #[tokio::test]

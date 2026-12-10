@@ -52,6 +52,9 @@
 ### Security
 
 - Settings that run commands or loosen confinement (`verify`, language servers, `sandbox`, cloud providers, `trustTailnet`, `acceptRemoteTasks`) change only from this machine; other callers get 403.
+- Websites can't call lair any more: without a token, a request from a page of another site, or to lair at a public name (DNS rebinding), gets 403. Local apps, SDKs, your machines' names and token holders work as before.
+- The agent's commands no longer see lair's token, GitHub and Hugging Face tokens or cloud provider keys. See docs/security.md.
+- The audit log is readable by your user only.
 
 ### Autonomous agent
 

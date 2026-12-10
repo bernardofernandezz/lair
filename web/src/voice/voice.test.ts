@@ -83,6 +83,10 @@ test("spoken answers to an approval are read in Portuguese, English and more, an
   expect(parseDecision("yes no")).toBeNull();
   expect(parseDecision("what does it do?")).toBeNull();
   expect(parseDecision("")).toBeNull();
+  // Told apart in no time, however often a word repeats.
+  const started = performance.now();
+  expect(parseDecision("pode sim ".repeat(40) + "talvez")).toBeNull();
+  expect(performance.now() - started).toBeLessThan(500);
 });
 
 test("a speech model that fails leaves the sentence to the system's voice in auto mode only", async () => {

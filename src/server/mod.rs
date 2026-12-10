@@ -154,17 +154,23 @@ pub(crate) async fn terminated() {
     std::future::pending().await
 }
 
-/// Whether a page of some website sent this. A browser puts the page's origin on every POST and on what
-/// crosses origins, and the page can't change it; SDKs, curl and servers send none. Not a website: lair's
-/// own UI, what runs on this machine (localhost, browser extensions, desktop apps), and another port of
-/// the machine lair was reached at.
+/// Whether a page of some website sent this, or may have. A browser puts the page's origin on every POST and
+/// on what crosses origins, and the page can't change it; SDKs, curl and servers send none. Not a website:
+/// lair's own UI, what runs on this machine (localhost, browser extensions, desktop apps), and another port
+/// of the machine lair was reached at.
 fn from_website(headers: &HeaderMap) -> bool {
-    let Some(origin) = headers.get(header::ORIGIN) else { return false };
     // The browser's own word that the page came from this server, whatever a TLS proxy between made of `Host`.
     if headers.get("sec-fetch-site").is_some_and(|v| v == "same-origin") {
         return false;
     }
     let url = |s: &str| reqwest::Url::parse(s).ok();
+    let here = headers.get(header::HOST).and_then(|h| h.to_str().ok()).and_then(|h| url(&format!("http://{h}")));
+    let here = here.as_ref().and_then(|h| h.host_str());
+    let Some(origin) = headers.get(header::ORIGIN) else {
+        // A GET from a page of the same origin carries none, and a website can point its own name at this
+        // machine to be that (DNS rebinding): then the name is all that tells it.
+        return here.is_some_and(|name| !own_name(name));
+    };
     // "null" doesn't parse: a sandboxed frame or a local file, which any page can make.
     let Some(origin) = origin.to_str().ok().and_then(url) else { return true };
     if !matches!(origin.scheme(), "http" | "https") {
@@ -174,17 +180,21 @@ fn from_website(headers: &HeaderMap) -> bool {
     if page == "localhost" || page.ends_with(".localhost") {
         return false;
     }
-    let ip = page.trim_matches(['[', ']']).parse::<std::net::IpAddr>().ok().map(|ip| ip.to_canonical());
-    if ip.is_some_and(|ip| ip.is_loopback() || ip.is_unspecified()) {
+    if ip(page).is_some_and(|ip| ip.is_loopback() || ip.is_unspecified()) {
         return false;
     }
-    let here = headers.get(header::HOST).and_then(|h| h.to_str().ok()).and_then(|h| url(&format!("http://{h}")));
-    let same = here.is_some_and(|h| h.host_str() == Some(page));
-    // The same name isn't enough: a website can point its own at this machine (DNS rebinding). An address
-    // can't be pointed elsewhere, and these names no website can have.
-    let local_name = !page.contains('.')
-        || [".ts.net", ".local", ".lan", ".home", ".internal", ".home.arpa"].iter().any(|s| page.ends_with(s));
-    !(same && (ip.is_some() || local_name))
+    !(here == Some(page) && own_name(page))
+}
+
+fn ip(host: &str) -> Option<std::net::IpAddr> {
+    host.trim_matches(['[', ']']).parse::<std::net::IpAddr>().ok().map(|ip| ip.to_canonical())
+}
+
+/// Whether no website can be at `host`: an address can't be pointed elsewhere, and these names aren't sold.
+fn own_name(host: &str) -> bool {
+    const PRIVATE: &[&str] =
+        &[".localhost", ".localdomain", ".ts.net", ".local", ".lan", ".home", ".internal", ".home.arpa"];
+    ip(host).is_some() || !host.contains('.') || PRIVATE.iter().any(|s| host.ends_with(s))
 }
 
 /// Without a token, a website the user visits could ask their browser to call lair: to read chats, run
@@ -194,7 +204,8 @@ async fn no_websites(State(s): State<Arc<AppState>>, req: Request, next: Next) -
     if s.token.is_none() && from_website(req.headers()) {
         return Dialect::of(req.uri().path()).error(
             StatusCode::FORBIDDEN,
-            "websites can't use this lair; to allow one, start lair with --token and give it the token".into(),
+            "websites, and requests to lair at a public name, need its token: start lair with --token and send it"
+                .into(),
         );
     }
     next.run(req).await

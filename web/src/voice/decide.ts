@@ -6,7 +6,7 @@ export type Decision = "yes" | "no" | "always";
 
 // Alternatives of one regular expression each, as `plain` leaves text: lower case, no accents, no apostrophes.
 const YES =
-  "yes|yeah|yep|yup|sure|ok|okay|(?:allow|approve)(?: it)?|approved|go ahead|do it|run it|sim|pode(?: sim)?|claro|manda|aprovado|" +
+  "yes|yeah|yep|yup|sure|ok|okay|(?:allow|approve)(?: it)?|approved|go ahead|do it|run it|sim|pode|claro|manda|aprovado|" +
   "si|vale|adelante|de acuerdo|oui|daccord|bien sur|vas y|allez y|klar|in ordnung|evet|tamam|haan|да|хорошо|конечно|हाँ|हां|ठीक है|نعم|موافق";
 // Words that are a yes in one language and something else in others ("já" is "already" in Portuguese, "ya" in Spanish).
 const YES_IN: Record<string, string | undefined> = { de: "ja", ru: "da", id: "ya|boleh" };

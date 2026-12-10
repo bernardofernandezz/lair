@@ -168,7 +168,9 @@ runs:
           exit "$status"
         fi
         branch="lair/$NUMBER-$GITHUB_RUN_ID"
-        title="lair: $(printf '%s' "$task" | head -n1 | cut -c1-60)"
+        # No pipe: `head` closing early would fail the step on a long comment, after the work is done.
+        first=${task%%$'\n'*}
+        title="lair: ${first:0:60}"
         git switch -c "$branch"
         git add -A
         git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \

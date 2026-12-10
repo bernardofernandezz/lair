@@ -653,10 +653,11 @@ impl Run {
                     }
                     let id = c["id"].as_str().unwrap_or_default();
                     let name = c["function"]["name"].as_str().unwrap_or_default();
-                    // Gemini's parallel calls may share an index, or come without one: there a new id, or a
-                    // name after whole arguments, starts another call.
-                    another_call |= !id.is_empty() && !call_id.is_empty() && id != call_id
-                        || !name.is_empty() && serde_json::from_str::<Value>(&call_args).is_ok();
+                    // Gemini's parallel calls may share an index, or come without one: there a name or a new
+                    // id after whole arguments starts another call. Before that it doesn't: some servers make
+                    // up an id for every chunk.
+                    let new = !name.is_empty() || !id.is_empty() && !call_id.is_empty() && id != call_id;
+                    another_call |= new && serde_json::from_str::<Value>(&call_args).is_ok();
                     if another_call {
                         continue;
                     }
@@ -1191,6 +1192,20 @@ mod tests {
             assert_eq!(sent[1]["tool_calls"][0]["extra_content"]["google"]["thought_signature"], "TSIG");
             assert_eq!(sent[2]["tool_call_id"], sent[1]["tool_calls"][0]["id"]);
         }
+    }
+
+    #[tokio::test]
+    async fn a_call_whose_chunks_each_bring_an_id_is_one_call() {
+        let chunks = [
+            chunk(piece(Some(0), "c1", "read_file", ""), None),
+            chunk(piece(Some(0), "c2", "", r#"{"path":"#), None),
+            chunk(piece(Some(0), "c3", "", r#""a.rs"}"#), None),
+            chunk(json!({}), Some("tool_calls")),
+        ];
+        let (p, _) = fake(Kind::Openai, vec![ok(&chunks)]).await;
+        let got = calls(&run(&Cloud::default(), &p, &[msg("user", "read it")]).await);
+        assert_eq!(got.len(), 1);
+        assert_eq!(got[0].as_ref().unwrap().arguments, json!({ "path": "a.rs" }));
     }
 
     #[tokio::test]

@@ -408,6 +408,18 @@ pub fn is_check(command: &str) -> bool {
     parts(command).is_some_and(|parts| parts.iter().any(|p| check(&p.words).is_some()))
 }
 
+/// Whether `command`, still running after it printed a local address, may be a server that is up. Tests and
+/// builds print such addresses too, and what matters there is how they end. In `npm run build && npm start`
+/// only the last command can be the server, with what it is piped to; a closing `echo $?` is neither.
+pub fn may_serve(command: &str) -> bool {
+    let Some(parts) = parts(command) else { return true };
+    let Some(end) = parts.iter().rposition(|p| p.words[0] != "echo") else { return false };
+    let start = parts[..end].iter().rposition(|p| !matches!(p.then, Then::Pipe | Then::Or)).map_or(0, |i| i + 1);
+    let last = &parts[start..=end];
+    let starts = |p: &Part| p.words.iter().any(|w| matches!(w.as_str(), "dev" | "start" | "serve" | "runserver"));
+    last.iter().any(starts) || !last.iter().any(|p| check(&p.words).is_some())
+}
+
 /// Whether `command` exiting 0 means its check passed. `pytest | tail` ends with tail's exit code, and
 /// `npm test || true` always ends well.
 pub fn passes(command: &str) -> bool {

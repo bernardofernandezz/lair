@@ -10,6 +10,7 @@ use anyhow::{Context, Result, bail};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
+use crate::agent::evidence::may_serve;
 use crate::agent::sandbox::SandboxMode;
 use crate::config::Config;
 use crate::jail;
@@ -1122,15 +1123,6 @@ pub(crate) async fn run_command_with(ws: &Path, command: &str, mode: impl Into<O
     Ok(run_command_for(ws, command, mode, COMMAND_TIMEOUT, false).await?.1)
 }
 
-/// Whether `command`, still running after it printed a local address, may be a server that is up. Tests and
-/// builds print such addresses too, and what matters there is how they end. In `npm run build && npm start`
-/// only the last part can be the server.
-fn may_serve(command: &str) -> bool {
-    let last = command.rsplit("&&").next().unwrap_or(command).trim();
-    let starts = last.split_whitespace().any(|w| matches!(w, "dev" | "start" | "serve" | "runserver"));
-    starts || !super::evidence::is_check(last) && !last.starts_with("echo")
-}
-
 /// Whether the command succeeded (exited 0, or keeps running in the background), and its report.
 async fn run_command_for(
     ws: &Path,
@@ -1455,10 +1447,25 @@ mod tests {
 
     #[test]
     fn only_what_may_be_a_server_is_moved_to_the_background() {
-        for serves in ["npm start", "make dev", "npm run build && npm start", "cargo build && ./target/debug/api"] {
+        for serves in [
+            "npm start",
+            "make dev",
+            "npm run build && npm start",
+            "cargo build && ./target/debug/api",
+            "npm run build; python3 server.py",
+            "npm run build\npython3 server.py",
+            "echo starting; python3 server.py | tee log",
+        ] {
             assert!(may_serve(serves), "{serves}");
         }
-        for ends in ["npm test", "pytest -q; echo $?", "npm run build", "npm test && echo ok"] {
+        for ends in [
+            "npm test",
+            "pytest -q; echo $?",
+            "npm run build",
+            "npm test && echo ok",
+            "npm test | tee log",
+            "npm test || true",
+        ] {
             assert!(!may_serve(ends), "{ends}");
         }
     }

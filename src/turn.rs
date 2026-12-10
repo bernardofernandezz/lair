@@ -544,7 +544,7 @@ async fn run_inner(lair: &Lair, conv: &str, mut input: Input, out: &mpsc::Unboun
                 // Out of fix rounds, the answer stands, but the user sees whether the check still fails.
                 let failed = if step.changed {
                     let (passed, output) = step.verify(&command).await?;
-                    (!passed && !(auto && agent::evidence::no_verdict(&output))).then_some(output)
+                    (!passed && !(auto && no_say(&command, &output))).then_some(output)
                 } else {
                     evidence.failing.take()
                 };
@@ -560,8 +560,8 @@ async fn run_inner(lair: &Lair, conv: &str, mut input: Input, out: &mpsc::Unboun
             step.separate = true;
             let ran = std::time::Instant::now();
             let (passed, output) = step.verify(&command).await?;
-            // A check lair picked that runs too long gives no verdict; it is not the model's failure.
-            if passed || auto && agent::evidence::no_verdict(&output) {
+            // A check lair picked that runs too long, or can't run here, is not the model's failure.
+            if passed || auto && no_say(&command, &output) {
                 finish!(String::new(), None, finish)
             }
             evidence.failed(&command, &output, ran.elapsed());
@@ -776,6 +776,12 @@ impl Evidence {
             agent::evidence::tail(output, LIVE_TAIL)
         )
     }
+}
+
+/// Whether a check that did not pass says nothing about the work: it ran too long or found no tests, or it
+/// never ran (its runner isn't installed, as in a fresh worktree without node_modules).
+fn no_say(command: &str, output: &str) -> bool {
+    agent::evidence::no_verdict(output) || agent::evidence::never_ran(command, output)
 }
 
 /// Added to an answer that ends while the project's check still fails, so a claim that it passes can't stand.
@@ -1190,13 +1196,14 @@ impl Step<'_> {
                                 // A command stops with the turn. Other tools are left to finish: half an
                                 // edit would be worse, and they are quick.
                                 if name == "run_command" {
-                                    tokio::select! {
-                                        ran = run => ran,
-                                        _ = self.out.closed() => {
-                                            stopped = true;
-                                            Err(anyhow::anyhow!(STOPPED))
-                                        }
-                                    }
+                                    let mut stopping = self.lair.stopping.subscribe();
+                                    let ran = tokio::select! {
+                                        ran = run => Some(ran),
+                                        _ = self.out.closed() => None,
+                                        _ = stopping.wait_for(|s| *s) => None,
+                                    };
+                                    stopped = ran.is_none();
+                                    ran.unwrap_or_else(|| Err(anyhow::anyhow!(STOPPED)))
                                 } else {
                                     run.await
                                 }
@@ -1266,10 +1273,15 @@ impl Step<'_> {
             bail!(Gone);
         }
         let started = std::time::Instant::now();
+        let mut stopping = self.lair.stopping.subscribe();
         let ran = tokio::select! {
-            ran = tools::run_command_with(&self.workspace, command, self.lair.config().sandbox()) => ran,
-            _ = self.out.closed() => bail!(Gone),
+            ran = tools::run_command_with(&self.workspace, command, self.lair.config().sandbox()) => Some(ran),
+            _ = self.out.closed() => None,
+            _ = stopping.wait_for(|s| *s) => None,
         };
+        // Kept in the chat and the log like a whole run: what ran of it may have changed something.
+        let stopped = ran.is_none();
+        let ran = ran.unwrap_or_else(|| Err(anyhow::anyhow!(STOPPED)));
         let (status, output) = match ran {
             Ok(text) if text.starts_with("[exit code 0]") => (ToolStatus::Ok, tools::shorten(text)),
             Ok(text) => {
@@ -1303,6 +1315,9 @@ impl Step<'_> {
             self.conv,
             &Message { role: "tool".into(), content: output.clone(), tool: Some(tool), ..Default::default() },
         )?;
+        if stopped {
+            bail!(Gone);
+        }
         Ok((status == ToolStatus::Ok, output))
     }
 
@@ -1859,6 +1874,47 @@ mod tests {
         let log = crate::audit::recent(crate::audit::path().unwrap(), 1000).unwrap();
         let logged: Vec<&str> = log.iter().filter(|e| e.conv == s.conv).map(|e| e.tool.as_str()).collect();
         assert_eq!(logged, ["run_command", "write_file", "verify", "receipt"]);
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_check_lair_picked_that_cannot_run_here_is_not_the_works_failure() {
+        let s = Scripted::new(&[
+            calls("write_file", json!({ "path": "a.js", "content": "x = 1\n" })),
+            json!("Changed."),
+            json!("DONE"),
+        ])
+        .await;
+        // A fresh worktree without node_modules: the runner isn't there.
+        let package = json!({ "scripts": { "test": "lair-no-such-runner" } });
+        std::fs::write(s.file("package.json"), package.to_string()).unwrap();
+        let events = s.turn(json!({ "content": "change it" })).await;
+        let checks = events.iter().filter(|e| matches!(e, Out::ToolCall { name, .. } if name == "verify")).count();
+        assert_eq!((checks, s.script.lock().unwrap().prompts.len()), (1, 3), "the model has nothing to fix");
+        assert!(!s.lair.store.messages(&s.conv).unwrap().iter().any(|m| m.content.contains("still fails")));
+        assert_eq!(receipt(&events).verdict, agent::receipt::Verdict::Unverified);
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn stopping_lair_ends_a_command_or_a_check_and_keeps_its_step() {
+        let write = calls("write_file", json!({ "path": "a.py", "content": "x = 1\n" }));
+        let command = calls("run_command", json!({ "command": "sleep 20" }));
+        for (name, replies) in [("run_command", vec![command]), ("verify", vec![write, json!("Changed.")])] {
+            let s = Scripted::new(&replies).await;
+            s.lair.save(json!({ "verify": "sleep 20" })).unwrap();
+            let started = std::time::Instant::now();
+            let lair = s.lair.clone();
+            let stop = async move {
+                tokio::time::sleep(Duration::from_millis(1500)).await;
+                lair.stopping.send_replace(true);
+            };
+            tokio::join!(s.turn(json!({ "content": "go" })), stop);
+            assert!(started.elapsed() < Duration::from_secs(10), "{name}: it waited for the command to end");
+            let saved = s.lair.store.messages(&s.conv).unwrap();
+            let last = saved.last().unwrap();
+            assert_eq!((last.tool.as_ref().unwrap().name.as_str(), last.content.as_str()), (name, STOPPED));
+        }
     }
 
     #[tokio::test]
