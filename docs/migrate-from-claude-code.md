@@ -67,6 +67,8 @@ lair runs Claude Code hooks unchanged: the same settings format, the same events
 
 **Project hooks need trust.** A project's `.lair/hooks.json` and `.claude/settings*.json` hooks run commands from a folder that may be someone else's clone, so they stay off until you trust the project: `lair hooks --trust` in it, or `lair import claude-code --yes` from inside it, which trusts it when it has hooks and says so in the dry run.
 
+Trust covers the hooks as they are at that moment. When a project's hooks change (a `git pull`, another branch, or the agent editing the file), they stop running, the chat says so, and `lair hooks` lists them so you can read them and trust them again. Other changes in `.claude/settings*.json`, such as a saved permission, don't matter. lair compares the hook definitions only: a script that a hook runs, like `./scripts/guard.sh`, can change without a question.
+
 ## Shortcuts you already know (TUI)
 
 | Claude Code | lair |
