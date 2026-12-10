@@ -112,6 +112,10 @@ lair serve                               # headless API server for integrations 
 lair chat --verify "cargo check"         # agent edits are checked before it answers; failures go back to it
 lair chat -p "add a /health route and test it"  # one agent task without a screen: answer on stdout, steps on stderr
 lair audit                               # what the agent did: every tool call, with status and sandbox mode
+lair import claude-code                  # bring Claude Code's skills, commands, hooks and MCP servers (--yes applies)
+lair task "fix the flaky test"           # a background task in its own worktree (list / show / apply / discard)
+lair review --pr 42                      # findings on a diff or PR, ranked, with file:line
+lair acp                                 # lair as the agent inside Zed, JetBrains or Neovim (Agent Client Protocol)
 lair pull Qwen/Qwen3-8B-GGUF             # pick the best quant for this machine (or :Q5_K_M, qwen3, URL)
 lair pull Qwen/Qwen3-8B-GGUF --node box  # download onto tailnet node `box`, fitted for its hardware
 lair serve --lan                         # find lair nodes on the LAN (mDNS); only paired ones get in
@@ -127,7 +131,7 @@ Models live in `~/.local/share/lair/models` (`%LOCALAPPDATA%\lair\models` on Win
 
 ## Trust, security, and zero telemetry
 
-**Zero telemetry. Prompts, replies, and models never leave hardware you own.**
+**Zero telemetry. Prompts, replies, and models never leave hardware you own** — unless you add a cloud provider with your own key, which is off by default, counted by the egress meter, and blocked entirely in airplane mode (`--offline`).
 
 - **No hidden network traffic:** all UI assets and fonts are embedded in the binary (no external CDNs), chats and memory stay in local SQLite, and every optional outbound request is documented in our network audit (including air-gapped startup).
 - **Workspace path jail (`src/jail.rs`):** agent file tools only accept relative paths inside `<data>/workspace` and reject `..` traversal and symlinks pointing outside the root.

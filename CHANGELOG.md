@@ -2,6 +2,57 @@
 
 ## Unreleased
 
+### Switch from Claude Code
+
+- `lair import claude-code` shows what it would bring and `--yes` applies it: skills, slash commands, `~/.claude/CLAUDE.md` and hooks are read in place, MCP servers are merged into `mcp.json`. `lair import codex` brings `AGENTS.md` and `[mcp_servers]`. See docs/migrate-from-claude-code.md.
+- Hooks in Claude Code's format (SessionStart, UserPromptSubmit, PreToolUse, PostToolUse, Stop): same JSON on stdin, Claude tool names in matchers, exit 2 blocks. A project's own hooks run only after `lair hooks --trust`.
+- Custom slash commands with `$ARGUMENTS`, `/init` writes `AGENTS.md`, `!cmd` runs a shell command and `# note` adds a line to the project's instructions.
+
+### Plan, tasks and other machines
+
+- Plan mode: Shift+Tab cycles plan → agent → auto → chat (a switch next to the composer in the app). The agent only looks and proposes a numbered plan; Approve plan (Ctrl+G, `/approve`) runs it.
+- Background tasks in their own git worktree: `/task`, Run in background, or `lair task "…"` with `list`, `show`, `apply` and `discard`. A desktop notification says when one finishes; apply refuses if the diff doesn't apply cleanly.
+- `@machine <prompt>` runs a task on another of your machines with its own model and sandbox and brings the diff back; `/best N` spreads attempts across them. A machine takes tasks only when its user turns on **Accept tasks from my other machines** and its sandbox works. See docs/tasks.md.
+
+### Proof, not claims
+
+- Every agent turn that acted ends with a receipt: files changed, each check with its command and exit code, language-server errors still open, servers and whether they answered, code never run since edited, models used and cost, and claims in the answer the evidence doesn't back. Verdict: verified, failing or not verified. In the TUI (`ctrl+o`), the app, `lair audit` and the native API. See docs/receipts.md.
+- Language-server diagnostics after each edit (rust-analyzer, typescript-language-server or vtsls, pyright or pylsp, gopls, clangd, when installed), inside the command sandbox, plus a `diagnostics` tool. See docs/lsp.md.
+- `lair chat -p --output-format text|json|stream-json` in Claude Code's shapes; it exits 1 when the turn errored or its final check failed.
+
+### Any model, opt-in
+
+- Cloud models with your own key, off by default: Anthropic, any OpenAI-compatible `/v1` (OpenAI, OpenRouter, Groq, Together, vLLM) and Gemini, named `model@provider`. `auto` never picks one. See docs/providers.md.
+- Hybrid routing: the first step and steps after a failure go to the frontier model, routine steps stay local.
+- Cost meter in the HUD, the TUI status line and `/cost`, including what local tokens would have cost on a cloud model.
+- Airplane mode (`--offline`, `/offline`, Settings → Privacy): lair makes no outbound request; your own machines stay reachable.
+
+### Long sessions
+
+- Compaction: older turns become one stored summary instead of being dropped, with your requests kept word for word. `/compact [focus]`, or click the context meter in the app. See docs/context.md.
+- A repo map (types and functions with signatures, ranked by the request and recent edits) in agent turns, and a `search_code` tool over memory's existing index.
+
+### Code mode in the app
+
+- Open any folder (system dialog, typed path or recent projects); `lair app <path>` opens it directly. The folder is kept with the conversation.
+- Agent edits show as diffs with Keep or Undo per hunk, and a changes panel lists every file the thread changed.
+- The HUD shows model@machine, tok/s, context, cost and approval mode; an empty Code screen suggests three tasks from the project. See docs/code-mode.md.
+
+### Editors, review and GitHub
+
+- `lair acp`: lair as the agent in Zed, JetBrains, Neovim and other Agent Client Protocol editors, with approvals, diffs and the receipt's verdict in the editor.
+- `lair review [BASE] [MODEL]` and `lair review --pr N`: findings ranked by severity with `file:line`, `--json` for machines.
+- A GitHub Action (`.github/actions/lair`) that reviews pull requests and runs `/lair <task>` comments. See docs/github-action.md.
+
+### Voice
+
+- Talk to any model in the app: push-to-talk (hold Space) or hands-free with spoken answers and barge-in. Speech-to-text (Qwen3-ASR) and text-to-speech (Qwen3-TTS, or the system's voices without a GPU) run on this machine; audio is never stored.
+- `/v1/audio/transcriptions` and `/v1/audio/speech`, OpenAI-compatible. Approvals by voice are off by default. See docs/voice.md.
+
+### Security
+
+- Settings that run commands or loosen confinement (`verify`, language servers, `sandbox`, cloud providers, `trustTailnet`, `acceptRemoteTasks`) change only from this machine; other callers get 403.
+
 ### Autonomous agent
 
 - **The agent builds instead of answering with code.** Agent mode knows it works on real files and a real shell, and gets the machine and project up front: OS, working folder, git state, installed toolchains, package.json scripts, top-level files, running processes, and `AGENTS.md` / `LAIR.md` / `CLAUDE.md`. It is sent back when it pastes code instead of writing files, stops mid-reply, or ends on "Let me…" without doing it.
