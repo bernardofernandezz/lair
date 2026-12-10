@@ -11,7 +11,7 @@ use axum::routing::get;
 use axum::{Json, Router};
 use serde_json::{Value, json};
 
-use super::{ApiResult, AppState, bad};
+use super::{ApiError, ApiResult, AppState, bad};
 
 type S = State<Arc<AppState>>;
 
@@ -45,15 +45,18 @@ async fn read(State(s): S) -> ApiResult<Json<Value>> {
     })))
 }
 
+const LOCAL_ONLY: &[&str] = &["acceptRemoteTasks", "sandbox", "verify", "lsp", "providers", "trustTailnet"];
+
 /// Changes some of what the UI saved; see [`crate::lair::Lair::save`].
 async fn write(
     State(s): S,
     ConnectInfo(from): ConnectInfo<SocketAddr>,
     Json(change): Json<Value>,
 ) -> ApiResult<StatusCode> {
-    // Another machine must not open this one to its tasks: only someone here turns that on.
-    if change.get("acceptRemoteTasks").is_some() {
-        super::tasks::here(from)?;
+    // Settings that run commands here, loosen confinement or send prompts elsewhere change only from
+    // this machine, never from a peer or a token holder elsewhere.
+    if LOCAL_ONLY.iter().any(|k| change.get(*k).is_some()) && !from.ip().to_canonical().is_loopback() {
+        return Err(ApiError(StatusCode::FORBIDDEN, format!("only this machine can change {}", LOCAL_ONLY.join(", "))));
     }
     s.lair.save(change).map_err(bad)?;
     Ok(StatusCode::NO_CONTENT)
@@ -100,13 +103,17 @@ mod tests {
     }
 
     async fn call(s: &Arc<AppState>, method: &str, body: Option<Value>) -> (StatusCode, Value) {
+        call_from(s, method, body, [127, 0, 0, 1]).await
+    }
+
+    async fn call_from(s: &Arc<AppState>, method: &str, body: Option<Value>, ip: [u8; 4]) -> (StatusCode, Value) {
         let req = Request::builder().method(method).uri("/lair/v1/settings");
         let req = match body {
             Some(b) => req.header("content-type", "application/json").body(Body::from(b.to_string())),
             None => req.body(Body::empty()),
         }
         .unwrap();
-        let app = super::super::router(s.clone()).layer(MockConnectInfo(SocketAddr::from(([127, 0, 0, 1], 9))));
+        let app = super::super::router(s.clone()).layer(MockConnectInfo(SocketAddr::from((ip, 9))));
         let resp = app.oneshot(req).await.unwrap();
         let status = resp.status();
         let bytes = axum::body::to_bytes(resp.into_body(), 1024 * 1024).await.unwrap();
@@ -136,5 +143,15 @@ mod tests {
         assert_eq!(doc["system"]["sandbox"]["mode"], "strict");
 
         assert_eq!(call(&s, "PATCH", Some(json!({ "sandbox": "bogus" }))).await.0, StatusCode::BAD_REQUEST);
+    }
+
+    #[tokio::test]
+    async fn another_machine_cannot_change_what_runs_commands_here() {
+        let s = state();
+        for key in LOCAL_ONLY {
+            let (status, _) = call_from(&s, "PATCH", Some(json!({ *key: null })), [10, 0, 0, 2]).await;
+            assert_eq!(status, StatusCode::FORBIDDEN, "{key}");
+        }
+        assert_eq!(call(&s, "PATCH", Some(json!({ "verify": "true" }))).await.0, StatusCode::NO_CONTENT);
     }
 }
