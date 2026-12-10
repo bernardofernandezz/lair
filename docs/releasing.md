@@ -26,6 +26,8 @@ Maintainer runbook for cutting, verifying, signing, and distributing a release.
 7. `(cd web && bun run build && bun test)`.
 8. Git working tree cleanliness and whether the tag already exists locally.
 
+4. Push `main` and run the release workflow's dry run: **Actions → release → Run workflow** on `main`, or `gh workflow run release.yml --ref main`. It runs CI, every binary build and the Docker builds exactly as a tag would, but keeps each tarball as a workflow artifact (3 days) and releases, commits and pushes nothing. Tag only once every `binaries` job is green.
+
 ---
 
 ## 2. Tagging and publishing
