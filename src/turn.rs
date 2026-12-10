@@ -462,6 +462,19 @@ async fn run_inner(lair: &Lair, conv: &str, mut input: Input, out: &mpsc::Unboun
                 prompt.push(Msg { role: "user".into(), content: why.into(), ..Default::default() });
                 continue;
             }
+            // The last change failed and was never redone: the file is as it was, whatever the answer says.
+            if step.agent
+                && !plan
+                && pushed < MAX_PUSHBACK
+                && let Some(path) = evidence.unapplied.take()
+            {
+                pushed += 1;
+                step.separate = true;
+                step.save(text.clone(), reasoning)?;
+                prompt.push(Msg { role: "assistant".into(), content: text, ..Default::default() });
+                prompt.push(Msg { role: "user".into(), content: unapplied(&path), ..Default::default() });
+                continue;
+            }
             // Only a turn that acted (changed files or ran commands) is checked: a question answered by reading is not.
             let acted = step.wrote || calls.keys().any(|k| k.starts_with("run_command"));
             if !checking && step.agent && acted && checked < MAX_DONE_CHECKS {
@@ -575,6 +588,9 @@ async fn run_inner(lair: &Lair, conv: &str, mut input: Input, out: &mpsc::Unboun
             && let Some(path) = tools::str_arg(&args, "path")
         {
             evidence.wrote(path, output.contains(SYNTAX_ERROR));
+            // A call that failed left the file as it was (one refused as already applied did not).
+            evidence.unapplied =
+                (status == ToolStatus::Error && !again && !output.contains(SYNTAX_ERROR)).then(|| path.to_owned());
         }
         match name.as_str() {
             "run_command" => evidence.ran(tools::str_arg(&args, "command").unwrap_or_default(), status, &output, took),
@@ -628,6 +644,15 @@ const LIVE_TAIL: usize = 2500;
 const UNRUN: &str = "You changed code but nothing has run it since. Run it, or its tests, and look at the \
 result; if it can't be run here, say plainly in your answer that it is untested.";
 
+/// What the model reads when it answers after a change that failed to apply.
+fn unapplied(path: &str) -> String {
+    format!(
+        "Your last change to {path} failed (see the error above), so the file is exactly as it was. Make the \
+         change with a call that works: read the file, copy the exact lines into find, then check the result. \
+         Don't describe a change you haven't made."
+    )
+}
+
 /// What ran in this turn. The answer rests on it rather than on the model's word: a check that failed must
 /// pass before the answer stands, and code changed since anything last ran is pointed out.
 #[derive(Default)]
@@ -644,6 +669,8 @@ struct Evidence {
     asked: bool,
     /// Files whose last write left a syntax error.
     broken: Vec<String>,
+    /// The file the last write_file or edit_file failed to change, until a write succeeds.
+    unapplied: Option<String>,
 }
 
 impl Evidence {
