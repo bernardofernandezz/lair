@@ -881,7 +881,12 @@ mod tests {
         assert!(is_listening_sync("127.0.0.1", port));
         assert!(wait_ready("127.0.0.1", port, Duration::from_millis(500)).await);
 
+        // Dropping the listener frees the port for a test running in parallel to bind; a socket bound
+        // without listening keeps it taken while connections to it are refused.
         drop(listener);
+        let reserved = tokio::net::TcpSocket::new_v4().unwrap();
+        reserved.bind(([127, 0, 0, 1], 0).into()).unwrap();
+        let port = reserved.local_addr().unwrap().port();
         assert!(!is_listening("127.0.0.1", port).await);
         assert!(!is_listening_sync("127.0.0.1", port));
         assert!(!wait_ready("127.0.0.1", port, Duration::from_millis(120)).await);
