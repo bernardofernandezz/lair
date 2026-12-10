@@ -241,11 +241,13 @@ pub struct Started {
     pub out: mpsc::UnboundedReceiver<Out>,
 }
 
-/// A model named that doesn't exist is not found; no model that can do the job is a bad request.
+/// A model named that doesn't exist is not found; no model that can do the job is a bad request; a cloud
+/// model asked for by a machine that may not spend the key is forbidden.
 pub fn unresolved(e: Unresolved) -> ApiError {
     let status = match e {
         Unresolved::NotFound(_) => StatusCode::NOT_FOUND,
         Unresolved::NoneFits(_) => StatusCode::BAD_REQUEST,
+        Unresolved::CloudRefused(_) => StatusCode::FORBIDDEN,
     };
     ApiError(status, e.to_string())
 }

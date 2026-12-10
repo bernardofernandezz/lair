@@ -1,6 +1,7 @@
 //! Every model this node can use, local or on a peer, behind one streaming `generate`.
 
 use std::collections::BTreeSet;
+use std::future::Future;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
@@ -82,7 +83,30 @@ pub fn bigger<'a>(models: &'a [ModelEntry], current: &str) -> Option<&'a ModelEn
         .max_by_key(|m| key(m))
 }
 
-/// A generation shorter than this says little about speed.
+tokio::task_local! {
+    /// Set while answering a caller who may not spend the user's cloud keys.
+    static NO_CLOUD: ();
+}
+
+/// Runs `work` for a caller who may not spend the user's cloud keys: cloud models are neither listed nor
+/// run, whoever names them (the request, the conversation, hybrid routing).
+pub async fn without_cloud<T>(work: impl Future<Output = T>) -> T {
+    NO_CLOUD.scope((), work).await
+}
+
+fn cloud_allowed() -> bool {
+    NO_CLOUD.try_with(|()| ()).is_err()
+}
+
+/// `tokio::spawn`, keeping a caller who may not use cloud models from them in the new task too.
+pub fn spawn(work: impl Future<Output = ()> + Send + 'static) {
+    if cloud_allowed() {
+        tokio::spawn(work);
+    } else {
+        tokio::spawn(without_cloud(work));
+    }
+}
+
 /// The model that does `kind`: the one `named`, if it does, else the biggest (the better one), a model
 /// made for it before a chat model that also hears.
 fn speech_pick<'a>(models: &'a [ModelInfo], kind: Speech, named: Option<&str>) -> Option<&'a ModelInfo> {
@@ -90,6 +114,7 @@ fn speech_pick<'a>(models: &'a [ModelInfo], kind: Speech, named: Option<&str>) -
     does().find(|m| Some(m.id.as_str()) == named).or_else(|| does().max_by_key(|m| (m.speech.is_some(), m.size)))
 }
 
+/// A generation shorter than this says little about speed.
 const WORTH_TIMING: usize = 32;
 
 pub struct Models {
@@ -113,6 +138,8 @@ pub enum Unresolved {
     NotFound(String),
     /// It leaves the choice to lair, and nothing installed can do what it asks.
     NoneFits(&'static str),
+    /// It names this cloud model, and the caller may not spend the user's key.
+    CloudRefused(String),
 }
 
 impl std::fmt::Display for Unresolved {
@@ -120,6 +147,11 @@ impl std::fmt::Display for Unresolved {
         match self {
             Self::NotFound(id) => write!(f, "model {id} not found"),
             Self::NoneFits(m) => f.write_str(m),
+            Self::CloudRefused(id) => write!(
+                f,
+                "{id} runs on this machine's cloud key, which another machine can use only with the server's token \
+                 (`lair serve --token`)"
+            ),
         }
     }
 }
@@ -202,7 +234,9 @@ impl Models {
     pub fn list(&self) -> Vec<ModelEntry> {
         let mut all = self.local();
         all.extend(self.peers.models());
-        all.extend(self.cloud.models());
+        if cloud_allowed() {
+            all.extend(self.cloud.models());
+        }
         all
     }
 
@@ -232,6 +266,9 @@ impl Models {
     pub fn resolve(&self, id: Option<&str>, vision: bool) -> Result<Route, Unresolved> {
         let id = id.filter(|id| !id.is_empty());
         if let Some(id) = id.filter(|id| *id != AUTO) {
+            if !cloud_allowed() && !self.is_local(id) && self.cloud.locate(id).is_some() {
+                return Err(Unresolved::CloudRefused(id.to_owned()));
+            }
             let known = self.is_local(id) || self.cloud.locate(id).is_some() || self.peers.locate(id).is_some();
             return if known {
                 Ok(Route { id: id.to_owned(), why: None })
@@ -269,6 +306,11 @@ impl Models {
         if !self.is_local(id)
             && let Some((provider, model)) = self.cloud.locate(id)
         {
+            if !cloud_allowed() {
+                let (tx, rx) = mpsc::unbounded_channel();
+                let _ = tx.send(Event::Failed { message: Unresolved::CloudRefused(id.to_owned()).to_string() });
+                return rx;
+            }
             return self.cloud.generate(provider, model, msgs, params);
         }
         if !self.is_local(id)

@@ -227,6 +227,164 @@ async fn cors_opens_public_apis_and_preflights_before_auth_while_keeping_native_
     assert!(headers.get(header::ACCESS_CONTROL_ALLOW_ORIGIN).is_none());
 }
 
+/// One request from `ip` with these headers; its status, headers and body as text.
+async fn call_as(
+    s: &Arc<AppState>,
+    ip: [u8; 4],
+    (method, path): (&str, &str),
+    headers: &[(&str, &str)],
+    body: Option<Value>,
+) -> (StatusCode, header::HeaderMap, String) {
+    let mut req = Request::builder().method(method).uri(path);
+    for (name, value) in headers {
+        req = req.header(*name, *value);
+    }
+    let body = body.map_or(Body::empty(), |b| Body::from(b.to_string()));
+    let app = router(s.clone()).layer(MockConnectInfo(SocketAddr::from((ip, 9))));
+    let resp = app.oneshot(req.body(body).unwrap()).await.unwrap();
+    let (status, headers) = (resp.status(), resp.headers().clone());
+    let bytes = axum::body::to_bytes(resp.into_body(), 1 << 20).await.unwrap();
+    (status, headers, String::from_utf8_lossy(&bytes).into_owned())
+}
+
+/// Gives `s` a cloud provider with a key.
+fn with_key(s: &AppState) {
+    let acme =
+        json!({ "kind": "openai", "name": "acme", "base": "http://127.0.0.1:9", "key": "sk-x", "models": ["gpt-x"] });
+    s.lair.save(json!({ "providers": [acme] })).unwrap();
+}
+
+/// A chat with its cloud model, which answers 400: cloud models take no images. That is said once the
+/// model is found and before anything is sent, so no test moves the egress meter, which they all share.
+fn ask_cloud() -> Value {
+    let image = json!({ "type": "image_url", "image_url": { "url": "data:image/png;base64,iVBORw0KGgo=" } });
+    json!({ "model": "gpt-x@acme", "max_tokens": 9, "messages": [{ "role": "user", "content": [image] }] })
+}
+
+const THIS: [u8; 4] = [127, 0, 0, 1];
+
+#[tokio::test]
+async fn a_website_cannot_call_lair_but_local_apps_and_token_holders_can() {
+    let ask = || Some(ask_cloud());
+    let chat = ("POST", "/v1/chat/completions");
+    let json = ("content-type", "application/json");
+    let s = state(None);
+    with_key(&s);
+
+    // The last one is a website whose name was pointed at this machine, so the browser calls it same-origin.
+    let pages = [
+        ("https://evil.example", "127.0.0.1:8080"),
+        ("null", "127.0.0.1:8080"),
+        ("http://localhost.evil.example", "localhost:8080"),
+        ("http://192.168.1.1", "127.0.0.1:8080"),
+        ("http://evil.example:8080", "evil.example:8080"),
+    ];
+    for (origin, host) in pages {
+        let from = [("origin", origin), ("host", host)];
+        let typed = |kind| [from[0], from[1], ("content-type", kind)];
+        for (status, headers, _) in [
+            call_as(&s, THIS, ("OPTIONS", chat.1), &from, None).await,
+            call_as(&s, THIS, chat, &typed(json.1), ask()).await,
+            // Sent without a preflight, and the Ollama API reads it whatever its type.
+            call_as(&s, THIS, ("POST", "/api/chat"), &typed("text/plain"), ask()).await,
+            call_as(&s, THIS, ("GET", "/v1/models"), &from, None).await,
+            call_as(&s, THIS, ("POST", "/lair/v1/conversations"), &typed(json.1), Some(json!({}))).await,
+        ] {
+            assert_eq!(status, StatusCode::FORBIDDEN, "{origin}");
+            assert!(headers.get(header::ACCESS_CONTROL_ALLOW_ORIGIN).is_none(), "{origin}");
+        }
+    }
+
+    let local: &[&[(&str, &str)]] = &[
+        &[], // SDKs, curl, Ollama clients
+        &[("origin", "http://localhost:3000"), ("host", "127.0.0.1:8080")],
+        &[("origin", "http://[::1]:5173"), ("host", "127.0.0.1:8080")],
+        &[("origin", "chrome-extension://abcdef"), ("host", "127.0.0.1:8080")],
+        &[("origin", "app://obsidian.md"), ("host", "127.0.0.1:8080")],
+        // lair's own UI, opened over the tailnet, on the LAN, and behind an HTTPS proxy.
+        &[("origin", "http://desk.tail1234.ts.net:8080"), ("host", "desk.tail1234.ts.net:8080")],
+        &[("origin", "http://desk:8080"), ("host", "desk:8080")],
+        &[("origin", "http://192.168.1.20:8080"), ("host", "192.168.1.20:8080")],
+        &[("origin", "https://lair.example"), ("host", "127.0.0.1:8080"), ("sec-fetch-site", "same-origin")],
+    ];
+    for headers in local {
+        assert_eq!(call_as(&s, THIS, ("OPTIONS", chat.1), headers, None).await.0, StatusCode::NO_CONTENT);
+        let (status, _, body) = call_as(&s, THIS, chat, &[headers, &[json][..]].concat(), ask()).await;
+        assert!(status == StatusCode::BAD_REQUEST && body.contains("can't see images"), "{headers:?}: {body}");
+    }
+
+    // With a token any page may call: it has to present it, even from a machine let in without one.
+    let s = state(Some("tok"));
+    with_key(&s);
+    let secret = "a".repeat(64);
+    s.lair
+        .peers
+        .pairs
+        .add(crate::lan::Paired { name: "desk".into(), addr: "192.168.1.30:8080".into(), secret: secret.clone() })
+        .unwrap();
+    let evil = ("origin", "https://evil.example");
+    assert_eq!(call_as(&s, THIS, ("OPTIONS", chat.1), &[evil], None).await.0, StatusCode::NO_CONTENT);
+    let (status, headers, _) = call_as(&s, THIS, chat, &[evil, json, ("authorization", "Bearer tok")], ask()).await;
+    assert_eq!((status, headers[header::ACCESS_CONTROL_ALLOW_ORIGIN].as_bytes()), (StatusCode::BAD_REQUEST, &b"*"[..]));
+    let paired = format!("Bearer {secret}");
+    let models = ("GET", "/v1/models");
+    let desk = [192, 168, 1, 30];
+    assert_eq!(call_as(&s, desk, models, &[("authorization", &paired)], None).await.0, StatusCode::OK);
+    assert_eq!(call_as(&s, desk, models, &[evil, ("authorization", &paired)], None).await.0, StatusCode::UNAUTHORIZED);
+}
+
+#[tokio::test]
+async fn another_machine_cannot_spend_a_cloud_key_without_the_token() {
+    let s = state(Some("tok"));
+    with_key(&s);
+    let secret = "b".repeat(64);
+    let desk = crate::lan::Paired { name: "desk".into(), addr: "192.168.1.30:8080".into(), secret: secret.clone() };
+    s.lair.peers.pairs.add(desk).unwrap();
+    let (desk, paired) = ([192, 168, 1, 30], format!("Bearer {secret}"));
+    let open = state(None);
+    with_key(&open);
+    let said = json!([{ "role": "user", "content": "hi" }]);
+    // Paired (a tailnet machine is let in by the same line), and on a server open to everyone.
+    for (s, auth) in [(&s, paired.as_str()), (&open, "")] {
+        let headers = [("content-type", "application/json"), ("authorization", auth)];
+        let conv =
+            s.lair.store.create(crate::store::Settings { model: Some("gpt-x@acme".into()), ..Default::default() });
+        let turn = format!("/lair/v1/conversations/{}/messages", conv.unwrap().id);
+        for (path, body) in [
+            ("/v1/chat/completions", ask_cloud()),
+            ("/v1/completions", json!({ "model": "gpt-x@acme", "prompt": "hi" })),
+            ("/v1/messages", json!({ "model": "gpt-x@acme", "max_tokens": 9, "messages": said })),
+            ("/api/chat", json!({ "model": "gpt-x@acme", "messages": said })),
+            ("/api/generate", json!({ "model": "gpt-x@acme", "prompt": "hi" })),
+            (turn.as_str(), json!({ "content": "hi" })),
+        ] {
+            let (status, _, body) = call_as(s, desk, ("POST", path), &headers, Some(body)).await;
+            assert!(status == StatusCode::FORBIDDEN && body.contains("cloud key"), "{path}: {status} {body}");
+        }
+        let (status, _, list) = call_as(s, desk, ("GET", "/v1/models"), &headers, None).await;
+        assert!(status == StatusCode::OK && !list.contains("acme"), "{list}");
+    }
+    // A turn runs in its own task, which keeps the caller's limits (hybrid routing asks there).
+    let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+    let lair = s.lair.clone();
+    crate::models::without_cloud(async {
+        crate::models::spawn(async move {
+            let _ = tx.send(lair.models.resolve(Some("gpt-x@acme"), false).is_ok());
+            let msg = crate::generation::Msg { role: "user".into(), content: "hi".into(), ..Default::default() };
+            let mut events = lair.models.generate("gpt-x@acme", vec![msg], Default::default());
+            let _ = tx.send(!matches!(events.recv().await, Some(crate::generation::Event::Failed { .. })));
+        });
+    })
+    .await;
+    assert_eq!((rx.recv().await, rx.recv().await), (Some(false), Some(false)));
+
+    // The token is the user's word that this client may.
+    let headers = [("content-type", "application/json"), ("authorization", "Bearer tok")];
+    let (status, _, body) = call_as(&s, desk, ("POST", "/v1/chat/completions"), &headers, Some(ask_cloud())).await;
+    assert!(status == StatusCode::BAD_REQUEST && body.contains("can't see images"), "{body}");
+    assert!(call_as(&s, desk, ("GET", "/v1/models"), &headers, None).await.2.contains("gpt-x@acme"));
+}
+
 #[tokio::test]
 async fn settings_never_give_the_hugging_face_token_back() {
     let s = state(None);
