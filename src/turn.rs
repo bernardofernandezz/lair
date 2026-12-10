@@ -295,12 +295,13 @@ async fn run_inner(lair: &Lair, conv: &str, mut input: Input, out: &mpsc::Unboun
         last.content = with_context(&context, &last.content);
         history
     };
-    let mut history = build(&lair.store.messages(conv)?);
+    let messages = lair.store.messages(conv)?;
+    let mut history = build(&messages);
     // ~3 characters per token; half the context for history, half for the reply.
     let room = lair.models.ctx(&model) as usize * 3 / 2;
     if crate::compact::needed(chars(&history), room) {
         // Older turns become one summary; if that fails, the oldest messages are dropped below as before.
-        match crate::compact::compact(lair, conv, &model, None, room * crate::compact::KEEP_SHARE / 100).await {
+        match crate::compact::compact(lair, conv, &model, None, keep_chars(&messages, &history, room)).await {
             Ok(Some(done)) => {
                 history = build(&lair.store.messages(conv)?);
                 let _ = out.send(Out::Compacted { covered: done.covered, tokens: done.tokens });
@@ -879,6 +880,17 @@ fn with_context(context: &[String], question: &str) -> String {
         return question.to_owned();
     }
     format!("{}Current question: {question}", context.concat())
+}
+
+/// Characters of older turns an automatic compaction may keep whole: their share of the `room`, or what the
+/// summary and what lair put before the question leave of it. A turn kept past that would be dropped from
+/// the prompt right after ([`trim`]), and be in neither.
+fn keep_chars(messages: &[Message], history: &[Msg], room: usize) -> usize {
+    let (earlier, live) = crate::compact::live(messages);
+    // The new summary takes the place of an earlier one.
+    let earlier = earlier.map_or(0, |s| chars(&crate::compact::opening(s)));
+    let added = chars(history).saturating_sub(crate::compact::size(&live) + earlier);
+    (room * crate::compact::KEEP_SHARE / 100).min(room.saturating_sub(added + crate::compact::SUMMARY_CHARS))
 }
 
 /// What a conversation last sent a model, kept for the TUI's `/prompt`.
@@ -1583,9 +1595,11 @@ mod tests {
         assert_eq!(steps, [ToolStatus::Error, ToolStatus::Ok]);
     }
 
-    /// What a scripted model has left to say.
+    /// What a scripted model has left to say, and the prompts it got.
+    #[derive(Default)]
     struct Script {
         replies: std::collections::VecDeque<Value>,
+        prompts: Vec<Value>,
     }
 
     /// A scripted model: what it says is a string or `{name, arguments}` for a tool call, and "DONE" once the
@@ -1593,16 +1607,25 @@ mod tests {
     struct Scripted {
         lair: Arc<Lair>,
         conv: String,
+        script: Arc<std::sync::Mutex<Script>>,
     }
 
     const SCRIPTED: &str = "claude-opus-5-5@fake";
 
     impl Scripted {
         async fn new(replies: &[Value]) -> Self {
-            let on = Arc::new(std::sync::Mutex::new(Script { replies: replies.to_vec().into() }));
-            let answer = move |_: axum::Json<Value>| async move {
+            let script =
+                Arc::new(std::sync::Mutex::new(Script { replies: replies.to_vec().into(), ..Default::default() }));
+            let on = script.clone();
+            let answer = move |axum::Json(body): axum::Json<Value>| async move {
                 let mut on = on.lock().unwrap();
-                let reply = on.replies.pop_front().unwrap_or(json!("DONE"));
+                // A compaction is no step of the turn.
+                let compacts = body["messages"][0]["content"].as_str().is_some_and(|s| s.starts_with("You compact"));
+                let reply =
+                    if compacts { json!("It went on.") } else { on.replies.pop_front().unwrap_or(json!("DONE")) };
+                if !compacts {
+                    on.prompts.push(body["messages"].clone());
+                }
                 let delta = match &reply {
                     Value::String(text) => json!({ "content": text }),
                     call => json!({ "tool_calls": [{ "index": 0, "id": "c", "function": {
@@ -1626,7 +1649,7 @@ mod tests {
             lair.save(json!({ "providers": [provider] })).unwrap();
             let settings = Settings { model: Some(SCRIPTED.into()), agent: Some(true), ..Default::default() };
             let conv = lair.store.create(settings).unwrap().id;
-            Self { lair, conv }
+            Self { lair, conv, script }
         }
 
         /// One turn, with every approval it asks for given once.
@@ -1757,5 +1780,34 @@ mod tests {
         );
         s.lair.checkpoints.undo(&s.conv).unwrap().expect("the write can be undone");
         assert_eq!(std::fs::read_to_string(s.file("a.py")).unwrap(), "precious = 1\n");
+    }
+
+    #[tokio::test]
+    async fn every_turn_is_in_the_prompt_or_in_the_summary() {
+        let s = Scripted::new(&[json!("Going on.")]).await;
+        s.lair.store.update(&s.conv, Settings { agent: Some(false), ..Default::default() }).unwrap();
+        // Turns that together pass the budget by a little, and attachments that take over half of it.
+        let room = crate::cloud::CTX as usize * 3 / 2;
+        for n in 0..8 {
+            for role in ["user", "assistant"] {
+                let content = format!("TURN{n} {}", "x".repeat(room / 16));
+                s.lair.store.append(&s.conv, &Message { role: role.into(), content, ..Default::default() }).unwrap();
+            }
+        }
+        let big = "y".repeat(16_000);
+        let files: Vec<Value> = (0..8)
+            .map(|n| attach::save(&s.lair.workspace, &format!("{n}.txt"), big.as_bytes()).unwrap())
+            .map(|id| json!({ "id": id }))
+            .collect();
+        let events = s.turn(json!({ "content": "go on", "attachments": files })).await;
+        assert!(events.iter().any(|e| matches!(e, Out::Compacted { .. })));
+        let messages = s.lair.store.messages(&s.conv).unwrap();
+        let covers = messages.iter().find_map(|m| m.covers).expect("a summary");
+        let sent = s.script.lock().unwrap().prompts[0].to_string();
+        for n in 0..8 {
+            let last = messages.iter().rfind(|m| m.content.starts_with(&format!("TURN{n} "))).unwrap().id;
+            assert!(last <= covers || sent.contains(&format!("TURN{n} x")), "TURN{n} is in neither");
+        }
+        assert!(sent.contains("It went on.") && sent.contains("TURN7 x"), "the summary and the last turn are in");
     }
 }
