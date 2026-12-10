@@ -229,6 +229,16 @@ END;
 
 impl Store {
     pub fn open(path: &Path) -> Result<Self> {
+        // The settings hold API keys. SQLite gives the -wal and -shm files it makes the database's mode, but
+        // ones left from before may be wider. Failing here is not worth failing for: opening says what is wrong.
+        let _ = crate::util::keep_private(path);
+        for end in ["-wal", "-shm"] {
+            let mut side = path.as_os_str().to_owned();
+            side.push(end);
+            if Path::new(&side).exists() {
+                let _ = crate::util::keep_private(Path::new(&side));
+            }
+        }
         let db = Connection::open(path).with_context(|| format!("opening {}", path.display()))?;
         db.execute_batch(SCHEMA)?;
         migrate(&db);
@@ -569,5 +579,32 @@ mod tests {
 
         let old: Attachment = serde_json::from_str(r#"{"name":"a.pdf","path":"anexos/1a-a.pdf","chars":3}"#).unwrap();
         assert_eq!((old.id.as_str(), old.image), ("1a-a.pdf", false), "rows saved with a path still open");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn the_database_is_readable_by_its_user_only() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = std::env::temp_dir().join(format!("lair-store-{}", crate::util::random_id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let db = dir.join("lair.db");
+        let files = ["lair.db", "lair.db-wal", "lair.db-shm"].map(|f| dir.join(f));
+        let private = |when: &str| {
+            for f in &files {
+                let mode = std::fs::metadata(f).unwrap().permissions().mode();
+                assert_eq!(mode & 0o077, 0, "{when}: {} is {mode:o}", f.display());
+            }
+        };
+        let s = Store::open(&db).unwrap();
+        s.save_config(&serde_json::json!({ "hfToken": "hf_x" })).unwrap();
+        private("a new one");
+        // Files an earlier version left readable by everyone, still in use by another lair.
+        for f in &files {
+            std::fs::set_permissions(f, std::fs::Permissions::from_mode(0o644)).unwrap();
+        }
+        let again = Store::open(&db).unwrap();
+        private("an old one");
+        assert_eq!(again.config().unwrap()["hfToken"], "hf_x");
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 }

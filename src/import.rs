@@ -408,11 +408,17 @@ pub fn cli(source: Source, yes: bool, data: &Path) -> Result<()> {
     }
     if merged.iter().any(|(_, v)| v.is_ok()) {
         file["mcpServers"] = Value::Object(mine);
-        std::fs::write(&mcp_path, serde_json::to_string_pretty(&file)? + "\n")?;
+        save_mcp(&mcp_path, &file)?;
     }
     state.save(data)?;
     println!("\nImported. Edits to these files in {name}'s folders apply in lair too.");
     Ok(())
+}
+
+/// Readable by this user only: a server's `env` often holds a token, and Claude Code's own file is private.
+fn save_mcp(path: &Path, file: &Value) -> Result<()> {
+    crate::util::keep_private(path)?;
+    Ok(std::fs::write(path, serde_json::to_string_pretty(file)? + "\n")?)
 }
 
 fn args_text(entry: &Value) -> String {
@@ -538,5 +544,22 @@ command = "no"
         );
         state.claude_code = true;
         assert_eq!(hook_files_in(data, Some(&home), ws, &state).len(), 5);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn imported_servers_are_saved_for_this_user_only() {
+        use std::os::unix::fs::PermissionsExt;
+        let path = std::env::temp_dir().join(format!("lair-mcp-{}.json", crate::util::random_id()));
+        let file = json!({ "mcpServers": { "gh": { "command": "npx", "env": { "GITHUB_TOKEN": "ghp_x" } } } });
+        for before in [None, Some(0o644)] {
+            if let Some(mode) = before {
+                std::fs::set_permissions(&path, std::fs::Permissions::from_mode(mode)).unwrap();
+            }
+            save_mcp(&path, &file).unwrap();
+            assert_eq!(std::fs::metadata(&path).unwrap().permissions().mode() & 0o777, 0o600);
+        }
+        assert_eq!(serde_json::from_str::<Value>(&std::fs::read_to_string(&path).unwrap()).unwrap(), file);
+        std::fs::remove_file(&path).unwrap();
     }
 }

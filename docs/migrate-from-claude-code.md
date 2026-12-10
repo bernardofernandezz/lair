@@ -27,7 +27,7 @@ Codex users: `lair import codex` brings `~/.codex/AGENTS.md` and the `[mcp_serve
 
 The project's own `CLAUDE.md` needed no import: lair's agent already reads the first of `AGENTS.md`, `LAIR.md`, `CLAUDE.md` or `.github/copilot-instructions.md` it finds in the working folder.
 
-**Why read in place?** It keeps one source of truth. Importing only records that lair should read those folders (in `<data>/imports.json`). MCP servers are the exception because lair starts the servers listed in its own `mcp.json`; `${VAR}` and `${VAR:-default}` in an imported server's command, args and env are filled from your environment when it starts, so keys stay out of the file.
+**Why read in place?** It keeps one source of truth. Importing only records that lair should read those folders (in `<data>/imports.json`). MCP servers are the exception because lair starts the servers listed in its own `mcp.json` (made readable by your user only, since servers often carry tokens); `${VAR}` and `${VAR:-default}` in an imported server's command, args and env are filled from your environment when it starts, so keys stay out of the file.
 
 **Not imported:** remote (`http`/`sse`) MCP servers (lair runs local command servers), `permissions` and `allowedTools` (lair asks before every tool that changes something and remembers "always" per chat), `!`command`` and `@file` lines inside command files, and output styles.
 
