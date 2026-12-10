@@ -117,7 +117,8 @@ above sets the one a thread starts in:
 | `chat` | Answers without tools. |
 
 PreToolUse hooks decide before the editor is asked. A hook that blocks a call blocks it, and a hook that approves
-one runs it without a prompt. **Stop** in the editor cancels the turn, and whatever it produced so far is saved.
+one runs it without a prompt. **Stop** in the editor cancels the turn, along with the command it was running, and
+whatever it produced so far is saved.
 
 Other ACP clients start it the same way: the command `lair`, the argument `acp`. That covers JetBrains AI
 Assistant's custom agents, Neovim's CodeCompanion and avante.nvim, and Emacs agent-shell.

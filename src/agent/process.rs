@@ -1,7 +1,7 @@
 //! Shell commands for the agent: foreground runs that keep what they printed when they time out, and
 //! background processes (dev servers, watchers) the agent starts, reads and stops across steps.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::process::Stdio;
 use std::sync::{Arc, LazyLock, Mutex};
@@ -68,11 +68,48 @@ fn spawn(ws: &Path, command: &str, mode: SandboxMode) -> Result<Child> {
 
 /// Kills `child` and, on Unix, its whole process group.
 fn kill(child: &mut Child) {
-    #[cfg(unix)]
     if let Some(pid) = child.id() {
-        let _ = std::process::Command::new("kill").args(["-KILL", &format!("-{pid}")]).stderr(Stdio::null()).status();
+        kill_group(pid);
     }
     let _ = child.start_kill();
+}
+
+fn kill_group(pid: u32) {
+    #[cfg(unix)]
+    let _ = std::process::Command::new("kill").args(["-KILL", &format!("-{pid}")]).stderr(Stdio::null()).status();
+    // `kill_on_drop` and `start_kill` stop the shell itself there.
+    #[cfg(not(unix))]
+    let _ = pid;
+}
+
+/// Process groups of the commands a turn is waiting for.
+static WAITED: LazyLock<Mutex<HashSet<u32>>> = LazyLock::new(Default::default);
+
+/// Kills a command whose caller stopped waiting (the user pressed Stop, so the future was dropped):
+/// `kill_on_drop` alone would leave what the shell started running. Forgotten once the command ends by
+/// itself, since what it leaves behind on purpose may stay, or moves to the background.
+struct Waited(Option<u32>);
+
+impl Waited {
+    fn new(child: &Child) -> Waited {
+        WAITED.lock().unwrap().extend(child.id());
+        Waited(child.id())
+    }
+
+    fn forget(&mut self) {
+        if let Some(pid) = self.0.take() {
+            WAITED.lock().unwrap().remove(&pid);
+        }
+    }
+}
+
+impl Drop for Waited {
+    fn drop(&mut self) {
+        if let Some(pid) = self.0 {
+            kill_group(pid);
+            self.forget();
+        }
+    }
 }
 
 fn text(buf: &Buf) -> String {
@@ -120,7 +157,8 @@ pub enum End {
 /// Runs `command` to the end or until `timeout`, and returns how it ended and what it printed, stderr
 /// after stdout. With `promote`, a command still running at the timeout, or one that announced an
 /// address and went quiet, keeps running in the background instead of being killed: the model started
-/// a server in the foreground, and what it needs next is that server, not a timeout.
+/// a server in the foreground, and what it needs next is that server, not a timeout. Dropping the future
+/// stops the command and everything it started.
 pub async fn run(
     ws: &Path,
     command: &str,
@@ -129,6 +167,7 @@ pub async fn run(
     promote: bool,
 ) -> Result<(End, String)> {
     let mut child = spawn(ws, command, mode)?;
+    let mut waited = Waited::new(&child);
     let (out, err, all): (Buf, Buf, Buf) = Default::default();
     let readers = [
         capture(child.stdout.take(), vec![out.clone(), all.clone()]),
@@ -158,6 +197,7 @@ pub async fn run(
             break End::Killed;
         }
     };
+    waited.forget();
     if !matches!(end, End::Background(_)) {
         let _ = tokio::time::timeout(DRAIN, futures_join(readers)).await;
     }
@@ -191,12 +231,15 @@ static NEXT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(1)
 /// ended in that time.
 pub async fn start(ws: &Path, command: &str, mode: SandboxMode) -> Result<String> {
     let mut child = spawn(ws, command, mode)?;
+    let mut waited = Waited::new(&child);
     let out: Buf = Default::default();
     capture(child.stdout.take(), vec![out.clone()]);
     capture(child.stderr.take(), vec![out.clone()]);
     let id = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     // It finished on its own (the model sent a plain command to the background): report it as a run.
-    if let Ok(status) = tokio::time::timeout(STARTUP, child.wait()).await {
+    let ended = tokio::time::timeout(STARTUP, child.wait()).await;
+    waited.forget();
+    if let Ok(status) = ended {
         tokio::time::sleep(Duration::from_millis(100)).await;
         let code = status?.code().unwrap_or(-1);
         let report = format!("[exit code {code}]\n{}", text(&out).trim_end());
@@ -255,8 +298,11 @@ pub fn running() -> Vec<(u32, String)> {
     v
 }
 
-/// Stops every background process and language server; called when lair exits.
+/// Stops every command, background process and language server; called when lair exits.
 pub fn stop_all() {
+    for pid in WAITED.lock().unwrap().drain() {
+        kill_group(pid);
+    }
     for (_, mut p) in PROCS.lock().unwrap().drain() {
         kill(&mut p.child);
     }
@@ -288,6 +334,25 @@ mod tests {
             run(&ws(), "sleep 30 & echo done", SandboxMode::Off, Duration::from_secs(10), false).await.unwrap();
         assert_eq!((end, out.as_str()), (End::Exit(0), "done"));
         assert!(t.elapsed() < Duration::from_secs(3), "a background child holding the pipe must not block");
+    }
+
+    #[tokio::test]
+    async fn a_command_nobody_waits_for_any_more_stops_with_all_it_started() {
+        let ws = ws();
+        let file = ws.join(format!("late-{}", crate::util::random_id()));
+        // The subshell is the shell's own child, which killing the shell alone would leave running.
+        let cmd = format!("(sleep 2; touch '{}') & wait", file.display());
+        for background in [false, true] {
+            let stopped = async {
+                match background {
+                    true => drop(start(&ws, &cmd, SandboxMode::Off).await),
+                    false => drop(run(&ws, &cmd, SandboxMode::Off, Duration::from_secs(30), false).await),
+                }
+            };
+            assert!(tokio::time::timeout(Duration::from_millis(500), stopped).await.is_err());
+        }
+        tokio::time::sleep(Duration::from_millis(2200)).await;
+        assert!(!file.exists(), "it ran on after its caller left");
     }
 
     #[tokio::test]
