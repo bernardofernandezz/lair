@@ -15,11 +15,15 @@ use crate::store::ToolStatus;
 const TAIL: usize = 300;
 /// Characters of the answer quoted with a claim the evidence doesn't back.
 const QUOTE: usize = 120;
+/// Why a check gave no result.
+const NO_TESTS: &str = "found no tests to run";
+const NEVER_RAN: &str = "could not run, and no other check did";
+const MASKED: &str = "doesn't show whether the check passed: its exit code is another command's";
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Verdict {
-    /// The last check passed after the last code change.
+    /// The last check passed after the last change.
     Verified,
     /// A check's latest run failed, or a language server reports errors and nothing passed.
     Failing,
@@ -80,6 +84,9 @@ pub struct Check {
     /// lair ran it (the verify command, or the project's check), not the model.
     #[serde(default)]
     pub by_lair: bool,
+    /// It failed only because the test it names isn't there, so the same runner passing on another replaces it.
+    #[serde(skip)]
+    missing_target: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -127,9 +134,11 @@ pub struct Recorder {
     pub calls: Vec<String>,
     last_edit: Option<String>,
     ran: bool,
-    /// A code file changed since the last check.
+    /// A file other than documentation changed since the last check.
     changed_since_check: bool,
     checks: Vec<Check>,
+    /// Why the last check that says nothing about the work doesn't, until one does.
+    inconclusive: Option<String>,
     lsp: Vec<LspErrors>,
     servers: Vec<Server>,
     unrun: Vec<String>,
@@ -152,6 +161,10 @@ impl Recorder {
 
     /// A tool step the model asked for, once it ran.
     pub fn tool(&mut self, call: &str, name: &str, args: &Value, status: ToolStatus, output: &str) {
+        // Refused by the user, a hook or plan mode: nothing happened.
+        if status == ToolStatus::Denied {
+            return;
+        }
         for (path, errors) in lsp_reports(output) {
             self.lsp.retain(|l| l.path != path);
             if errors > 0 {
@@ -165,11 +178,10 @@ impl Recorder {
                 let path = arg("path");
                 self.calls.push(call.to_owned());
                 self.last_edit = Some(path.to_owned());
-                if evidence::code_file(path) {
-                    self.changed_since_check = true;
-                    if !self.unrun.iter().any(|p| p == path) && name != "delete_file" {
-                        self.unrun.push(path.to_owned());
-                    }
+                // Data and settings (YAML, SQL, a Makefile) decide whether a check passes as much as code does.
+                self.changed_since_check |= !evidence::doc_file(path);
+                if evidence::code_file(path) && !self.unrun.iter().any(|p| p == path) && name != "delete_file" {
+                    self.unrun.push(path.to_owned());
                 }
             }
             "run_command" => {
@@ -188,8 +200,17 @@ impl Recorder {
                 if status == ToolStatus::Ok {
                     self.unrun.clear();
                 }
-                if evidence::is_check(command) && !evidence::no_tests(output) {
-                    self.check(command, status == ToolStatus::Ok, output, false);
+                let passed = status == ToolStatus::Ok;
+                if evidence::is_check(command) {
+                    if evidence::no_tests(output) {
+                        self.no_result(command, NO_TESTS);
+                    } else if !passed && evidence::never_ran(command, output) {
+                        self.no_result(command, NEVER_RAN);
+                    } else if passed && !evidence::passes(command) || !passed && evidence::piped(command) {
+                        self.no_result(command, MASKED);
+                    } else {
+                        self.check(command, passed, output, false);
+                    }
                 }
             }
             "fetch_url" => self.contact(arg("url"), status),
@@ -197,13 +218,26 @@ impl Recorder {
         }
     }
 
-    /// A check lair ran itself (`verify`, the project's tests, a re-run after an edit).
-    pub fn verify(&mut self, command: &str, passed: bool, output: &str) {
+    /// A check lair ran itself (`verify`, the project's tests, a re-run after an edit). `auto`: lair picked
+    /// it, so one that could not run here is not the work's failure; the user's own command always counts.
+    pub fn verify(&mut self, command: &str, passed: bool, output: &str, auto: bool) {
         self.ran = true;
+        if auto && !passed && evidence::never_ran(command, output) {
+            return self.no_result(command, NEVER_RAN);
+        }
+        if passed && evidence::no_tests(output) || auto && evidence::no_verdict(output) {
+            let slow = output.starts_with("[stopped after");
+            return self.no_result(command, if slow { "was stopped at the time limit" } else { NO_TESTS });
+        }
         if passed {
             self.unrun.clear();
         }
         self.check(command, passed, output, true);
+    }
+
+    /// A check that says nothing about the work, and why.
+    fn no_result(&mut self, command: &str, why: &str) {
+        self.inconclusive = Some(format!("`{command}` {why}"));
     }
 
     fn check(&mut self, command: &str, passed: bool, output: &str, by_lair: bool) {
@@ -213,11 +247,13 @@ impl Recorder {
         self.checks.push(Check {
             command: command.to_owned(),
             passed,
-            exit_code: exit_code(output),
+            exit_code: evidence::exit_code(output),
             tail: evidence::tail(output.trim_end(), TAIL),
             after: self.last_edit.clone(),
             by_lair,
+            missing_target: !passed && evidence::missing_target(command, output),
         });
+        self.inconclusive = None;
     }
 
     /// A command or URL that may reach a server started this turn.
@@ -257,22 +293,25 @@ impl Recorder {
         let lsp: usize = self.lsp.iter().map(|l| l.errors).sum();
         let lsp_note = format!("a language server still reports {}", plural(lsp, "error"));
         // A check whose latest run failed fails the turn, whatever else passed after it.
-        let failed = self
-            .checks
-            .iter()
-            .enumerate()
-            .find(|(i, c)| !c.passed && !self.checks[i + 1..].iter().any(|later| later.command == c.command));
+        let failed = self.checks.iter().enumerate().find(|(i, c)| {
+            let replaces = |later: &Check| {
+                later.command == c.command
+                    || c.missing_target && later.passed && evidence::same_runner(&later.command, &c.command)
+            };
+            !c.passed && !self.checks[i + 1..].iter().any(replaces)
+        });
         if let Some((_, c)) = failed {
             let code = c.exit_code.map_or(String::new(), |n| format!(" (exit {n})"));
             return (Verdict::Failing, format!("`{}` failed{code}", c.command));
         }
         match self.checks.last() {
             Some(c) if self.changed_since_check => {
-                (Verdict::Unverified, format!("code changed after `{}` last passed", c.command))
+                (Verdict::Unverified, format!("files changed after `{}` last passed", c.command))
             }
             Some(c) if lsp > 0 => (Verdict::Unverified, format!("`{}` passed, but {lsp_note}", c.command)),
             Some(c) => (Verdict::Verified, format!("`{}` passed after the last change", c.command)),
             None if lsp > 0 => (Verdict::Failing, lsp_note),
+            None if let Some(why) = &self.inconclusive => (Verdict::Unverified, why.clone()),
             None if !self.unrun.is_empty() => {
                 (Verdict::Unverified, format!("no check ran, and {} never ran since edited", self.unrun.join(", ")))
             }
@@ -291,12 +330,6 @@ pub fn port_of(output: &str) -> Option<u16> {
         let digits: String = lower.split(p).nth(1)?.trim_start().chars().take_while(char::is_ascii_digit).collect();
         digits.parse::<u16>().ok().filter(|&n| n > 0)
     })
-}
-
-/// `N` from the `[exit code N]` a command's report starts with.
-fn exit_code(output: &str) -> Option<i32> {
-    let rest = output.trim_start().strip_prefix("[exit code ")?;
-    rest.split(']').next()?.parse().ok()
 }
 
 /// `(path, errors)` from each `[lsp] server: N errors in path` header lair added to a tool's output.
@@ -418,7 +451,7 @@ fn claims(answer: &str, r: &Receipt) -> Vec<Claim> {
     if let Some(s) = find(PASS).filter(|_| r.verdict != Verdict::Verified) {
         let but = match r.verdict {
             Verdict::Failing => failed().unwrap_or_else(|| r.why.clone()),
-            _ if r.checks.is_empty() => "no check ran".to_owned(),
+            _ if r.why.starts_with("no check ran") => "no check ran".to_owned(),
             _ => r.why.clone(),
         };
         claim(s, but);
@@ -573,7 +606,7 @@ mod tests {
         run(&mut r, "ruff check", ToolStatus::Ok, "[exit code 0]\nAll checks passed!");
         assert_eq!(r.verdict().0, Verdict::Failing);
         edit(&mut r, "e2", "src/a.py");
-        r.verify("pytest -q", true, "[exit code 0]\n1 passed");
+        r.verify("pytest -q", true, "[exit code 0]\n1 passed", true);
         assert_eq!(r.verdict(), (Verdict::Verified, "`pytest -q` passed after the last change".into()));
         let receipt = r.build(Vec::new(), "Fixed.").unwrap();
         let last = receipt.checks.last().unwrap();
@@ -581,7 +614,92 @@ mod tests {
         assert_eq!(receipt.checks[0].tail, "[exit code 1]\nE   assert 3 == 4\n1 failed");
         assert!(receipt.unrun.is_empty(), "the passing check ran the code");
         edit(&mut r, "e3", "src/b.py");
-        assert!(r.verdict().1.starts_with("code changed after `pytest -q`"), "{:?}", r.verdict());
+        assert!(r.verdict().1.starts_with("files changed after `pytest -q`"), "{:?}", r.verdict());
+    }
+
+    #[test]
+    fn only_a_check_whose_exit_code_counts_can_verify() {
+        for (command, output) in [
+            ("python3 -m unittest checks 2>&1 | tail -5", "[exit code 0]\nFAILED (failures=1)"),
+            ("mkdir -p fixtures/testdata", "[exit code 0]"),
+            ("git commit -m 'fix tests'", "[exit code 0]"),
+        ] {
+            let mut r = Recorder::default();
+            edit(&mut r, "e1", "a.py");
+            run(&mut r, command, ToolStatus::Ok, output);
+            let receipt = r.build(Vec::new(), "All tests pass.").unwrap();
+            assert_eq!((receipt.verdict, receipt.checks.len(), receipt.claims.len()), (Verdict::Unverified, 0, 1));
+        }
+        let mut r = Recorder::default();
+        run(&mut r, "pytest | tail", ToolStatus::Ok, "[exit code 0]\n1 failed");
+        assert!(r.verdict().1.contains("another command's"), "{}", r.verdict().1);
+        run(&mut r, "pytest | grep FAILED", ToolStatus::Error, "[exit code 1]\n");
+        assert_eq!(r.verdict().0, Verdict::Unverified, "grep found nothing: the tests may well have passed");
+    }
+
+    #[test]
+    fn a_check_that_never_ran_is_not_a_failure() {
+        let mut r = Recorder::default();
+        run(&mut r, "python3 -m unittest", ToolStatus::Denied, "The user did not allow this action.");
+        assert!(r.build(Vec::new(), "I could not run it.").is_none(), "nothing ran, so there is nothing to show");
+
+        // The runner isn't installed, then another one passes.
+        run(
+            &mut r,
+            "python3 -m pytest -q",
+            ToolStatus::Error,
+            "[exit code 1]\n\n[stderr]\n/usr/bin/python3: No module named pytest",
+        );
+        assert_eq!(
+            r.verdict(),
+            (Verdict::Unverified, "`python3 -m pytest -q` could not run, and no other check did".into())
+        );
+        edit(&mut r, "e1", "a.py");
+        run(&mut r, "python3 -m unittest checks", ToolStatus::Ok, "[exit code 0]\nOK");
+        assert_eq!(r.verdict().0, Verdict::Verified, "{}", r.verdict().1);
+
+        // A mistyped module is replaced by the same runner passing; a real failure is not.
+        let typo = "[exit code 1]\nModuleNotFoundError: No module named 'cheks'\nFAILED (errors=1)";
+        run(&mut r, "python3 -m unittest cheks", ToolStatus::Error, typo);
+        assert_eq!(r.verdict().0, Verdict::Failing);
+        run(&mut r, "python3 -m unittest checks", ToolStatus::Ok, "[exit code 0]\nOK");
+        assert_eq!(r.verdict().0, Verdict::Verified);
+        run(&mut r, "cargo test", ToolStatus::Error, "[exit code 101]\n1 failed");
+        run(&mut r, "cargo check", ToolStatus::Ok, "[exit code 0]");
+        assert_eq!(r.verdict().0, Verdict::Failing, "another check passing hides nothing");
+    }
+
+    #[test]
+    fn a_check_lair_picked_that_gives_no_verdict_is_not_recorded() {
+        let none = "[exit code 5]\nNO TESTS RAN";
+        let slow = "[stopped after 120 s: it was still running]";
+        for output in [none, slow, "[exit code 127]\nsh: 1: cargo: not found"] {
+            let mut r = Recorder::default();
+            edit(&mut r, "e1", "main.c");
+            r.verify("cargo check", false, output, true);
+            let receipt = r.build(Vec::new(), "Done.").unwrap();
+            assert_eq!((receipt.verdict, receipt.checks.len()), (Verdict::Unverified, 0), "{output}");
+            r.verify("cargo check", false, output, false);
+            assert_eq!(r.verdict().0, Verdict::Failing, "the user's own verify command has to pass: {output}");
+        }
+        let mut r = Recorder::default();
+        r.verify("npm test", true, "[exit code 0]\nNo tests found", false);
+        assert_eq!(r.verdict().0, Verdict::Unverified);
+    }
+
+    #[test]
+    fn any_change_but_documentation_outdates_a_check() {
+        let mut r = Recorder::default();
+        edit(&mut r, "e1", "a.py");
+        run(&mut r, "python3 -m unittest checks", ToolStatus::Ok, "[exit code 0]\nOK");
+        edit(&mut r, "e2", "README.md");
+        assert_eq!(r.verdict().0, Verdict::Verified);
+        edit(&mut r, "e3", "data.yaml");
+        assert_eq!(
+            r.verdict(),
+            (Verdict::Unverified, "files changed after `python3 -m unittest checks` last passed".into())
+        );
+        assert!(r.unrun.is_empty(), "a data file isn't code that never ran");
     }
 
     #[test]
@@ -592,7 +710,7 @@ mod tests {
         r.tool("e1", "edit_file", &json!({ "path": "src/main.rs" }), ToolStatus::Ok, out);
         assert_eq!(r.lsp, [LspErrors { path: "src/main.rs".into(), errors: 2 }]);
         assert_eq!(r.verdict().0, Verdict::Failing);
-        r.verify("cargo check", true, "[exit code 0]");
+        r.verify("cargo check", true, "[exit code 0]", true);
         assert_eq!(r.verdict().0, Verdict::Unverified, "a passing check against open errors proves nothing");
         r.tool(
             "e2",
@@ -682,7 +800,7 @@ mod tests {
         );
         let mut r = Recorder::default();
         edit(&mut r, "e1", "a.py");
-        r.verify("pytest", false, "[exit code 1]\nE  boom\n[the code this points to]\na.py:2");
+        r.verify("pytest", false, "[exit code 1]\nE  boom\n[the code this points to]\na.py:2", true);
         r.generated("qwen", false, 100, 10, Some(1.0));
         r.generated("claude-sonnet-5-5@anthropic", true, 1000, 100, Some(0.0031));
         let receipt = r.build(got, "Done.").unwrap();

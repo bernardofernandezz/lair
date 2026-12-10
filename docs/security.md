@@ -74,6 +74,8 @@ Tools that only read local state run without interrupting the conversation. Ever
 | `run_command` | Execute a command in the workspace (60 s timeout, OS-sandboxed) | **Yes** |
 | `mcp__<server>__<tool>` | Any tool exposed by an MCP server in `<data>/mcp.json` | **Yes** |
 
+**Commands lair repeats without asking.** One approval is one run. The exception is a check that failed: lair runs it again after an edit and before the answer stands, but only if the command is nothing more than one recognized test runner, linter or type checker (`rerunnable` in `src/agent/evidence.rs`). Chained commands, redirections, builds, unknown programs and options that change files are never repeated. lair also runs your `verify` command, or the project's own test or type-check command, after the agent changes files. All of these run in the sandbox below and are in `lair audit` as `verify`.
+
 ### OS-Level Command Sandboxing (`src/agent/sandbox.rs`)
 
 Approved `run_command` executions are wrapped in an OS-level sandbox according to the `sandbox` setting (`auto` by default, configurable via `PATCH /lair/v1/settings` or `--sandbox` as `auto`, `strict`, or `off`). `/lair/v1/settings` reports the live state under `system.sandbox` (`mode`, `active`, `backend`, `detail`) so clients and the UI can verify whether isolation is active.

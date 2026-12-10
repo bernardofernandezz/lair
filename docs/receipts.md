@@ -4,14 +4,29 @@ When an agent turn changes files or runs commands, lair ends it with a **receipt
 
 A receipt holds:
 
-- **Verdict**: `verified` (the last check passed after the last code change), `failing` (a check's latest run failed, or a language server reports errors and nothing passed) or `unverified` (nothing checked the final code), with one sentence saying why.
+- **Verdict**: `verified` (the last check passed after the last change to anything but documentation), `failing` (a check's latest run failed, or a language server reports errors and nothing passed) or `unverified` (nothing checked the final code), with one sentence saying why.
 - **Files** changed this turn, with lines added and removed since before the turn's first change to each.
-- **Checks**: each test, build or type-check run, by the model or by lair (the verify command, the project's detected check, the re-run after an edit): the exact command, pass or fail, exit code, the tail of its output, and the file edited just before it.
+- **Checks**: each test, lint, build or type-check run, by the model or by lair (the verify command, the project's detected check, the re-run after an edit): the exact command, pass or fail, exit code, the tail of its output, and the file edited just before it. See [what counts as a check](#what-counts-as-a-check).
 - **Language-server errors** still open in the files the turn touched ([lsp.md](lsp.md)).
 - **Servers** started in the background, and whether anything contacted them and got an answer.
 - **Never run**: code files changed since anything last ran.
 - **Models** that ran a step (hybrid routing can mix local and cloud) and what the cloud steps cost.
 - **Claims not backed**: sentences of the answer that say the tests pass, it works or the server runs, when the evidence shows otherwise. lair matches common English phrasings; answers in other languages aren't checked.
+
+## What counts as a check
+
+lair goes by the program a command runs (`pytest`, `npm test`, `npx tsc`, `cargo check`, `make test`, `node test.js`…), not by the words in it: `mkdir testdata`, `git commit -m "fix tests"` and a bare `make` are no checks.
+
+These give no result either way, and the receipt says why when nothing else checked the work:
+
+- a check whose exit code gets lost: `pytest | tail -5` ends with `tail`'s, and `npm test || true` always ends well;
+- one that never started: you denied it, or its runner isn't installed;
+- one that found no tests;
+- one lair picked on its own that hit the time limit. Your own `verify` command always counts.
+
+### What lair runs again on its own
+
+After an edit, and before an answer stands, lair repeats a check that failed. It only does that with its own check, your `verify` command, or a command of the model that is plainly one test, lint or type check. Everything else you approve (`make deploy`, `npm test && npm publish`, a build, `eslint --fix`) runs exactly as many times as you approved it.
 
 ## Where you see it
 
@@ -29,7 +44,7 @@ A receipt holds:
   ```
 
 - **Desktop app**: a card under the answer. It opens on its own when the turn failed or overclaimed; each file row opens that file's diff.
-- **`lair audit`**: each turn's receipt follows the tools it ran in `<data>/audit.jsonl`, so it outlives the chat. `lair audit --json` prints the raw entries; a receipt entry has `"tool": "receipt"` and the receipt under `receipt`.
+- **`lair audit`**: each turn's receipt follows the tools and checks it ran in `<data>/audit.jsonl`, so it outlives the chat. `lair audit --json` prints the raw entries; a receipt entry has `"tool": "receipt"` and the receipt under `receipt`.
 - **API**: `POST /lair/v1/conversations/{id}/messages` streams a `receipt` event just before `done`, and `GET /lair/v1/conversations/{id}` returns it as `receipt` on the turn's last assistant message.
 
 ## `lair chat -p --output-format`

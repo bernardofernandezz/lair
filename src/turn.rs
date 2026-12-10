@@ -512,7 +512,7 @@ async fn run_inner(lair: &Lair, conv: &str, mut input: Input, out: &mpsc::Unboun
             let set = lair.config().verify;
             let auto = set.is_none();
             // No verify command set: the project's own tests or type checker, when lair can tell what they are,
-            // or else the test command the model ran and saw fail.
+            // or else the test command the model ran and saw fail, when lair may repeat it.
             let verify = set.or_else(|| tools::detect_check(&step.workspace)).or_else(|| evidence.check.clone());
             // After a failed check, an answer is checked again even with no new edits: a claim isn't a fix.
             let verify = verify.filter(|_| step.agent && (step.changed || evidence.failing.is_some()));
@@ -532,7 +532,7 @@ async fn run_inner(lair: &Lair, conv: &str, mut input: Input, out: &mpsc::Unboun
                 // Out of fix rounds, the answer stands, but the user sees whether the check still fails.
                 let failed = if step.changed {
                     let (passed, output) = step.verify(&command).await?;
-                    (!passed && !(auto && no_verdict(&output))).then_some(output)
+                    (!passed && !(auto && agent::evidence::no_verdict(&output))).then_some(output)
                 } else {
                     evidence.failing.take()
                 };
@@ -549,7 +549,7 @@ async fn run_inner(lair: &Lair, conv: &str, mut input: Input, out: &mpsc::Unboun
             let ran = std::time::Instant::now();
             let (passed, output) = step.verify(&command).await?;
             // A check lair picked that runs too long gives no verdict; it is not the model's failure.
-            if passed || auto && no_verdict(&output) {
+            if passed || auto && agent::evidence::no_verdict(&output) {
                 finish!(String::new(), None, finish)
             }
             evidence.failed(&command, &output, ran.elapsed());
@@ -565,7 +565,12 @@ async fn run_inner(lair: &Lair, conv: &str, mut input: Input, out: &mpsc::Unboun
             lair.store.append(conv, &said)?;
         }
         let cut = finish == Finish::Length;
-        let call = call.map_err(|e| if cut { format!("{e}\n{CUT_CALL}") } else { e });
+        let mut call = call.map_err(|e| if cut { format!("{e}\n{CUT_CALL}") } else { e });
+        if let Ok(c) = &mut call
+            && !step.mcp.has(&c.name)
+        {
+            tools::canonical_args(&c.name, &mut c.arguments);
+        }
         let key = call.as_ref().map(|c| format!("{}{}", tools::canonical(&c.name), c.arguments)).unwrap_or_default();
         let args = call.as_ref().map_or(Value::Null, |c| c.arguments.clone());
         let ran = std::time::Instant::now();
@@ -679,22 +684,33 @@ struct Evidence {
 }
 
 impl Evidence {
-    /// A command the model ran: one that worked is evidence; a test or check that failed is held on to.
+    /// A command the model ran: one that worked is evidence; a test or check that failed is held on to, to be
+    /// run again. The user approved it once, so that is only done to one that is plainly a check.
     fn ran(&mut self, command: &str, status: ToolStatus, output: &str, took: Duration) {
         if output.contains(BACKGROUND) {
             return; // started, not shown to work: the untested-server rule covers it
         }
         if status == ToolStatus::Ok {
             self.unrun = false;
-            if self.check.as_deref() == Some(command) {
+            if self.check.as_deref().is_some_and(|c| c == command || self.mistyped(c, command)) {
                 self.passed();
             }
         } else if status == ToolStatus::Error
-            && agent::evidence::is_check(command)
+            && agent::evidence::rerunnable(command)
             && !agent::evidence::no_tests(output)
+            && !agent::evidence::never_ran(command, output)
         {
             self.failed(command, output, took);
         }
+    }
+
+    /// Whether the failed `check` only named a test that isn't there, and `passed` is the same runner on one
+    /// that is.
+    fn mistyped(&self, check: &str, passed: &str) -> bool {
+        use agent::evidence::{missing_target, passes, same_runner};
+        self.failing.as_deref().is_some_and(|f| missing_target(check, f))
+            && passes(passed)
+            && same_runner(check, passed)
     }
 
     /// A file written: one left with a syntax error is held on to until a write fixes it.
@@ -784,11 +800,6 @@ fn untested_note(output: &str) -> String {
          run_command (for example curl -s {target}) and check that each response is what the user asked for. \
          Then answer."
     )
-}
-
-/// A check lair picked that says nothing about the work: it ran too long, or found no tests to run.
-fn no_verdict(output: &str) -> bool {
-    output.starts_with("[stopped after") || output.contains("NO TESTS RAN") || output.contains("no tests ran")
 }
 
 /// Why an agent's final answer is not done yet, when it plainly isn't: it pasted code instead of writing
@@ -1155,7 +1166,8 @@ impl Step<'_> {
         Ok((name, output, status))
     }
 
-    /// Runs the user's verify command, unasked since they set it, shown and saved as a tool step.
+    /// Runs a check unasked: the user's verify command, the project's own, or the model's failed one again (see
+    /// [`agent::evidence::rerunnable`]). Shown, logged and saved as a tool step.
     /// Whether it exited 0, and what the model reads back.
     async fn verify(&mut self, command: &str) -> Result<(bool, String)> {
         let id = crate::util::random_id();
@@ -1188,7 +1200,10 @@ impl Step<'_> {
                 serde_json::json!({ "trace": "tool", "name": name, "ms": ms, "status": status, "output_chars": output.len() })
             );
         }
-        self.receipt.verify(command, status == ToolStatus::Ok, &output);
+        let config = self.lair.config();
+        crate::audit::record(self.conv, name, command, &arguments, status, Some(config.sandbox().to_string()));
+        let auto = config.verify.as_deref() != Some(command);
+        self.receipt.verify(command, status == ToolStatus::Ok, &output, auto);
         let _ = self.out.send(Out::ToolResult { id: id.clone(), status, output: output.clone() });
         let tool = ToolStep {
             id,
@@ -1400,6 +1415,18 @@ mod tests {
         assert!(e.unrun, "a server that started is not shown to work");
         e.ran("cargo check", ToolStatus::Ok, "", quick);
         assert!(e.check.is_none() && !e.unrun, "the same check passing clears it");
+        // The user approved these once: lair never holds them to run again.
+        for c in ["make deploy", "git push origin test-branch", "npm test && npm publish", "npm run build"] {
+            e.ran(c, ToolStatus::Error, "[exit code 1]", quick);
+            assert!(e.check.is_none(), "{c}");
+        }
+        e.ran("python3 -m pytest", ToolStatus::Error, "[exit code 1]\n/usr/bin/python3: No module named pytest", quick);
+        assert!(e.check.is_none(), "a runner that isn't installed can't pass later");
+        let typo = "[exit code 1]\nModuleNotFoundError: No module named 'cheks'\nFAILED (errors=1)";
+        e.ran("python3 -m unittest cheks", ToolStatus::Error, typo, quick);
+        assert!(e.check.is_some());
+        e.ran("python3 -m unittest checks", ToolStatus::Ok, "[exit code 0]\nOK", quick);
+        assert!(e.check.is_none() && e.failing.is_none(), "the module it meant passes");
     }
 
     #[tokio::test]
@@ -1554,5 +1581,181 @@ mod tests {
         let steps: Vec<ToolStatus> =
             lair.store.messages(&conv).unwrap().iter().filter_map(|m| m.tool.as_ref()).map(|t| t.status).collect();
         assert_eq!(steps, [ToolStatus::Error, ToolStatus::Ok]);
+    }
+
+    /// What a scripted model has left to say.
+    struct Script {
+        replies: std::collections::VecDeque<Value>,
+    }
+
+    /// A scripted model: what it says is a string or `{name, arguments}` for a tool call, and "DONE" once the
+    /// script is over. Each generation counts 1000 tokens in and 100 out.
+    struct Scripted {
+        lair: Arc<Lair>,
+        conv: String,
+    }
+
+    const SCRIPTED: &str = "claude-opus-5-5@fake";
+
+    impl Scripted {
+        async fn new(replies: &[Value]) -> Self {
+            let on = Arc::new(std::sync::Mutex::new(Script { replies: replies.to_vec().into() }));
+            let answer = move |_: axum::Json<Value>| async move {
+                let mut on = on.lock().unwrap();
+                let reply = on.replies.pop_front().unwrap_or(json!("DONE"));
+                let delta = match &reply {
+                    Value::String(text) => json!({ "content": text }),
+                    call => json!({ "tool_calls": [{ "index": 0, "id": "c", "function": {
+                        "name": call["name"], "arguments": call["arguments"].to_string() } }] }),
+                };
+                let usage = json!({ "prompt_tokens": 1000, "completion_tokens": 100 });
+                format!(
+                    "data: {}\n\ndata: {}\n\ndata: [DONE]\n\n",
+                    json!({ "choices": [{ "delta": delta }] }),
+                    json!({ "choices": [], "usage": usage })
+                )
+            };
+            let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let base = format!("http://{}", listener.local_addr().unwrap());
+            let app = axum::Router::new()
+                .route("/chat/completions", axum::routing::post(answer))
+                .layer(axum::extract::DefaultBodyLimit::disable());
+            tokio::spawn(async move { axum::serve(listener, app).await });
+            let lair = crate::server::tests::state(None).lair.clone();
+            let provider = json!({ "name": "fake", "kind": "openai", "base": base, "models": ["claude-opus-5-5"] });
+            lair.save(json!({ "providers": [provider] })).unwrap();
+            let settings = Settings { model: Some(SCRIPTED.into()), agent: Some(true), ..Default::default() };
+            let conv = lair.store.create(settings).unwrap().id;
+            Self { lair, conv }
+        }
+
+        /// One turn, with every approval it asks for given once.
+        async fn turn(&self, input: Value) -> Vec<Out> {
+            let input = serde_json::from_value(input).unwrap();
+            let (tx, mut rx) = mpsc::unbounded_channel();
+            let running = tokio::spawn(run(self.lair.clone(), self.conv.clone(), input, tx));
+            let mut seen = Vec::new();
+            while let Some(event) = rx.recv().await {
+                if let Out::ToolCall { id, needs_approval: true, .. } = &event {
+                    let (lair, id) = (self.lair.clone(), id.clone());
+                    tokio::spawn(async move { lair.approvals.answer_when_asked(&id, agent::Decision::ALLOW).await });
+                }
+                if let Out::Error { message } = &event {
+                    panic!("{message}");
+                }
+                seen.push(event);
+            }
+            running.await.unwrap();
+            seen
+        }
+
+        fn file(&self, name: &str) -> std::path::PathBuf {
+            self.lair.workspace.join(name)
+        }
+    }
+
+    fn calls(name: &str, arguments: Value) -> Value {
+        json!({ "name": name, "arguments": arguments })
+    }
+
+    fn receipt(events: &[Out]) -> &agent::receipt::Receipt {
+        let found = events.iter().find_map(|e| if let Out::Receipt(r) = e { Some(r) } else { None });
+        found.expect("a turn that acted has a receipt")
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_command_approved_once_runs_once() {
+        let write = |path: &str| calls("write_file", json!({ "path": path, "content": "x = 1\n" }));
+        let s = Scripted::new(&[
+            calls("run_command", json!({ "command": "make deploy" })),
+            write("a.py"),
+            write("b.py"),
+            json!("Deployed."),
+        ])
+        .await;
+        std::fs::write(s.file("Makefile"), "deploy:\n\t@echo x >> deploys.log; exit 1\n").unwrap();
+        let events = s.turn(json!({ "content": "deploy it" })).await;
+        let asked: Vec<(&str, bool)> = events
+            .iter()
+            .filter_map(|e| match e {
+                Out::ToolCall { name, needs_approval, .. } => Some((name.as_str(), *needs_approval)),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(asked, [("run_command", true), ("write_file", true), ("write_file", true)]);
+        if let Ok(log) = std::fs::read_to_string(s.file("deploys.log")) {
+            assert_eq!(log.lines().count(), 1, "one approval, one deploy");
+        }
+        assert_eq!(receipt(&events).verdict, agent::receipt::Verdict::Unverified);
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_failing_test_is_run_again_after_each_edit_and_logged() {
+        let s = Scripted::new(&[
+            calls("run_command", json!({ "command": "python3 test_a.py" })),
+            calls("write_file", json!({ "path": "a.py", "content": "ok = True\n" })),
+            json!("Fixed."),
+        ])
+        .await;
+        std::fs::write(s.file("a.py"), "ok = False\n").unwrap();
+        std::fs::write(s.file("test_a.py"), "import a\nassert a.ok\n").unwrap();
+        crate::audit::open(&s.lair.workspace);
+        let events = s.turn(json!({ "content": "fix it" })).await;
+        let r = receipt(&events);
+        let checks: Vec<(bool, bool)> = r.checks.iter().map(|c| (c.passed, c.by_lair)).collect();
+        assert_eq!(
+            (checks.as_slice(), r.verdict),
+            ([(false, false), (true, true)].as_slice(), agent::receipt::Verdict::Verified)
+        );
+        let log = crate::audit::recent(crate::audit::path().unwrap(), 1000).unwrap();
+        let logged: Vec<&str> = log.iter().filter(|e| e.conv == s.conv).map(|e| e.tool.as_str()).collect();
+        assert_eq!(logged, ["run_command", "write_file", "verify", "receipt"]);
+    }
+
+    #[tokio::test]
+    async fn a_write_that_breaks_the_file_can_still_be_undone() {
+        let s = Scripted::new(&[
+            calls("write_file", json!({ "path": "a.json", "content": "{\"a\": " })),
+            calls("write_file", json!({ "path": "a.json", "content": "{\"a\": 2}" })),
+            json!("Done."),
+        ])
+        .await;
+        std::fs::write(s.file("a.json"), "{\"precious\": 1}").unwrap();
+        let events = s.turn(json!({ "content": "change it" })).await;
+        assert_eq!(s.lair.checkpoints.list(&s.conv).len(), 2);
+        assert_eq!(receipt(&events).files.len(), 1);
+        let file = s.lair.checkpoints.files(&s.conv)[0].0.clone();
+        assert!(s.lair.checkpoints.revert_file(&s.conv, &file).unwrap());
+        assert_eq!(std::fs::read_to_string(s.file("a.json")).unwrap(), "{\"precious\": 1}");
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn arguments_under_another_agents_names_get_undo_and_a_true_receipt() {
+        let s = Scripted::new(&[
+            calls("run_command", json!({ "cmd": "python3 test_a.py" })),
+            calls("write_file", json!({ "file_path": "a.py", "content": "y = 2\n" })),
+            json!("Done."),
+        ])
+        .await;
+        std::fs::write(s.file("a.py"), "precious = 1\n").unwrap();
+        std::fs::write(s.file("test_a.py"), "").unwrap();
+        let events = s.turn(json!({ "content": "change it" })).await;
+        let subjects: Vec<&str> = events
+            .iter()
+            .filter_map(|e| if let Out::ToolCall { subject, .. } = e { Some(subject.as_str()) } else { None })
+            .collect();
+        assert_eq!(subjects, ["python3 test_a.py", "a.py"], "what the user is asked to approve");
+        let r = receipt(&events);
+        assert_eq!(
+            (r.verdict, r.files.len(), r.checks.len()),
+            (agent::receipt::Verdict::Unverified, 1, 1),
+            "{}",
+            r.why
+        );
+        s.lair.checkpoints.undo(&s.conv).unwrap().expect("the write can be undone");
+        assert_eq!(std::fs::read_to_string(s.file("a.py")).unwrap(), "precious = 1\n");
     }
 }
