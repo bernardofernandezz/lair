@@ -111,6 +111,9 @@ test("hands-free goes round listening, transcribing, thinking, speaking, and an 
   go({ type: "transcript", sent: true });
   go({ type: "ask" });
   expect(p).toBe("asking");
+  go({ type: "answered" });
+  expect(p).toBe("thinking");
+  go({ type: "ask" });
   go({ type: "heard" });
   go({ type: "transcript", sent: true });
   go({ type: "done", playing: true });

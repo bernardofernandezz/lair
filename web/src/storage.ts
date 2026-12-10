@@ -2,7 +2,7 @@
 
 import { LOCALES, systemLocale, type Locale } from "./i18n";
 
-type Key = "token" | "model" | "effort" | "sidebar" | "theme" | "lang" | "mode" | "folder";
+type Key = "token" | "model" | "effort" | "sidebar" | "theme" | "lang" | "mode" | "folder" | "voice";
 
 export type ThemePref = "system" | "dark" | "light";
 

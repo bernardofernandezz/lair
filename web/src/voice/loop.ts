@@ -14,6 +14,8 @@ export type VoiceEvent =
   | { type: "transcript"; sent: boolean }
   /** A tool call waits for approval and voice may answer it. */
   | { type: "ask" }
+  /** The approval was answered on screen. */
+  | { type: "answered" }
   /** The first sentence of the answer is playing. */
   | { type: "speak" }
   /** The turn ended (`playing`: sentences are still being spoken) or playback drained. */
@@ -36,6 +38,8 @@ export function step(phase: Phase, e: VoiceEvent, handsFree: boolean): Phase {
       return e.sent ? "thinking" : rest;
     case "ask":
       return phase === "idle" ? phase : "asking";
+    case "answered":
+      return phase === "asking" ? "thinking" : phase;
     case "speak":
       return phase === "thinking" || phase === "speaking" ? "speaking" : phase;
     case "done":

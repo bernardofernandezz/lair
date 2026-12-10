@@ -28,7 +28,8 @@ import { load, save } from "./storage";
 import { buildTelemetry } from "./telemetry";
 import { Turns } from "./Turns";
 import { addCall, addText, emptyReply, fromStored, setResult, snapshot, type Turn } from "./parts";
-import { fmt, messages } from "./i18n";
+import { currentLocale, fmt, messages } from "./i18n";
+import { Voice, VOICE_STYLE, type VoiceSink } from "./voice/Voice";
 
 const T = messages("chat");
 const C = messages("code");
@@ -178,6 +179,9 @@ export function Chat({
   // Bumped when files may have changed, so open diffs read again.
   const [version, setVersion] = useState(0);
   const [note, setNote] = useState<string | null>(null);
+  // Voice mode: turns get the voice style, and the voice control hears what each turn does.
+  const [voiceOn, setVoiceOn] = useState(false);
+  const voice = useRef<VoiceSink | null>(null);
   const conv = useRef(conversationId);
   const abort = useRef<AbortController | null>(null);
   const log = useRef<HTMLDivElement>(null);
@@ -283,9 +287,10 @@ export function Chat({
       const sig = signal.current;
       await api.turn(
         conv.current,
-        { content: text, refs: refs.map((r) => r.id), model: using, effort: effort ?? undefined, agent, attachments },
+        { content: text, refs: refs.map((r) => r.id), model: using, effort: effort ?? undefined, agent, attachments, system: voiceOn ? VOICE_STYLE : undefined },
         ctl.signal,
         (e) => {
+          voice.current?.event(e);
           switch (e.event) {
             case "skill":
               reply.skill = e.data;
@@ -338,6 +343,7 @@ export function Chat({
       if (e instanceof ConnectionLost) recover();
       else if (!ctl.signal.aborted) setError(T.failed + (e as Error).message);
     } finally {
+      voice.current?.end();
       settle(signal.current);
       setBusy(false);
       abort.current = null;
@@ -459,6 +465,23 @@ export function Chat({
       onStop={() => abort.current?.abort()}
       tools={
         <>
+          <Voice
+            api={api}
+            lang={currentLocale()}
+            busy={busy}
+            sink={voice}
+            signal={signal}
+            context={() => {
+              const reply = [...turns].reverse().find((t) => t.role === "assistant");
+              const last = reply?.role === "assistant" ? reply.parts.map((p) => (p.kind === "text" ? p.text : "")).join("") : "";
+              return { last, words: folderName };
+            }}
+            onDraft={seedWith}
+            onSend={(text) => void send(text, [], [])}
+            onStop={() => abort.current?.abort()}
+            onDecide={(id, allow, always) => api.approve(id, { allow, always }).catch((e) => setError((e as Error).message))}
+            onHandsFree={setVoiceOn}
+          />
           <ContextMeter used={tokens} size={(answered ?? current).ctx ?? 0} onCompact={busy ? undefined : compact} />
           <ModelChip
             models={models}
