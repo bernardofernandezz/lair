@@ -11,7 +11,7 @@
 //!   refuses to run commands until a sandbox is available (or lair runs inside Docker).
 
 use std::ffi::OsString;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 #[cfg(target_os = "linux")]
 use std::process::Stdio;
 #[cfg(target_os = "linux")]
@@ -22,6 +22,18 @@ use serde::{Deserialize, Serialize};
 use tokio::process::Command;
 
 const SEATBELT_BIN: &str = "/usr/bin/sandbox-exec";
+/// Variables that hold lair's and the user's keys. The agent's commands don't get them: what they print goes
+/// to the model, and the code they run (a project's tests, an install script) may not be the user's.
+const SECRETS: &[&str] = &[
+    "GH_TOKEN",
+    "GITHUB_TOKEN",
+    "HF_TOKEN",
+    "LAIR_TOKEN",
+    "ANTHROPIC_API_KEY",
+    "OPENAI_API_KEY",
+    "GEMINI_API_KEY",
+    "GOOGLE_API_KEY",
+];
 const STRICT_UNAVAILABLE: &str = "sandbox mode is strict, but no OS sandbox was found \
                                   (install bubblewrap `bwrap` on Linux, or run lair in Docker)";
 
@@ -187,22 +199,27 @@ pub fn std_command(ws: &Path, cmd: &str, mode: SandboxMode) -> Result<std::proce
 }
 
 fn build_command(ws: &Path, cmd: &str, mode: SandboxMode, backend: Option<Backend>) -> Result<std::process::Command> {
-    match mode {
-        SandboxMode::Off => Ok(plain_command(ws, cmd)),
+    let mut c = match mode {
+        SandboxMode::Off => plain_command(ws, cmd),
         SandboxMode::Auto => match backend {
-            Some(Backend::Bubblewrap) => bwrap_command(ws, cmd, true),
-            Some(Backend::Seatbelt) => seatbelt_command(ws, cmd, true),
-            None => Ok(plain_command(ws, cmd)),
+            Some(Backend::Bubblewrap) => bwrap_command(ws, cmd, true)?,
+            Some(Backend::Seatbelt) => seatbelt_command(ws, cmd, true)?,
+            None => plain_command(ws, cmd),
         },
         SandboxMode::Strict => match backend {
-            Some(Backend::Bubblewrap) => bwrap_command(ws, cmd, false),
-            Some(Backend::Seatbelt) => seatbelt_command(ws, cmd, false),
+            Some(Backend::Bubblewrap) => bwrap_command(ws, cmd, false)?,
+            Some(Backend::Seatbelt) => seatbelt_command(ws, cmd, false)?,
             None => bail!("{STRICT_UNAVAILABLE}"),
         },
+    };
+    for key in SECRETS {
+        c.env_remove(key);
     }
+    Ok(c)
 }
 
-fn plain_command(ws: &Path, cmd: &str) -> std::process::Command {
+/// `cmd` in the plain shell with lair's whole environment: for the commands the user types themselves.
+pub fn plain_command(ws: &Path, cmd: &str) -> std::process::Command {
     let shell = if cfg!(windows) { "powershell" } else { "sh" };
     let flags: &[&str] = if cfg!(windows) { &["-NoProfile", "-NonInteractive", "-Command"] } else { &["-c"] };
     let mut c = std::process::Command::new(shell);
@@ -211,7 +228,8 @@ fn plain_command(ws: &Path, cmd: &str) -> std::process::Command {
 }
 
 /// Download caches under the home folder that package managers must write to (npm, pip, uv, cargo,
-/// go, bun, maven, gradle, pnpm, yarn). Never folders on PATH such as `~/.cargo/bin`.
+/// go, bun, maven, gradle, pnpm, yarn). Never folders on PATH such as `~/.cargo/bin`: a program dropped there
+/// would run outside the sandbox. pnpm and Yarn keep theirs next to their stores, so only the stores are here.
 const CACHES: &[&str] = &[
     ".npm",
     ".cache",
@@ -221,17 +239,37 @@ const CACHES: &[&str] = &[
     "go/pkg/mod",
     ".m2/repository",
     ".gradle/caches",
-    ".local/share/pnpm",
-    ".yarn",
+    ".local/share/pnpm/store",
+    ".yarn/berry",
 ];
 
-/// The caches as absolute paths, with the two every JS/Python setup needs created so they can be bound.
-fn caches() -> Vec<std::path::PathBuf> {
-    let Some(home) = std::env::var_os("HOME").map(std::path::PathBuf::from) else { return Vec::new() };
+/// The caches as absolute paths, with the two every JS/Python setup needs created so they can be bound, and
+/// the stores of an installed pnpm or Yarn that has none yet.
+fn caches() -> Vec<PathBuf> {
+    let Some(home) = std::env::var_os("HOME").map(PathBuf::from) else { return Vec::new() };
     for dir in [".npm", ".cache"] {
         let _ = std::fs::create_dir_all(home.join(dir));
     }
-    CACHES.iter().map(|c| home.join(c)).collect()
+    for store in [".local/share/pnpm/store", ".yarn/berry"] {
+        let _ = std::fs::create_dir(home.join(store));
+    }
+    let path = std::env::var_os("PATH").unwrap_or_default();
+    let path: Vec<PathBuf> = std::env::split_paths(&path).collect();
+    off_path(CACHES.iter().map(|c| home.join(c)).collect(), &path)
+}
+
+/// `caches` without what would let a command put a program on the user's PATH: a cache that is or holds a
+/// PATH folder (`~/.cache/lm-studio/bin`) gives way to the folders in it that don't.
+fn off_path(caches: Vec<PathBuf>, path: &[PathBuf]) -> Vec<PathBuf> {
+    // As written and without symlinks: a PATH folder may not exist yet, or be a link into a cache.
+    let both = |p: &Path| [Some(p.to_owned()), p.canonicalize().ok()].into_iter().flatten();
+    let path: Vec<PathBuf> = path.iter().flat_map(|p| both(p)).collect();
+    let holds = |dir: &Path| both(dir).any(|d| path.iter().any(|p| p.starts_with(&d)));
+    let inside = |dir: &Path| -> Vec<PathBuf> {
+        let entries = std::fs::read_dir(dir).into_iter().flatten().flatten();
+        entries.map(|e| e.path()).filter(|p| p.is_dir() && !holds(p)).collect()
+    };
+    caches.into_iter().flat_map(|c| if holds(&c) { inside(&c) } else { vec![c] }).collect()
 }
 
 fn bwrap_command(ws: &Path, cmd: &str, net: bool) -> Result<std::process::Command> {
@@ -251,7 +289,7 @@ fn seatbelt_command(ws: &Path, cmd: &str, net: bool) -> Result<std::process::Com
 
 /// Arguments passed to `bwrap`: read-only root, ephemeral `/tmp`, writable `ws` and `caches` (those
 /// that exist), and with `net` off an isolated network.
-pub fn bwrap_args(ws: &Path, cmd: &str, net: bool, caches: &[std::path::PathBuf]) -> Vec<OsString> {
+pub fn bwrap_args(ws: &Path, cmd: &str, net: bool, caches: &[PathBuf]) -> Vec<OsString> {
     let ws = ws.as_os_str();
     let mut args: Vec<OsString> = vec![
         "--ro-bind".into(),
@@ -297,7 +335,7 @@ fn escape_seatbelt(s: &str) -> String {
 
 /// Seatbelt profile passed to macOS `sandbox-exec -p`: writes stay in `ws`, `/tmp` and `caches`; without
 /// `net`, outbound network access is denied.
-pub fn seatbelt_profile(ws: &Path, net: bool, caches: &[std::path::PathBuf]) -> String {
+pub fn seatbelt_profile(ws: &Path, net: bool, caches: &[PathBuf]) -> String {
     let ws = escape_seatbelt(&ws.to_string_lossy());
     let caches: String = caches
         .iter()
@@ -391,6 +429,45 @@ mod tests {
         assert!(args.windows(3).any(|w| w == ["--bind-try", "/home/me/.npm", "/home/me/.npm"]), "{args:?}");
         let profile = seatbelt_profile(Path::new("/w"), true, &caches);
         assert!(!profile.contains("network-outbound") && profile.contains(r#"(subpath "/home/me/.npm")"#));
+    }
+
+    #[test]
+    fn no_cache_puts_a_folder_on_path_within_reach() {
+        let home = temp_workspace("caches");
+        for dir in [".local/share/pnpm/store", ".yarn/bin", ".cache/pip", ".cache/lm-studio/bin", ".npm"] {
+            std::fs::create_dir_all(home.join(dir)).unwrap();
+        }
+        let path = [".local/share/pnpm", ".yarn/bin", ".cache/lm-studio/bin"].map(|d| home.join(d));
+        let found = off_path(CACHES.iter().map(|c| home.join(c)).collect(), &path);
+        for c in &found {
+            assert!(!path.iter().any(|p| p.starts_with(c)), "{} holds a PATH folder", c.display());
+        }
+        for kept in [".local/share/pnpm/store", ".yarn/berry", ".cache/pip", ".npm"] {
+            assert!(found.contains(&home.join(kept)), "{kept} stays writable: {found:?}");
+        }
+        assert_eq!(off_path(vec![home.join(".cache")], &[]), [home.join(".cache")], "whole when PATH has none of it");
+        let _ = std::fs::remove_dir_all(&home);
+    }
+
+    #[test]
+    fn commands_do_not_see_tokens_and_api_keys() {
+        let ws = temp_workspace("secrets");
+        for (mode, backend) in [
+            (SandboxMode::Off, None),
+            (SandboxMode::Auto, None),
+            (SandboxMode::Auto, Some(Backend::Bubblewrap)),
+            (SandboxMode::Strict, Some(Backend::Seatbelt)),
+        ] {
+            let cmd = build_command(&ws, "env", mode, backend).unwrap();
+            for key in ["GH_TOKEN", "GITHUB_TOKEN", "HF_TOKEN", "LAIR_TOKEN", "ANTHROPIC_API_KEY", "OPENAI_API_KEY"]
+                .iter()
+                .chain(&["GEMINI_API_KEY", "GOOGLE_API_KEY"])
+            {
+                assert!(cmd.get_envs().any(|(k, v)| k == *key && v.is_none()), "{mode} {backend:?} leaks {key}");
+            }
+        }
+        assert_eq!(plain_command(&ws, "env").get_envs().count(), 0, "the user's own commands keep all of it");
+        let _ = std::fs::remove_dir_all(&ws);
     }
 
     #[test]
