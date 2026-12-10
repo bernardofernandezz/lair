@@ -44,6 +44,7 @@ mod tui;
 mod turn;
 mod update;
 mod util;
+mod voice;
 mod worktree;
 
 use std::io::IsTerminal;
@@ -480,6 +481,8 @@ impl ModelArgs {
             for m in engine.models() {
                 let kind = if m.meta.embedding {
                     " (embeddings)"
+                } else if m.speech.is_some() {
+                    " (speech)"
                 } else if m.thinks {
                     " (reasons)"
                 } else {
@@ -488,7 +491,7 @@ impl ModelArgs {
                 eprintln!("found {}{kind}", m.id);
             }
         }
-        if must_chat && !engine.models().iter().any(|m| !m.meta.embedding) {
+        if must_chat && !engine.models().iter().any(|m| m.chats()) {
             anyhow::bail!("no usable .gguf chat models in {:?}", self.models);
         }
         let params = Params {
@@ -508,7 +511,7 @@ impl ModelArgs {
 /// The chat model whose name contains `name`, or the first one.
 fn find_model(engine: &Engine, name: Option<&str>) -> Result<String> {
     let models = engine.models();
-    let chat: Vec<_> = models.iter().filter(|m| !m.meta.embedding).collect();
+    let chat: Vec<_> = models.iter().filter(|m| m.chats()).collect();
     match name {
         Some(n) if n.eq_ignore_ascii_case(models::AUTO) => Ok(models::AUTO.to_owned()),
         Some(n) if n.contains('@') => Ok(n.to_owned()),

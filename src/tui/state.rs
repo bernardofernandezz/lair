@@ -900,7 +900,7 @@ impl App {
             });
         }
         for m in &self.models_cache {
-            if m.embedding {
+            if !m.chats() {
                 continue;
             }
             if !q.is_empty()
@@ -968,7 +968,7 @@ pub struct ModelPickerRow {
 
 /// The model `/machine` switches to on `node` (`None` is this one): its loaded chat model, else its largest.
 pub fn machine_model<'a>(models: &'a [ModelEntry], node: Option<&str>) -> Option<&'a ModelEntry> {
-    models.iter().filter(|m| !m.embedding && m.node.as_deref() == node).max_by_key(|m| (m.loaded, m.params, m.size))
+    models.iter().filter(|m| m.chats() && m.node.as_deref() == node).max_by_key(|m| (m.loaded, m.params, m.size))
 }
 
 /// Encodes `text` as an OSC 52 clipboard escape sequence supported by modern terminals, tmux, and SSH.

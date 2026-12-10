@@ -80,6 +80,7 @@ pub fn routes(state: &Arc<AppState>) -> Router<Arc<AppState>> {
         .merge(per_node)
         .route("/memory", get(memory).delete(forget))
         .route("/memory/search", get(memory_search))
+        .merge(super::voice::routes())
         .layer(DefaultBodyLimit::max(attach::MAX_UPLOAD + 64 * 1024))
         .merge(settings::routes())
         .merge(super::pair::routes())

@@ -14,6 +14,9 @@ html2text = "0.17.4"
 # runtime (vcomp140.dll) comes only as a DLL, and lair.exe must start without the VC++ Redistributable.
 # ggml's own thread pool does that work on Windows.
 llama-cpp-2 = { version = "0.1.161", default-features = false, features = ["common", "android-shared-stdcxx", "mtmd"] }
+# llama-cpp-2's own bindings, for the speech generation helpers it has no safe wrapper for (src/engine/speech.rs).
+# Same crate and version already in the tree, no features of its own: nothing is built twice.
+llama-cpp-sys-2 = { version = "=0.1.161", default-features = false }
 mime_guess = "2.0.5"
 pdf-extract = "0.12.1"
 ratatui = { version = "0.30", default-features = false, features = ["crossterm_0_29", "layout-cache"] }

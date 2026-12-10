@@ -7,6 +7,7 @@ import { SkillsTab } from "../skills/SkillsPanel";
 import { ModelsTab } from "./ModelsTab";
 import { LanPairing } from "./LanPairing";
 import { CloudModels } from "./CloudModels";
+import { VoiceCard } from "../voice/VoiceCard";
 import { ago, bytes as size, fmt, LOCALES, messages, setLocale, type Locale } from "../i18n";
 import { langOf, loadLang, save as saveKey, type LangPref } from "../storage";
 
@@ -91,6 +92,7 @@ export function SettingsPanel({ api, open, onClose, tab: openOn, onModelsChanged
 
       {st && tab === "general" && <General st={st} save={save} />}
       {st && tab === "general" && <MemoryCard api={api} st={st} save={save} say={(text, ok = true) => setNotice({ ok, text })} />}
+      {tab === "general" && <VoiceCard api={api} say={(text, ok = true) => setNotice({ ok, text })} />}
       {st && tab === "models" && <CloudModels st={st} save={save} />}
       {tab === "models" && (
         <ModelsTab

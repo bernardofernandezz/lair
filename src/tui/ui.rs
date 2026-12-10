@@ -176,7 +176,7 @@ fn welcome_lines(app: &App, w: usize) -> Vec<Line<'static>> {
         WarmStatus::Error(e) => model.push(Span::styled(format!(" · {e}"), theme::danger())),
         WarmStatus::Ready | WarmStatus::Idle => {
             if app.model == AUTO {
-                let n = app.models_cache.iter().filter(|m| !m.embedding).count();
+                let n = app.models_cache.iter().filter(|m| m.chats()).count();
                 model.push(Span::styled(format!(" · {n} models"), theme::muted()));
             } else if let Some(entry) = entry {
                 let (dot, color) = if entry.loaded { ("● loaded", OK) } else { ("○ ready", MUTED) };

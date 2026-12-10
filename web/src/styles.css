@@ -4156,3 +4156,63 @@ button.context-meter:focus-visible {
   margin: 0;
   white-space: pre-wrap;
 }
+
+/* Voice: the microphone and voice-mode buttons in the composer's tools row, and one status line above them. */
+.voice {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.voice .attach.is-on {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+}
+
+.voice .attach:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.voice-line {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 10px);
+  z-index: 5;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: min(440px, 70vw);
+  padding: 6px 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--ink-muted);
+  font-size: 12.5px;
+  line-height: 1.35;
+  box-shadow: 0 6px 20px rgb(0 0 0 / 0.18);
+}
+
+.voice-line.is-error {
+  color: var(--danger);
+}
+
+.voice-line .ghost {
+  flex: none;
+  padding: 2px 8px;
+  font-size: 12px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .voice .attach.is-on {
+    animation: voice-breathe 1.6s var(--ease) infinite;
+  }
+}
+
+@keyframes voice-breathe {
+  50% {
+    box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 25%, transparent);
+  }
+}

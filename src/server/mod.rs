@@ -29,6 +29,7 @@ mod settings;
 mod tasks;
 #[cfg(test)]
 pub(crate) mod tests;
+mod voice;
 
 /// Chat API requests carry images inline as base64, so they get more room than axum's 2 MB default.
 const API_BODY: usize = 32 * 1024 * 1024;
@@ -61,6 +62,7 @@ fn router(state: Arc<AppState>) -> Router {
         .route("/messages/count_tokens", post(anthropic::count_tokens))
         .route("/assets/{*id}", get(asset_file))
         .route("/session", post(create_session))
+        .merge(voice::openai())
         .route_layer(auth.clone())
         .fallback(no_route)
         .layer(DefaultBodyLimit::max(API_BODY))

@@ -1248,14 +1248,11 @@ fn execute_slash(
                 let found = app
                     .models_cache
                     .iter()
-                    .filter(|m| !m.embedding)
+                    .filter(|m| m.chats())
                     .find(|m| m.id == arg)
-                    .or_else(|| app.models_cache.iter().filter(|m| !m.embedding).find(|m| m.id.contains(arg)))
+                    .or_else(|| app.models_cache.iter().filter(|m| m.chats()).find(|m| m.id.contains(arg)))
                     .or_else(|| {
-                        app.models_cache
-                            .iter()
-                            .filter(|m| !m.embedding)
-                            .find(|m| m.id.to_ascii_lowercase().contains(&low))
+                        app.models_cache.iter().filter(|m| m.chats()).find(|m| m.id.to_ascii_lowercase().contains(&low))
                     })
                     .map(|m| m.id.clone());
                 match found {

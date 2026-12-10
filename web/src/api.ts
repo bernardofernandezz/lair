@@ -12,17 +12,19 @@ export type ModelInfo = {
   quant?: string; family?: string; params?: number; embedding?: boolean; tps?: number; measured?: boolean;
   /** Runs at a cloud provider the user added (`model@provider`, `node` is the provider). */
   cloud?: boolean;
+  /** A speech model for voice mode: `stt` hears, `tts` speaks. */
+  speech?: "stt" | "tts";
 };
 
 /** The model id that lets lair choose per request. */
 export const AUTO = "auto";
 
 /**
- * The models a chat can pick: embedding models are left out, and `auto` comes first, standing for
+ * The models a chat can pick: embedding and speech models are left out, and `auto` comes first, standing for
  * whatever lair would choose (so it thinks or sees if any model does).
  */
 export function chatModels(all: ModelInfo[]): ModelInfo[] {
-  const chat = all.filter((m) => !m.embedding);
+  const chat = all.filter((m) => !m.embedding && !m.speech);
   const auto: ModelInfo = { id: AUTO, thinks: chat.some((m) => m.thinks), loaded: false, vision: chat.some((m) => m.vision && !m.node) };
   return [auto, ...chat];
 }
@@ -272,6 +274,15 @@ export type TurnEvent =
   | { event: "receipt"; data: Receipt }
   | { event: "done"; data: { message: number; finish_reason: "stop" | "length"; tokens?: number; model?: string; tps?: number } };
 
+/** What voice mode can use here (`/lair/v1/voice`): the speech models installed, and what to download. */
+export type VoiceStatus = {
+  stt: string | null;
+  tts: string | null;
+  /** Without a GPU the speech model talks slower than real time; the system's local voices speak instead. */
+  gpu: boolean;
+  suggested: { stt: { repo: string; file: string }; tts: { repo: string; file: string } };
+};
+
 export class AuthError extends Error {}
 
 /** The connection to the server ended mid-turn (it stopped, restarted or became unreachable); what it generated is saved. */
@@ -406,6 +417,19 @@ export function client(token: string) {
     approve: (callId: string, d: { allow: boolean; always?: boolean }) =>
       send<void>("POST", `/lair/v1/approvals/${encodeURIComponent(callId)}`, d),
 
+    voice: () => get<VoiceStatus>("/lair/v1/voice"),
+    /** The words in 16 kHz float samples; `words` and `last` help with names (see `voice::hint`). */
+    transcribe: async (pcm: ArrayBuffer, q: { lang: string; words?: string; last?: string }, signal?: AbortSignal) => {
+      const query = new URLSearchParams(Object.entries(q).filter(([, v]) => v) as [string, string][]);
+      const r = await fetch(`/lair/v1/audio/transcriptions?${query}`, { method: "POST", headers: { ...headers, "content-type": "audio/pcm" }, body: pcm, signal });
+      return (await (await check(r)).json()) as { text: string; ms: number };
+    },
+    /** `text` spoken by the speech model: a stream of mono float samples at `rate`. */
+    speech: async (text: string, lang: string, signal: AbortSignal) => {
+      const r = await check(await fetch("/lair/v1/audio/speech", { method: "POST", headers: json, body: JSON.stringify({ text, lang }), signal }));
+      return { rate: Number(r.headers.get("x-sample-rate")) || 24000, body: r.body! };
+    },
+
     /** Slash commands the composer offers; the server expands them when the message is sent. */
     commands: () => get<SlashCommand[]>("/lair/v1/commands"),
     skills: () => get<Skill[]>("/lair/v1/skills"),
@@ -439,7 +463,7 @@ export function client(token: string) {
     /** Streams one turn. Aborting `signal` disconnects; the server stops and keeps what was generated. */
     async turn(
       id: string,
-      input: { content: string; refs: string[]; model: string; effort?: Effort; agent: boolean; plan?: boolean; attachments: UploadedFile[] },
+      input: { content: string; refs: string[]; model: string; effort?: Effort; agent: boolean; plan?: boolean; attachments: UploadedFile[]; system?: string },
       signal: AbortSignal,
       on: (e: TurnEvent) => void,
     ): Promise<void> {

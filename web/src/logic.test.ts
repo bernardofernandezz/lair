@@ -121,6 +121,7 @@ test("chatModels leaves embedding models out and puts Auto first", () => {
   const models = chatModels([
     { id: "qwen", thinks: true, loaded: true },
     { id: "bge-m3", thinks: false, loaded: false, embedding: true },
+    { id: "Qwen3-ASR-0.6B", thinks: true, loaded: false, speech: "stt" },
     { id: "eyes@doom", node: "doom", thinks: false, loaded: false, vision: true },
   ]);
   expect(models.map((m) => m.id)).toEqual([AUTO, "qwen", "eyes@doom"]);
