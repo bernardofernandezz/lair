@@ -167,6 +167,13 @@ pub fn filter_commands(query: &str) -> Vec<&'static SlashCommand> {
     matches.into_iter().map(|(c, _)| c).collect()
 }
 
+/// Whether `line` (without its `/`) starts with a command's name.
+pub fn is_command(line: &str) -> bool {
+    let name = line.split_whitespace().next().unwrap_or_default().to_ascii_lowercase();
+    let mut all = COMMANDS.iter().chain(CUSTOM.get().into_iter().flatten());
+    all.any(|c| c.name == name || c.aliases.contains(&name.as_str()))
+}
+
 /// Fuzzy-filters workspace file paths for `@` mentions, prioritizing filename prefix matches.
 pub fn filter_files<'a>(files: &'a [String], query: &str) -> Vec<&'a str> {
     let q = query.trim().to_ascii_lowercase();
@@ -223,8 +230,18 @@ pub enum Overlay {
     Models { filter: String, selected: usize },
     History { filter: String, selected: usize, items: Vec<Conversation> },
     Status,
-    Help,
+    Help { scroll: usize },
     Prompt { scroll: usize },
+}
+
+impl Overlay {
+    /// The scroll position of an overlay that has one; drawing it keeps the value inside the text.
+    pub fn scroll(&mut self) -> Option<&mut usize> {
+        match self {
+            Overlay::Help { scroll } | Overlay::Prompt { scroll } => Some(scroll),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

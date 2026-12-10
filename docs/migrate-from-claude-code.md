@@ -76,9 +76,11 @@ lair runs Claude Code hooks unchanged: the same settings format, the same events
 | `/resume` | browse and resume saved chats (also `ctrl+r`, `lair chat --continue`) |
 | `/model` | switch model (also `ctrl+p`) |
 | `!command` | runs it in the working folder; the output is shown and saved in the chat, so the model sees it with your next message |
-| `# note` | adds `- note` to the project's instructions file (the one the agent reads, or a new `AGENTS.md`) |
+| `# note` (with the space, on one line) | adds `- note` to the project's instructions file (the one the agent reads, or a new `AGENTS.md`) |
 | `/init` | writes or updates `AGENTS.md` |
 | `@file` | mentions a file |
 | `shift+tab` | cycles agent, auto and chat mode |
+
+`!` and `#` count only when you type them: pasted text that starts with one goes to the model.
 
 `/help` lists the rest. Once, on the first `lair chat` where `~/.claude` exists and nothing was imported, lair shows a one-line hint about `lair import claude-code`.

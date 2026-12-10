@@ -63,7 +63,8 @@ lair counts each model's tokens for the session (since lair started). It prices 
 built-in table (Anthropic's rates; other providers have no built-in price) and shows what the local
 tokens would have cost on a reference model. The reference is `claude-sonnet-5-5` unless you set another.
 
-- In the TUI, the status line shows the cloud cost once there is one, and `/cost` breaks it down by model.
+- In the TUI, the status line shows the cloud cost once there is one (or the cloud tokens, when the model has
+  no price), and `/cost` breaks it down by model.
 - The app's HUD shows the cloud cost; its tooltip compares it with the local tokens.
 - `GET /lair/v1/status` returns the numbers under `cost`.
 

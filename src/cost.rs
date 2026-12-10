@@ -99,10 +99,14 @@ pub struct Summary {
 }
 
 pub fn summary() -> Summary {
-    let models: Vec<Use> = USES.lock().unwrap().values().cloned().collect();
+    summarize(USES.lock().unwrap().values().cloned().collect())
+}
+
+fn summarize(models: Vec<Use>) -> Summary {
+    // Not `sum()`, which makes -0 of no prices at all.
     let sum = |cloud: bool| -> (u64, f64) {
         let mine = models.iter().filter(|u| u.cloud == cloud);
-        (mine.clone().map(|u| u.input + u.output).sum(), mine.filter_map(|u| u.usd).sum())
+        (mine.clone().map(|u| u.input + u.output).sum(), mine.filter_map(|u| u.usd).fold(0.0, std::ops::Add::add))
     };
     let ((cloud_tokens, cloud_usd), (local_tokens, local_usd)) = (sum(true), sum(false));
     Summary { cloud_usd, cloud_tokens, local_tokens, local_usd, reference: reference(), models }
@@ -112,7 +116,13 @@ pub fn summary() -> Summary {
 pub fn line(s: &Summary) -> String {
     let mut parts = Vec::new();
     if s.cloud_tokens > 0 {
-        parts.push(format!("{} cloud", dollars(s.cloud_usd)));
+        let unpriced = unpriced(s);
+        if unpriced < s.cloud_tokens {
+            parts.push(format!("{} cloud", dollars(s.cloud_usd)));
+        }
+        if unpriced > 0 {
+            parts.push(format!("cloud {} tok without a price", tokens(unpriced)));
+        }
     }
     if s.local_tokens > 0 {
         parts.push(format!("local {} tok ≈ {} on {}", tokens(s.local_tokens), dollars(s.local_usd), s.reference));
@@ -120,9 +130,17 @@ pub fn line(s: &Summary) -> String {
     parts.join(" · ")
 }
 
-/// The HUD's short form: `$0.42` once a cloud model ran, nothing before.
+/// The HUD's short form: `$0.42` once a cloud model ran, its tokens when none has a price, nothing before.
 pub fn badge(s: &Summary) -> Option<String> {
-    (s.cloud_tokens > 0).then(|| dollars(s.cloud_usd))
+    (s.cloud_tokens > 0).then(|| match unpriced(s) < s.cloud_tokens {
+        true => dollars(s.cloud_usd),
+        false => format!("{} tok, no price", tokens(s.cloud_tokens)),
+    })
+}
+
+/// Cloud tokens of models without a price: their cost is unknown, which is not the same as nothing.
+fn unpriced(s: &Summary) -> u64 {
+    s.models.iter().filter(|u| u.cloud && u.usd.is_none()).map(|u| u.input + u.output).sum()
 }
 
 fn dollars(usd: f64) -> String {
@@ -170,5 +188,18 @@ mod tests {
         assert_eq!(line(&s), "$0.42 cloud · local 123k tok ≈ <$0.01 on claude-sonnet-5-5");
         assert_eq!(line(&Summary::default()), "");
         assert_eq!(badge(&s).as_deref(), Some("$0.42"));
+    }
+
+    #[test]
+    fn a_cloud_model_without_a_price_shows_its_tokens_and_not_a_made_up_cost() {
+        let unknown = Use { id: "gpt-x@openai".into(), cloud: true, input: 11_000, output: 1000, usd: None };
+        let known = Use { id: "claude-haiku-5@anthropic".into(), cloud: true, input: 900, output: 100, usd: Some(1.5) };
+        let alone = summarize(vec![unknown.clone()]);
+        assert!(alone.cloud_usd.is_sign_positive() && alone.local_usd.is_sign_positive(), "an empty sum is 0, not -0");
+        assert_eq!(badge(&alone).as_deref(), Some("12k tok, no price"));
+        assert_eq!(line(&alone), "cloud 12k tok without a price");
+        let both = summarize(vec![unknown, known]);
+        assert_eq!(badge(&both).as_deref(), Some("$1.50"));
+        assert_eq!(line(&both), "$1.50 cloud · cloud 12k tok without a price");
     }
 }
