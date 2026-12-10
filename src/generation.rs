@@ -32,8 +32,11 @@ pub enum Reasoning {
     Off,
     #[serde(rename = "low", alias = "minimal")]
     Light,
+    /// Older peers read `"medium"` as `Deep`.
+    #[serde(rename = "medium")]
+    Medium,
     #[default]
-    #[serde(rename = "high", alias = "medium")]
+    #[serde(rename = "high")]
     Deep,
 }
 
@@ -48,7 +51,8 @@ impl std::str::FromStr for Reasoning {
     type Err = String;
 
     fn from_str(s: &str) -> Result<Self, String> {
-        serde_json::from_value(serde_json::Value::String(s.into())).map_err(|_| "expected none, low or high".into())
+        serde_json::from_value(serde_json::Value::String(s.into()))
+            .map_err(|_| "expected none, low, medium or high".into())
     }
 }
 
@@ -83,6 +87,9 @@ pub struct Params {
     /// The prompt is the messages' text as it is, with no chat template: plain completion.
     #[serde(default)]
     pub raw: bool,
+    /// Thinking tokens allowed before the block is closed for the model; `None` keeps the level's default.
+    #[serde(default)]
+    pub think_budget: Option<usize>,
 }
 
 impl Default for Params {
@@ -101,6 +108,7 @@ impl Default for Params {
             grammar: None,
             grammar_triggers: Vec::new(),
             raw: false,
+            think_budget: None,
         }
     }
 }
@@ -160,4 +168,24 @@ pub enum Event {
     Answer { text: String },
     Done(Done),
     Failed { message: String },
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reasoning_levels_keep_their_api_names() {
+        for (r, name) in [
+            (Reasoning::Off, "none"),
+            (Reasoning::Light, "low"),
+            (Reasoning::Medium, "medium"),
+            (Reasoning::Deep, "high"),
+        ] {
+            assert_eq!(r.to_string(), name);
+            assert_eq!(name.parse(), Ok(r));
+        }
+        assert_eq!("minimal".parse(), Ok(Reasoning::Light));
+        assert!("max".parse::<Reasoning>().is_err());
+    }
 }

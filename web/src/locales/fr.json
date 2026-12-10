@@ -144,6 +144,10 @@
         "label": "Léger",
         "hint": "Réfléchit un peu avant de répondre"
       },
+      "medium": {
+        "label": "Moyen",
+        "hint": "Réfléchit un moment avant de répondre"
+      },
       "high": {
         "label": "Profond",
         "hint": "Réfléchit aussi longtemps qu'il le faut"

@@ -31,6 +31,21 @@ pub(crate) const CLOSE: &str = "</think>";
 const FORCED_CLOSE: &str = "\n\n</think>\n\n";
 /// Thinking tokens allowed in `Reasoning::Light` before the block is closed for the model.
 const LIGHT_BUDGET: usize = 512;
+/// The same for `Reasoning::Medium`.
+const MEDIUM_BUDGET: usize = 2048;
+
+/// Thinking tokens allowed before the block is closed for the model: the asked budget, else the level's,
+/// and never more than 3/4 of `max_tokens`, so the answer always has room.
+fn think_budget(reasoning: Reasoning, asked: Option<usize>, max_tokens: usize) -> Option<usize> {
+    let level = match reasoning {
+        Reasoning::Off => return None,
+        Reasoning::Light => Some(LIGHT_BUDGET),
+        Reasoning::Medium => Some(MEDIUM_BUDGET),
+        Reasoning::Deep => None,
+    };
+    let room = max_tokens / 4 * 3;
+    Some(asked.or(level).map_or(room, |b| b.min(room)))
+}
 
 /// The context a model gets when nothing says otherwise and memory is not measured (no GPU); also the
 /// least a GPU fit may shrink it to, so history trimmed for it always fits.
@@ -490,7 +505,7 @@ impl Engine {
                 prompt.push_str(FORCED_CLOSE);
             }
             let mut split = ThinkSplit::new(opened && reasoning != Reasoning::Off);
-            let budget = (thinks && reasoning == Reasoning::Light).then_some(LIGHT_BUDGET);
+            let budget = think_budget(reasoning, p.think_budget, p.max_tokens).filter(|_| thinks);
 
             let vocab = model.vocab();
             // Templates usually emit BOS themselves; avoid a double BOS.
@@ -857,6 +872,7 @@ pub(crate) mod tests {
             grammar: None,
             grammar_triggers: vec![],
             raw: false,
+            think_budget: None,
         }
     }
 
@@ -876,6 +892,19 @@ pub(crate) mod tests {
 
     fn chat_model(engine: &Engine) -> ModelInfo {
         engine.models().into_iter().find(|m| !m.meta.embedding).expect("LAIR_TEST_MODEL must be a chat model")
+    }
+
+    #[test]
+    fn thinking_stops_where_asked_and_leaves_room_for_the_answer() {
+        assert_eq!(think_budget(Reasoning::Off, Some(100), 4096), None);
+        assert_eq!(think_budget(Reasoning::Light, None, 4096), Some(LIGHT_BUDGET));
+        assert_eq!(think_budget(Reasoning::Medium, None, 4096), Some(MEDIUM_BUDGET));
+        assert_eq!(think_budget(Reasoning::Deep, None, 4096), Some(3072), "deep is bounded by max_tokens only");
+        assert_eq!(think_budget(Reasoning::Deep, Some(100), 4096), Some(100), "an asked budget wins");
+        assert_eq!(think_budget(Reasoning::Light, Some(1000), 4096), Some(1000));
+        assert_eq!(think_budget(Reasoning::Medium, None, 1000), Some(750));
+        assert_eq!(think_budget(Reasoning::Deep, Some(9000), 1000), Some(750));
+        assert_eq!(think_budget(Reasoning::Deep, None, usize::MAX), Some(usize::MAX / 4 * 3), "no overflow");
     }
 
     #[test]
@@ -902,9 +931,10 @@ pub(crate) mod tests {
         assert!(!answer.is_empty(), "light must reach an answer within its budget");
         assert!(done.completion_tokens <= LIGHT_BUDGET + 200);
 
+        // Even unbounded thinking leaves a quarter of max_tokens for the answer.
         let deep = Params { reasoning: Reasoning::Deep, max_tokens: 16, ..base.clone() };
-        let (_, _, done) = run(engine, id, &msgs, &deep);
-        assert_eq!((done.completion_tokens, done.finish_reason), (16, Finish::Length));
+        let (_, answer, done) = run(engine, id, &msgs, &deep);
+        assert!(!answer.is_empty() && done.completion_tokens <= 16, "{answer:?} {done:?}");
         // Other models (an embedding one, say) may be in memory beside it.
         let loaded = engine.loaded();
         assert_eq!(loaded.iter().find(|l| l.id == id).map(|l| l.ctx), Some(4096), "{loaded:?}");

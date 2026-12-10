@@ -213,6 +213,8 @@ pub struct Request {
     pub tool_choice: ToolChoice,
     pub sampling: Sampling,
     pub reasoning: Option<Reasoning>,
+    /// Thinking tokens allowed; `None` keeps the level's default.
+    pub think_budget: Option<usize>,
     pub stop: Vec<String>,
     /// A JSON schema the answer must match. Ignored when tools are offered: a call is not in the schema.
     pub schema: Option<Value>,
@@ -270,7 +272,8 @@ pub fn start(lair: &Lair, r: Request) -> Result<Started, ApiError> {
     };
     let d = lair.params();
     let reasoning = r.reasoning.unwrap_or(d.reasoning);
-    let params = Params { stop: r.stop, grammar, raw: r.raw, reasoning, ..r.sampling.over(d) };
+    let params =
+        Params { stop: r.stop, grammar, raw: r.raw, reasoning, think_budget: r.think_budget, ..r.sampling.over(d) };
     // A plain completion is the client's text and nothing else: no skill adds a system prompt to it.
     let (skill, messages) = if r.raw { (None, messages) } else { lair.skills.read().unwrap().apply(&messages) };
     let rx = lair.models.generate(&model, messages, params);

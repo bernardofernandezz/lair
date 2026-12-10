@@ -132,6 +132,10 @@
         "label": "Ringan",
         "hint": "Berpikir sedikit sebelum menjawab"
       },
+      "medium": {
+        "label": "Sedang",
+        "hint": "Berpikir sejenak sebelum menjawab"
+      },
       "high": {
         "label": "Mendalam",
         "hint": "Berpikir selama perlu"

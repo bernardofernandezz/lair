@@ -138,6 +138,10 @@
         "label": "Leicht",
         "hint": "Denkt kurz nach, bevor es antwortet"
       },
+      "medium": {
+        "label": "Mittel",
+        "hint": "Denkt eine Weile nach, bevor es antwortet"
+      },
       "high": {
         "label": "Tief",
         "hint": "Denkt so lange, wie es braucht"

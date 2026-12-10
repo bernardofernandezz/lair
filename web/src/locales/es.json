@@ -144,6 +144,10 @@
         "label": "Ligero",
         "hint": "Piensa un poco antes de responder"
       },
+      "medium": {
+        "label": "Medio",
+        "hint": "Piensa un rato antes de responder"
+      },
       "high": {
         "label": "Profundo",
         "hint": "Piensa todo lo que necesite"

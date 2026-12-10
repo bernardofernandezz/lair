@@ -1100,7 +1100,8 @@ fn copy_last_reply(app: &mut App, terminal: &mut Terminal<CrosstermBackend<io::S
 fn cycle_effort(e: Reasoning) -> Reasoning {
     match e {
         Reasoning::Off => Reasoning::Light,
-        Reasoning::Light => Reasoning::Deep,
+        Reasoning::Light => Reasoning::Medium,
+        Reasoning::Medium => Reasoning::Deep,
         Reasoning::Deep => Reasoning::Off,
     }
 }
@@ -1161,7 +1162,7 @@ fn execute_slash(
                 match arg.parse::<Reasoning>() {
                     Ok(r) => app.effort = r,
                     Err(_) => {
-                        app.set_toast("Usage: /effort none | low | high", WARN);
+                        app.set_toast("Usage: /effort none | low | medium | high", WARN);
                         return;
                     }
                 }

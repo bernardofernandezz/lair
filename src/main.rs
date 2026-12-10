@@ -360,7 +360,8 @@ struct ModelArgs {
     /// Max tokens per reply, thinking included
     #[arg(long, default_value_t = Params::default().max_tokens)]
     max_tokens: usize,
-    /// How much reasoning models think: none, low (~512 tokens) or high (unlimited)
+    /// How much reasoning models think: none, low (~512 tokens), medium (~2048) or high (up to 3/4 of
+    /// --max-tokens)
     #[arg(long)]
     reasoning: Option<Reasoning>,
     /// Model downloaded into the first models folder when no .gguf is found there: "auto" picks the

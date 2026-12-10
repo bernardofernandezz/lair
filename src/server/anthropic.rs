@@ -137,6 +137,7 @@ fn request(req: &Value) -> Result<Request, String> {
     // Tools made for Claude name Claude models; those mean "pick for me" here.
     let model = req["model"].as_str().filter(|m| !m.starts_with("claude-")).unwrap_or(AUTO).to_owned();
     let number = |key: &str| req[key].as_f64();
+    let thinking = &req["thinking"];
     Ok(Request {
         model: Some(model),
         convo: convo(&req["system"], msgs)?,
@@ -149,12 +150,18 @@ fn request(req: &Value) -> Result<Request, String> {
             max_tokens: req["max_tokens"].as_u64().and_then(|v| usize::try_from(v).ok()),
             ..Default::default()
         },
-        // shortcut: `budget_tokens` is not read; thinking is on or off.
-        reasoning: match req["thinking"]["type"].as_str() {
-            Some("enabled" | "adaptive") => Some(Reasoning::Deep),
-            Some("disabled") => Some(Reasoning::Off),
+        // Adaptive thinking leaves the level to `output_config.effort`, else to the server.
+        reasoning: match (thinking["type"].as_str(), req["output_config"]["effort"].as_str()) {
+            (Some("enabled"), _) | (Some("adaptive"), Some("high" | "max")) => Some(Reasoning::Deep),
+            (Some("adaptive"), Some("medium")) => Some(Reasoning::Medium),
+            (Some("adaptive"), Some("low")) => Some(Reasoning::Light),
+            (Some("disabled"), _) => Some(Reasoning::Off),
             _ => None,
         },
+        think_budget: thinking["budget_tokens"]
+            .as_u64()
+            .filter(|&b| b > 0 && thinking["type"] == "enabled")
+            .and_then(|b| usize::try_from(b).ok()),
         stop: stops(serde_json::from_value(req["stop_sequences"].clone()).ok()),
         ..Default::default()
     })
@@ -333,6 +340,27 @@ mod tests {
 
         let link = json!({ "role": "user", "content": [{ "type": "image", "source": { "type": "url", "url": "https://x" } }] });
         assert!(convo(&Value::Null, &[link]).is_err());
+    }
+
+    #[test]
+    fn thinking_picks_the_level_and_budget() {
+        let r = |extra: Value| {
+            let mut req = json!({ "messages": [{ "role": "user", "content": "hi" }] });
+            req.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
+            let r = request(&req).unwrap();
+            (r.reasoning, r.think_budget)
+        };
+        let enabled = json!({ "thinking": { "type": "enabled", "budget_tokens": 1024 } });
+        assert_eq!(r(enabled), (Some(Reasoning::Deep), Some(1024)));
+        assert_eq!(r(json!({ "thinking": { "type": "enabled" } })), (Some(Reasoning::Deep), None));
+        assert_eq!(r(json!({ "thinking": { "type": "enabled", "budget_tokens": 0 } })), (Some(Reasoning::Deep), None));
+        assert_eq!(r(json!({ "thinking": { "type": "adaptive" } })), (None, None), "the server's default");
+        for (effort, level) in [("low", Reasoning::Light), ("medium", Reasoning::Medium), ("max", Reasoning::Deep)] {
+            let adaptive = json!({ "thinking": { "type": "adaptive" }, "output_config": { "effort": effort } });
+            assert_eq!(r(adaptive), (Some(level), None));
+        }
+        assert_eq!(r(json!({ "thinking": { "type": "disabled" } })), (Some(Reasoning::Off), None));
+        assert_eq!(r(json!({})), (None, None));
     }
 
     #[test]

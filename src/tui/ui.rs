@@ -975,7 +975,7 @@ fn render_help_modal(frame: &mut Frame, area: Rect) {
         Line::from(Span::styled(" Slash Commands", theme::bold_ink())),
         Line::default(),
         row("/model [id]", "Switch local or peer model"),
-        row("/effort [lvl]", "Set none, low, or high thinking"),
+        row("/effort [lvl]", "Set none, low, medium or high thinking"),
         row("/mode [m]", "Set agent, auto, or chat mode"),
         row("/new", "Start a fresh conversation"),
         row("/resume", "Open conversation history"),
