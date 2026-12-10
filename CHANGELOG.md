@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 1.0.1
+
 ### Switch from Claude Code
 
 - `lair import claude-code` shows what it would bring and `--yes` applies it: skills, slash commands, `~/.claude/CLAUDE.md` and hooks are read in place, MCP servers are merged into `mcp.json`. `lair import codex` brings `AGENTS.md` and `[mcp_servers]`. See docs/migrate-from-claude-code.md.
