@@ -10,6 +10,7 @@ mod desktop;
 mod download;
 mod egress;
 mod engine;
+mod fit;
 mod generation;
 mod gguf;
 mod hub;

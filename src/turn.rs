@@ -12,6 +12,7 @@ use tokio::sync::mpsc;
 use crate::agent::tools::{self, Ctx};
 use crate::agent::{self, CallSplit, Piece};
 use crate::attach::{self, Content};
+use crate::fit::{elide, trim};
 use crate::generation::{Event, Finish, Msg, Params, Reasoning, with_system};
 use crate::lair::Lair;
 use crate::store::{Message, Named, Ref, Settings, ToolStatus, ToolStep};
@@ -570,74 +571,10 @@ fn reference_context(lair: &Lair, refs: &[Ref]) -> Result<String> {
     Ok(out)
 }
 
-/// Drops the oldest messages (never the last one) until the history fits in `max_chars`, and never
-/// starts on an assistant message, which many chat templates reject.
-/// Shortens the oldest tool results until the prompt fits in `max_chars`, so a long agent task doesn't
-/// overflow the context. The last two stay whole: the model is working from them.
-fn elide(prompt: &mut [Msg], max_chars: usize) {
-    let mut size: usize = prompt.iter().map(|m| m.content.chars().count()).sum();
-    let results: Vec<usize> = (0..prompt.len())
-        .filter(|&i| prompt[i].role == "user" && prompt[i].content.starts_with("<tool_response"))
-        .collect();
-    for &i in &results[..results.len().saturating_sub(2)] {
-        let m = &mut prompt[i];
-        let n = m.content.chars().count();
-        if size <= max_chars {
-            break;
-        }
-        if n < 300 {
-            continue;
-        }
-        let name = m.content.split('"').nth(1).unwrap_or("tool").to_owned();
-        m.content = agent::render_result(
-            &name,
-            &format!("[{n} characters left out to fit the context; run it again if needed]"),
-        );
-        size = size - n + m.content.chars().count();
-    }
-}
-
-fn trim(history: &mut Vec<Msg>, max_chars: usize) {
-    let mut size: usize = history.iter().map(|m| m.content.chars().count()).sum();
-    while history.len() > 1 && (size > max_chars || history[0].role != "user") {
-        size -= history.remove(0).content.chars().count();
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use serde_json::json;
-
-    fn msg(role: &str, content: &str) -> Msg {
-        Msg { role: role.into(), content: content.into(), ..Default::default() }
-    }
-
-    #[test]
-    fn old_tool_results_are_shortened_until_the_prompt_fits() {
-        let result = |c: &str| msg("user", &agent::render_result("read_file", &c.repeat(1000)));
-        let mut p = vec![msg("user", "go"), result("a"), msg("assistant", "x"), result("b"), result("c"), result("d")];
-        elide(&mut p, 3000);
-        let whole: Vec<bool> = p.iter().map(|m| m.content.len() > 1000).collect();
-        assert_eq!(whole, [false, false, false, false, true, true], "oldest first, the last two kept");
-        assert!(p[1].content.contains("name=\"read_file\"") && p[1].content.contains("left out"));
-        let mut small = vec![result("a"), result("b"), result("c")];
-        elide(&mut small, 1_000_000);
-        assert!(small.iter().all(|m| m.content.len() > 1000), "nothing cut when it fits");
-    }
-
-    #[test]
-    fn trim_keeps_the_latest_messages_and_always_the_last() {
-        let mut h = vec![msg("user", "aaaa"), msg("assistant", "bbbb"), msg("user", "cc")];
-        trim(&mut h, 6);
-        assert_eq!(h.iter().map(|m| m.content.as_str()).collect::<Vec<_>>(), ["cc"], "never starts on the assistant");
-        let mut h = vec![msg("user", "aa"), msg("assistant", "bb"), msg("user", "cc")];
-        trim(&mut h, 100);
-        assert_eq!(h.len(), 3);
-        let mut h = vec![msg("user", "x".repeat(100).as_str())];
-        trim(&mut h, 6);
-        assert_eq!(h.len(), 1);
-    }
 
     #[test]
     fn the_question_keeps_all_it_says_after_what_lair_adds() {

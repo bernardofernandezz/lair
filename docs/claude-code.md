@@ -122,7 +122,7 @@ Your codebase, git repository, and shell commands stay on your laptop—only the
 
 ### `prompt is ... tokens, context is 8192`
 
-Claude Code's initial prompt (system instructions + tool schemas) is around 17,000 tokens. By default, lair fits context between `8,192` and `32,768` tokens depending on free VRAM (and defaults to `8,192` on CPU-only machines).
+Claude Code's initial prompt (system instructions + tool schemas) is around 17,000 tokens. By default, lair fits context between `8,192` and `32,768` tokens depending on free VRAM (and defaults to `8,192` on CPU-only machines). When a long session outgrows the context, lair shortens old tool results and leaves out old messages instead of failing; this error means the system prompt alone doesn't fit.
 
 - Restart lair with `--ctx 32768` (or `--ctx 65536` if you have 24+ GB VRAM and run long sessions).
 - If VRAM is tight at 32k context and layers spill to CPU, switch to a smaller quant such as `:Q4_K_M` or `:IQ4_XS` so both weights and KV cache stay on the GPU.

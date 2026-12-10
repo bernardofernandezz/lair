@@ -123,8 +123,9 @@ fn stop_reason(f: Finish) -> &'static str {
     }
 }
 
+/// Anthropic's `input_tokens` leaves out the cache reads, unlike OpenAI's `prompt_tokens`.
 fn usage(d: &Done) -> Value {
-    json!({ "input_tokens": d.prompt_tokens, "output_tokens": d.completion_tokens,
+    json!({ "input_tokens": d.prompt_tokens.saturating_sub(d.cached_tokens), "output_tokens": d.completion_tokens,
             "cache_read_input_tokens": d.cached_tokens })
 }
 
@@ -372,6 +373,12 @@ mod tests {
         assert_eq!(tool_choice(&json!({ "type": "any" })), ToolChoice::Required);
         assert_eq!(tool_choice(&json!({ "type": "tool", "name": "ls" })), ToolChoice::Named("ls".into()));
         assert_eq!(tool_choice(&Value::Null), ToolChoice::Auto);
+    }
+
+    #[test]
+    fn cached_tokens_are_not_counted_twice() {
+        let u = usage(&Done { prompt_tokens: 100, cached_tokens: 80, completion_tokens: 5, ..Default::default() });
+        assert_eq!((u["input_tokens"].as_u64(), u["cache_read_input_tokens"].as_u64()), (Some(20), Some(80)));
     }
 
     #[test]

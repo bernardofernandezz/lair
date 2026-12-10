@@ -37,6 +37,8 @@
 - A `medium` reasoning level (~2048 thinking tokens) between `low` and `high`, in `--reasoning`, `reasoning_effort`, Ollama's `think`, the TUI's `/effort` and the web UI. Older peers read `medium` as `high`.
 - Thinking never takes more than 3/4 of `max_tokens`, so a reasoning model always leaves room for an answer instead of ending mid-thought.
 - Anthropic `/v1/messages` honors `thinking.budget_tokens`; `adaptive` thinking follows `output_config.effort`, else `--reasoning`.
+- A prompt too long for the context is fitted instead of refused: old tool results are shortened, then old messages dropped (with a note to the model), then the middle of the longest message cut; the system prompt stays whole. Up to `max_tokens` (at most a quarter of the context) is kept for the answer. The cut moves in quarter-context steps, so clients that resend the whole history keep reusing the cached prefix.
+- Anthropic usage no longer counts cache reads twice: `input_tokens` leaves out `cache_read_input_tokens`.
 
 ## 1.0.0
 
