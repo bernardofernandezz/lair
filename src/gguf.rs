@@ -144,6 +144,20 @@ pub fn is_mmproj(file_name: &str) -> bool {
     file_name.to_ascii_lowercase().contains("mmproj")
 }
 
+/// Whether `file_name` is a GGUF that comes with a model but can't chat on its own: the calibration data
+/// its quants were made with (`imatrix-m.gguf`, `m-imatrix.gguf`), or a small head for speculative
+/// decoding (`mtp-m-Q4_0.gguf`, `dflash-…`, `dspark-…`, `eagle3-…`).
+pub fn is_side_file(file_name: &str) -> bool {
+    let name = file_name.to_ascii_lowercase();
+    let stem = name.strip_suffix(".gguf").unwrap_or(&name);
+    // A quant in the name (`Q4`, `IQ2`) makes it a model made with the data, not the data.
+    let quant = stem.as_bytes().windows(2).any(|w| w[0] == b'q' && w[1].is_ascii_digit());
+    let head = stem.split_once('-').map_or("", |(first, _)| first).trim_end_matches(|c: char| c.is_ascii_digit());
+    stem.starts_with("imatrix")
+        || (stem.ends_with("imatrix") && !quant)
+        || ["mtp", "dflash", "dspark", "eagle"].contains(&head)
+}
+
 /// The id a model file is listed by: its name without `.gguf`, or a split model's base name. `None` for
 /// the later parts of a split model, which is listed once, by its first.
 pub fn model_id(file_name: &str) -> Option<&str> {
@@ -218,6 +232,33 @@ mod tests {
         assert_eq!(mixtral.moe, Some(0.25));
         let labelled = meta_from(|k| (k == "general.size_label").then(|| "30B-A3B".into()), 0);
         assert_eq!(labelled.read_per_token(1000), 100);
+    }
+
+    #[test]
+    fn side_files_are_told_from_models_by_name() {
+        // Names from real repos.
+        for side in [
+            "imatrix-Qwen4-35B-A3B.gguf",
+            "imatrix_unsloth.gguf",
+            "imatrix.gguf",
+            "Qwen4-35B-A3B-imatrix.gguf",
+            "Cyber-Tiel-Coder-35B-A3B.imatrix.gguf",
+            "mtp-Qwen4-35B-A3B-Q8_0.gguf",
+            "dspark-Inkling-2-Mini-Q8_0.gguf",
+            "dflash2-Qwen4-35B-A3B-Q8_0.gguf",
+            "eagle3-gpt-oss-20b-BF16.gguf",
+        ] {
+            assert!(is_side_file(side), "{side}");
+        }
+        for model in [
+            "Qwen4-35B-A3B-Q4_K_M.gguf",
+            "Qwen4-35B-A3B-MTP1207-IQ4.gguf",
+            "DeepSeek-V4-Flash-IQ2XXS-w2Q2K-AProjQ8-SExpQ8-OutQ8-chat-v2-imatrix.gguf",
+            "mmproj-Qwen4-35B-A3B-BF16.gguf",
+            "gpt-oss-20b-MXFP4.gguf",
+        ] {
+            assert!(!is_side_file(model), "{model}");
+        }
     }
 
     #[test]
