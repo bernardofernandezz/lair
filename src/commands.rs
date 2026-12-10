@@ -134,12 +134,22 @@ fn expand_in(commands: &[Command], message: &str) -> Option<Expanded> {
     let cmd = commands.iter().find(|c| c.name == name)?;
     let args = args.trim();
     let words: Vec<&str> = args.split_whitespace().collect();
-    let mut prompt = cmd.body.replace("$ARGUMENTS", args);
-    for i in (1..=9).rev() {
-        prompt = prompt.replace(&format!("${i}"), words.get(i - 1).copied().unwrap_or_default());
+    // In one pass, so a `$5` in what the user typed stays as typed.
+    let (mut prompt, mut placed, mut rest) = (String::new(), false, cmd.body.as_str());
+    while let Some(at) = rest.find('$') {
+        prompt.push_str(&rest[..at]);
+        rest = &rest[at..];
+        let (value, len) = match rest.as_bytes().get(1) {
+            _ if rest.starts_with("$ARGUMENTS") => (args, "$ARGUMENTS".len()),
+            Some(n @ b'1'..=b'9') => (words.get(usize::from(n - b'1')).copied().unwrap_or_default(), 2),
+            _ => ("$", 1),
+        };
+        placed |= len > 1;
+        prompt.push_str(value);
+        rest = &rest[len..];
     }
+    prompt.push_str(rest);
     // Claude Code's rule: arguments the body has no place for are added after it.
-    let placed = cmd.body.contains("$ARGUMENTS") || (1..=9).any(|i| cmd.body.contains(&format!("${i}")));
     if !placed && !args.is_empty() {
         prompt = format!("{}\n\nARGUMENTS: {args}", prompt.trim_end());
     }
@@ -192,6 +202,15 @@ mod tests {
         let init = expand_in(&cmds, "/init").unwrap();
         assert!(init.agent && init.prompt.contains("AGENTS.md") && !init.prompt.contains("$ARGUMENTS"));
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_dollar_in_the_arguments_stays_as_typed() {
+        let expand = |body: &str, message: &str| expand_in(&[parse("fix", body)], message).unwrap().prompt;
+        assert_eq!(expand("Do: $ARGUMENTS", "/fix the $5 bug"), "Do: the $5 bug");
+        assert_eq!(expand("$2 then $1.", "/fix $2 $ARGUMENTS"), "$ARGUMENTS then $2.");
+        assert_eq!(expand("It costs $, é$1$3$", "/fix a"), "It costs $, éa$");
+        assert_eq!(expand("It costs $0.", "/fix $1"), "It costs $0.\n\nARGUMENTS: $1");
     }
 
     #[test]

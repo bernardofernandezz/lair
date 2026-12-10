@@ -33,7 +33,7 @@ The project's own `CLAUDE.md` needed no import: lair's agent already reads the f
 
 ## Slash commands
 
-A command is a Markdown file; its name is the file name (`review.md` is `/review`; subfolders only group them). Optional frontmatter gives `description` and `argument-hint`. In the body, `$ARGUMENTS` is everything after the name and `$1` … `$9` the single words; when the body has neither, the arguments are added at the end. Commands work the same in the TUI, the desktop app and `lair chat -p "/review 42"`.
+A command is a Markdown file; its name is the file name (`review.md` is `/review`; subfolders only group them). Optional frontmatter gives `description` and `argument-hint`. In the body, `$ARGUMENTS` is everything after the name and `$1` … `$9` the single words (a `$5` you type yourself stays as it is); when the body has neither, the arguments are added at the end. Commands work the same in the TUI, the desktop app and `lair chat -p "/review 42"`.
 
 lair also reads its own: `<data>/commands/` for every project, and `.lair/commands/` in a project. A project's command replaces a user command with the same name.
 
