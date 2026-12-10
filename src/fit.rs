@@ -88,7 +88,8 @@ pub fn fit(msgs: &[Msg], max_chars: usize, step: usize) -> Vec<Msg> {
     let note = if rest.len() < before { DROPPED.len() } else { 0 };
     out.extend(rest);
     let size = chars(&out) + note;
-    elide(&mut out, (size - excess(size)).saturating_sub(note));
+    // The rounded excess can pass the whole size when the budget is far below a step.
+    elide(&mut out, size.saturating_sub(excess(size)).saturating_sub(note));
     if note > 0 {
         out[instructions].content.insert_str(0, DROPPED);
     }
@@ -321,5 +322,19 @@ mod tests {
         h[0].content = "s".repeat(1500);
         let (_, n) = to_tokens(&h, 3000, dense).unwrap();
         assert!(n <= 3000 && (3..=5).contains(&calls), "{n} tokens after {calls} measures");
+    }
+
+    #[test]
+    fn a_budget_far_below_a_step_does_not_underflow() {
+        let h = vec![
+            msg("system", "s"),
+            msg("user", "go"),
+            result("a"),
+            msg("assistant", "x"),
+            msg("user", &"q".repeat(500)),
+        ];
+        let out = fit(&h, 10, 10_000);
+        assert_eq!(out[0].content, "s");
+        assert!(out.last().unwrap().content.contains("left out"), "the last message is cut instead");
     }
 }
