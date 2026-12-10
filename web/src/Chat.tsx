@@ -131,6 +131,8 @@ type Props = {
   folder: string | null;
   /** Asks for another folder (a new conversation only: a saved one keeps its own). */
   onPickFolder: () => void;
+  /** The folder can't be opened: new conversations go back to lair's workspace. */
+  onFolderGone: () => void;
 };
 
 export function Chat({
@@ -159,6 +161,7 @@ export function Chat({
   modelsKey,
   folder,
   onPickFolder,
+  onFolderGone,
 }: Props) {
   const [models, setModels] = useState(initialModels);
   const [model, setModel] = useState(() => {
@@ -186,7 +189,7 @@ export function Chat({
   const [last, setLast] = useState<{ model: string; tps: number } | null>(null);
   const [route, setRoute] = useState<{ id: string; why: string; step?: boolean } | null>(null);
   const [recalled, setRecalled] = useState<MemoryHit[]>([]);
-  const [seed, setSeed] = useState<{ text: string; nonce: number } | null>(null);
+  const [seed, setSeed] = useState<{ text: string; nonce: number; append?: boolean } | null>(null);
   const [edits, setEdits] = useState<Edit[]>([]);
   const [files, setFiles] = useState<Change[]>([]);
   // Bumped when files may have changed, so open diffs read again.
@@ -221,13 +224,16 @@ export function Chat({
     api.workspace(conv.current ? { conv: conv.current } : { path: folder }).then(keep, (e) => {
       if (e instanceof AuthError) return;
       setError((e as Error).message);
-      api.workspace().then(keep, () => {});
+      // A TypeError is the connection's, and says nothing about the folder.
+      if (folder && !conv.current && !(e instanceof TypeError)) onFolderGone();
+      else api.workspace().then(keep, () => {});
     });
   };
   const refreshEdits = () => {
     const id = conv.current;
     if (id) api.checkpoints(id).then((e) => alive.current && setEdits(e), () => {});
-    if (id && agent) api.changes(id).then((f) => alive.current && setFiles(f), () => {});
+    // In either mode: a conversation being loaded may turn out to be a Code one.
+    if (id) api.changes(id).then((f) => alive.current && setFiles(f), () => {});
     setVersion((v) => v + 1);
     refreshWs();
   };
@@ -270,6 +276,7 @@ export function Chat({
     const ctl = new AbortController();
     abort.current = ctl;
     pinned.current = true;
+    setSeed(null);
     setError(null);
     setRoute(null);
     setRecalled([]);
@@ -307,6 +314,11 @@ export function Chat({
         { content: text, refs: refs.map((r) => r.id), model: using, effort: effort ?? undefined, agent, plan: planning, attachments, system: voiceOn ? VOICE_STYLE : undefined },
         ctl.signal,
         (e) => {
+          // Auto mode answers for the user, so no one is asked: not by a card, nor aloud.
+          if (e.event === "tool_call" && agent && as === "auto" && e.data.needs_approval) {
+            approveSoon(e.data.id);
+            e = { ...e, data: { ...e.data, needs_approval: false } };
+          }
           voice.current?.event(e);
           switch (e.event) {
             case "skill":
@@ -322,14 +334,10 @@ export function Chat({
               addText(reply, e.data.text);
               token(sig, false);
               break;
-            case "tool_call": {
-              // Auto mode answers for the user; the server may not be waiting yet, so it tries again briefly.
-              const waits = e.data.needs_approval && !(agent && as === "auto");
-              if (e.data.needs_approval && !waits) approveSoon(e.data.id);
-              addCall(reply, e.data, waits);
-              toolStarted(sig, waits);
+            case "tool_call":
+              addCall(reply, e.data, e.data.needs_approval);
+              toolStarted(sig, e.data.needs_approval);
               break;
-            }
             case "tool_result":
               reply.workMs = performance.now() - started;
               setResult(reply, e.data);
@@ -379,6 +387,7 @@ export function Chat({
     }
   }
 
+  /** Allows a call the server may not be waiting on yet, so it tries again briefly. */
   function approveSoon(id: string, tries = 20) {
     api.approve(id, { allow: true }).catch(() => tries > 0 && setTimeout(() => approveSoon(id, tries - 1), 50));
   }
@@ -391,11 +400,11 @@ export function Chat({
   }
 
   /** Runs the draft as a background task on this conversation's folder; the Tasks panel follows it. */
-  function runInBackground(text: string) {
+  function runInBackground(text: string): Promise<boolean> {
     setError(null);
-    api.startTask({ prompt: text, folder: ws?.path, model, effort: effort ?? undefined }).then(
-      () => (setNote(K.started), setTasksOpen(true)),
-      (e) => setError((e as Error).message),
+    return api.startTask({ prompt: text, folder: ws?.path, model, effort: effort ?? undefined }).then(
+      () => (setNote(K.started), setTasksOpen(true), true),
+      (e) => (setError((e as Error).message), false),
     );
   }
 
@@ -489,7 +498,7 @@ export function Chat({
     nodes: (n) => fmt(T.nodes, { n }),
   });
 
-  const seedWith = (text: string) => setSeed({ text, nonce: Date.now() });
+  const seedWith = (text: string, append = false) => setSeed({ text, nonce: Date.now(), append });
   const folderName = ws ? folderOf(ws.path) : "";
   // Only a conversation not created yet can move to another folder.
   const canPick = agent && !conv.current && !busy;
@@ -525,7 +534,7 @@ export function Chat({
               const last = reply?.role === "assistant" ? reply.parts.map((p) => (p.kind === "text" ? p.text : "")).join("") : "";
               return { last, words: folderName };
             }}
-            onDraft={seedWith}
+            onDraft={(text) => seedWith(text, true)}
             onSend={(text) => void send(text, [], [])}
             onStop={() => abort.current?.abort()}
             onDecide={(id, allow, always) => api.approve(id, { allow, always }).catch((e) => setError((e as Error).message))}
@@ -625,117 +634,119 @@ export function Chat({
         <WorkspaceCard ws={ws} edits={edits} busy={busy} onUndo={undo} files={files} onRevert={revert} open={cardOpen} />
       )}
 
-      {active ? (
-        <>
-          <ChangesContext.Provider value={changes}>
-          <div
-            className="log"
-            ref={log}
-            onScroll={(e) => {
-              const el = e.currentTarget;
-              pinned.current = el.scrollHeight - el.scrollTop - el.clientHeight < 48;
-            }}
-          >
-            <Turns
-              turns={turns}
-              live={busy}
-              loading={!current.loaded && current.id !== AUTO && current.id}
-              fileUrl={api.fileUrl}
-              onDecide={(id, allow, always) => api.approve(id, { allow, always }).catch((e) => setError((e as Error).message))}
-              undoable={undoable}
-              onUndo={undo}
-              onOpen={onOpen}
-              grouped={agent}
-            />
-            {note && <p className="hint turn-note">{note}</p>}
-            {planReady && !busy && (
-              <div className="plan-ready" role="status">
-                <span className="hint">{K.planReady}</span>
-                <button type="button" title={K.approveHint} onClick={approvePlan}>
-                  {K.approve}
-                </button>
-              </div>
-            )}
-            {route && <p className="hint turn-note">{fmt(route.step ? T.routed : T.chose, { model: nameOf(route.id), why: route.why })}</p>}
-            {recalled.length > 0 && (
-              <p className="hint turn-note" title={recalled.map((n) => n.text).join("\n\n")}>
-                {fmt(T.recalled, { source: [...new Set(recalled.map((n) => n.title || n.ref))].join(", ") })}
-              </p>
-            )}
-            {errorLine}
-          </div>
-          </ChangesContext.Provider>
-          <div className="composer-dock">
-            {composer}
-            <Hud
-              st={status}
-              model={answered ?? current}
-              tps={last?.tps ?? 0}
-              busy={busy}
-              agent={agent}
-              agentMode={agentMode}
-              context={ctxSize ? (tokens / ctxSize) * 100 : 0}
-              onEscalate={lastPrompt && escalate}
-              onPrivacy={onPrivacy}
-            />
-          </div>
-        </>
-      ) : (
-        <div className="hero">
-          <div className="hero-inner" key={mode}>
-            {agent ? (
-              <>
-                <span className="hero-glyph" aria-hidden>
-                  <svg viewBox="0 0 24 24">
-                    <path d="M8.5 8 4.5 12l4 4M15.5 8l4 4-4 4M13.5 5.5l-3 13" />
-                  </svg>
-                </span>
-                <h1 className="hero-title">{folderName ? fmt(C.empty, { folder: folderName }) : C.emptyNoFolder}</h1>
-                {ws && (
-                  <p className="telemetry" title={ws.path}>
-                    <span className="telemetry-seg">{ws.path}</span>
-                    {ws.branch && (
-                      <span className="telemetry-seg">
+      {/* One composer for both layouts: moving it would remount voice mode and close its microphone. */}
+      <div className={active ? "stage" : "hero"}>
+        <div className={active ? "stage" : "hero-inner"}>
+          {active ? (
+            <ChangesContext.Provider value={changes}>
+            <div
+              className="log"
+              ref={log}
+              onScroll={(e) => {
+                const el = e.currentTarget;
+                pinned.current = el.scrollHeight - el.scrollTop - el.clientHeight < 48;
+              }}
+            >
+              <Turns
+                turns={turns}
+                live={busy}
+                loading={!current.loaded && current.id !== AUTO && current.id}
+                fileUrl={api.fileUrl}
+                onDecide={(id, allow, always) => api.approve(id, { allow, always }).catch((e) => setError((e as Error).message))}
+                undoable={undoable}
+                onUndo={undo}
+                onOpen={onOpen}
+                grouped={agent}
+              />
+              {note && <p className="hint turn-note">{note}</p>}
+              {planReady && !busy && (
+                <div className="plan-ready" role="status">
+                  <span className="hint">{K.planReady}</span>
+                  <button type="button" title={K.approveHint} onClick={approvePlan}>
+                    {K.approve}
+                  </button>
+                </div>
+              )}
+              {route && <p className="hint turn-note">{fmt(route.step ? T.routed : T.chose, { model: nameOf(route.id), why: route.why })}</p>}
+              {recalled.length > 0 && (
+                <p className="hint turn-note" title={recalled.map((n) => n.text).join("\n\n")}>
+                  {fmt(T.recalled, { source: [...new Set(recalled.map((n) => n.title || n.ref))].join(", ") })}
+                </p>
+              )}
+              {errorLine}
+            </div>
+            </ChangesContext.Provider>
+          ) : agent ? (
+            <>
+              <span className="hero-glyph" aria-hidden>
+                <svg viewBox="0 0 24 24">
+                  <path d="M8.5 8 4.5 12l4 4M15.5 8l4 4-4 4M13.5 5.5l-3 13" />
+                </svg>
+              </span>
+              <h1 className="hero-title">{folderName ? fmt(C.empty, { folder: folderName }) : C.emptyNoFolder}</h1>
+              {ws && (
+                <p className="telemetry" title={ws.path}>
+                  <span className="telemetry-seg">{ws.path}</span>
+                  {ws.branch && (
+                    <span className="telemetry-seg">
+                      <span className="telemetry-div" aria-hidden>
+                        |
+                      </span>
+                      {ws.branch}
+                    </span>
+                  )}
+                  {canPick && (
+                    <button type="button" className="ghost hero-folder" onClick={onPickFolder}>
+                      {folder ? C.changeFolder : C.openFolder}
+                    </button>
+                  )}
+                </p>
+              )}
+            </>
+          ) : (
+            <>
+              <Orb signal={signal} />
+              <h1 className="hero-title">{greeting()}</h1>
+              {telemetry.length > 0 && (
+                <p className="telemetry" aria-label={T.hardwareSummary}>
+                  {telemetry.map((seg, i) => (
+                    <span key={i} className="telemetry-seg">
+                      {i > 0 && (
                         <span className="telemetry-div" aria-hidden>
                           |
                         </span>
-                        {ws.branch}
-                      </span>
-                    )}
-                    {canPick && (
-                      <button type="button" className="ghost hero-folder" onClick={onPickFolder}>
-                        {folder ? C.changeFolder : C.openFolder}
-                      </button>
-                    )}
-                  </p>
-                )}
-              </>
-            ) : (
-              <>
-                <Orb signal={signal} />
-                <h1 className="hero-title">{greeting()}</h1>
-                {telemetry.length > 0 && (
-                  <p className="telemetry" aria-label={T.hardwareSummary}>
-                    {telemetry.map((seg, i) => (
-                      <span key={i} className="telemetry-seg">
-                        {i > 0 && (
-                          <span className="telemetry-div" aria-hidden>
-                            |
-                          </span>
-                        )}
-                        {seg}
-                      </span>
-                    ))}
-                  </p>
-                )}
-              </>
-            )}
+                      )}
+                      {seg}
+                    </span>
+                  ))}
+                </p>
+              )}
+            </>
+          )}
+          <div className={active ? "composer-dock" : "composer-slot"}>
             {composer}
-            <Suggestions items={tasks ?? (agent ? C.suggestions : T.suggestions)} onPick={seedWith} />
-            {errorLine}
+            {active && (
+              <Hud
+                st={status}
+                model={answered ?? current}
+                tps={last?.tps ?? 0}
+                busy={busy}
+                agent={agent}
+                agentMode={agentMode}
+                context={ctxSize ? (tokens / ctxSize) * 100 : 0}
+                onEscalate={lastPrompt && escalate}
+                onPrivacy={onPrivacy}
+              />
+            )}
           </div>
+          {!active && (
+            <>
+              <Suggestions items={tasks ?? (agent ? C.suggestions : T.suggestions)} onPick={seedWith} />
+              {errorLine}
+            </>
+          )}
         </div>
-      )}
+      </div>
     </main>
   );
 }

@@ -337,6 +337,7 @@ function Workspace({
         onMoreModels={() => openSettings("models")}
         folder={folder}
         onPickFolder={() => setPicking(true)}
+        onFolderGone={() => setFolder(null)}
       />
     </div>
   );

@@ -20,8 +20,8 @@ type Props = {
   /** Conversation being written in, which cannot cite itself. */
   current: string | null;
   busy: boolean;
-  /** Optional starter prompt clicked from the empty state. */
-  seed?: { text: string; nonce: number } | null;
+  /** Text put in from outside: a starter prompt replaces the draft, a dictated one (`append`) follows it. */
+  seed?: { text: string; nonce: number; append?: boolean } | null;
   /** Context meter, model chip: shown in the tools row before send. */
   tools: ReactNode;
   /** What the empty field says; the mode's own hint. */
@@ -33,8 +33,8 @@ type Props = {
   onStop: () => void;
   /** Every keystroke, so the basalt core can listen. */
   onType?: () => void;
-  /** Runs the draft as a background task instead of sending it; Code mode only. */
-  onBackground?: (text: string) => void;
+  /** Runs the draft as a background task instead of sending it, answering whether it started; Code mode only. */
+  onBackground?: (text: string) => Promise<boolean>;
 };
 
 export function Composer({ api, conversations, current, busy, seed, tools, placeholder, vision, fileTypes: types, onSend, onStop, onType, onBackground }: Props) {
@@ -45,6 +45,7 @@ export function Composer({ api, conversations, current, busy, seed, tools, place
   const [mention, setMention] = useState<{ start: number; query: string } | null>(null);
   const [hi, setHi] = useState(0);
   const [dragging, setDragging] = useState(false);
+  const [starting, setStarting] = useState(false);
   const input = useRef<HTMLTextAreaElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const exclude = [...refs.map((r) => r.id), ...(current ? [current] : [])];
@@ -67,13 +68,14 @@ export function Composer({ api, conversations, current, busy, seed, tools, place
 
   useEffect(() => {
     if (!seed) return;
-    setDraft(seed.text);
+    const text = seed.append && draft.trim() ? `${draft.trimEnd()} ${seed.text}` : seed.text;
+    setDraft(text);
     const el = input.current;
     if (el) {
       el.focus();
-      el.setSelectionRange(seed.text.length, seed.text.length);
+      el.setSelectionRange(text.length, text.length);
     }
-    const m = mentionAt(seed.text, seed.text.length);
+    const m = mentionAt(text, text.length);
     setMention(m);
   }, [seed]);
 
@@ -127,6 +129,16 @@ export function Composer({ api, conversations, current, busy, seed, tools, place
     setRefs([]);
     setFiles([]);
     setMention(null);
+  }
+
+  async function runInBackground() {
+    const text = draft.trim();
+    if (!onBackground) return;
+    setStarting(true);
+    const started = await onBackground(text);
+    setStarting(false);
+    // What was typed since stays.
+    if (started) setDraft((d) => (d.trim() === text ? "" : d));
   }
 
   const picking = mention !== null && options.length > 0;
@@ -311,13 +323,10 @@ export function Composer({ api, conversations, current, busy, seed, tools, place
           <button
             type="button"
             className="attach"
-            disabled={!draft.trim()}
+            disabled={!draft.trim() || starting}
             aria-label={K.background}
             title={K.backgroundHint}
-            onClick={() => {
-              onBackground(draft.trim());
-              setDraft("");
-            }}
+            onClick={runInBackground}
           >
             <svg viewBox="0 0 24 24" aria-hidden>
               <path d="M5 7h10M5 12h7M5 17h5M17 11v8M14 16l3 3 3-3" />
