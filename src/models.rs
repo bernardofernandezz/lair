@@ -1,6 +1,7 @@
 //! Every model this node can use, local or on a peer, behind one streaming `generate`.
 
 use std::collections::BTreeSet;
+use std::future::Future;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
@@ -11,7 +12,7 @@ use tokio::sync::mpsc;
 
 use serde::{Deserialize, Serialize};
 
-use crate::engine::{CTX_FLOOR, Engine, LoadedInfo};
+use crate::engine::{CTX_FLOOR, Engine, LoadedInfo, ModelInfo, Speech};
 use crate::generation::{Event, Msg, Params, Part};
 use crate::peers::Peers;
 use crate::speed::{Bench, Cand, Prediction};
@@ -53,7 +54,7 @@ pub struct ModelEntry {
     pub embedding: bool,
     /// A speech model (`stt` hears, `tts` speaks) instead of a chat model.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub speech: Option<crate::engine::Speech>,
+    pub speech: Option<Speech>,
     /// Tokens per second: measured here, or estimated from other models measured here; 0 when unknown.
     #[serde(default)]
     pub tps: f32,
@@ -82,6 +83,37 @@ pub fn bigger<'a>(models: &'a [ModelEntry], current: &str) -> Option<&'a ModelEn
         .max_by_key(|m| key(m))
 }
 
+tokio::task_local! {
+    /// Set while answering a caller who may not spend the user's cloud keys.
+    static NO_CLOUD: ();
+}
+
+/// Runs `work` for a caller who may not spend the user's cloud keys: cloud models are neither listed nor
+/// run, whoever names them (the request, the conversation, hybrid routing).
+pub async fn without_cloud<T>(work: impl Future<Output = T>) -> T {
+    NO_CLOUD.scope((), work).await
+}
+
+fn cloud_allowed() -> bool {
+    NO_CLOUD.try_with(|()| ()).is_err()
+}
+
+/// `tokio::spawn`, keeping a caller who may not use cloud models from them in the new task too.
+pub fn spawn(work: impl Future<Output = ()> + Send + 'static) {
+    if cloud_allowed() {
+        tokio::spawn(work);
+    } else {
+        tokio::spawn(without_cloud(work));
+    }
+}
+
+/// The model that does `kind`: the one `named`, if it does, else the biggest (the better one), a model
+/// made for it before a chat model that also hears.
+fn speech_pick<'a>(models: &'a [ModelInfo], kind: Speech, named: Option<&str>) -> Option<&'a ModelInfo> {
+    let does = || models.iter().filter(|m| m.does(kind));
+    does().find(|m| Some(m.id.as_str()) == named).or_else(|| does().max_by_key(|m| (m.speech.is_some(), m.size)))
+}
+
 /// A generation shorter than this says little about speed.
 const WORTH_TIMING: usize = 32;
 
@@ -106,6 +138,8 @@ pub enum Unresolved {
     NotFound(String),
     /// It leaves the choice to lair, and nothing installed can do what it asks.
     NoneFits(&'static str),
+    /// It names this cloud model, and the caller may not spend the user's key.
+    CloudRefused(String),
 }
 
 impl std::fmt::Display for Unresolved {
@@ -113,6 +147,11 @@ impl std::fmt::Display for Unresolved {
         match self {
             Self::NotFound(id) => write!(f, "model {id} not found"),
             Self::NoneFits(m) => f.write_str(m),
+            Self::CloudRefused(id) => write!(
+                f,
+                "{id} runs on this machine's cloud key, which another machine can use only with the server's token \
+                 (`lair serve --token`)"
+            ),
         }
     }
 }
@@ -176,8 +215,7 @@ impl Models {
                     cloud: false,
                     thinks: m.thinks,
                     loaded: loaded.iter().any(|l| l.id == m.id),
-                    // A speech model's projector hears, it doesn't see.
-                    vision: m.mmproj.is_some() && m.speech.is_none(),
+                    vision: m.sees(),
                     size: m.size,
                     ctx: self.engine.ctx_of(&m.id),
                     family: m.meta.arch,
@@ -196,13 +234,15 @@ impl Models {
     pub fn list(&self) -> Vec<ModelEntry> {
         let mut all = self.local();
         all.extend(self.peers.models());
-        all.extend(self.cloud.models());
+        if cloud_allowed() {
+            all.extend(self.cloud.models());
+        }
         all
     }
 
     /// Runs here and sees images; remote models never get images, their paths would be ours.
     pub fn sees_images(&self, id: &str) -> bool {
-        self.engine.models().iter().any(|m| m.id == id && m.mmproj.is_some() && m.speech.is_none())
+        self.engine.models().iter().any(|m| m.id == id && m.sees())
     }
 
     fn is_local(&self, id: &str) -> bool {
@@ -226,6 +266,9 @@ impl Models {
     pub fn resolve(&self, id: Option<&str>, vision: bool) -> Result<Route, Unresolved> {
         let id = id.filter(|id| !id.is_empty());
         if let Some(id) = id.filter(|id| *id != AUTO) {
+            if !cloud_allowed() && !self.is_local(id) && self.cloud.locate(id).is_some() {
+                return Err(Unresolved::CloudRefused(id.to_owned()));
+            }
             let known = self.is_local(id) || self.cloud.locate(id).is_some() || self.peers.locate(id).is_some();
             return if known {
                 Ok(Route { id: id.to_owned(), why: None })
@@ -263,6 +306,11 @@ impl Models {
         if !self.is_local(id)
             && let Some((provider, model)) = self.cloud.locate(id)
         {
+            if !cloud_allowed() {
+                let (tx, rx) = mpsc::unbounded_channel();
+                let _ = tx.send(Event::Failed { message: Unresolved::CloudRefused(id.to_owned()).to_string() });
+                return rx;
+            }
             return self.cloud.generate(provider, model, msgs, params);
         }
         if !self.is_local(id)
@@ -317,10 +365,9 @@ impl Models {
         self.engine.models().into_iter().find(|m| m.meta.embedding).map(|m| m.id)
     }
 
-    /// The local speech model that does `kind`, the biggest when there are several (the better one).
-    pub fn speech_model(&self, kind: crate::engine::Speech) -> Option<String> {
-        let models = self.engine.models().into_iter().filter(|m| m.speech == Some(kind));
-        models.max_by_key(|m| m.size).map(|m| m.id)
+    /// The local model that does `kind`; see [`speech_pick`].
+    pub fn speech_model(&self, kind: Speech, named: Option<&str>) -> Option<String> {
+        speech_pick(&self.engine.models(), kind, named).map(|m| m.id.clone())
     }
 
     /// The words in `clip`, heard on this machine.
@@ -422,5 +469,37 @@ impl Models {
         let samples: std::collections::BTreeMap<_, _> =
             keys.into_iter().filter_map(|k| Some((k.clone(), *bench.samples.get(&k)?))).collect();
         (!samples.is_empty()).then_some(Bench { samples })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_chat_model_that_hears_still_chats_and_transcribes_only_without_a_dedicated_one() {
+        let model = |id: &str, size, hears, speech| ModelInfo {
+            id: id.into(),
+            path: PathBuf::from(id),
+            thinks: false,
+            mmproj: Some(PathBuf::from("mmproj.gguf")),
+            meta: Default::default(),
+            size,
+            speech,
+            hears,
+        };
+        let ultravox = model("ultravox-8b", 8, true, None);
+        let asr = model("qwen3-asr-0.6b", 1, true, Some(Speech::Stt));
+        let eyes = model("qwen3-vl", 9, false, None);
+        assert!(ultravox.chats() && !asr.chats() && eyes.chats());
+        assert!(!ultravox.sees() && !asr.sees() && eyes.sees(), "hearing isn't seeing");
+
+        let pick = |models: &[ModelInfo], named| speech_pick(models, Speech::Stt, named).map(|m| m.id.clone());
+        let all = [ultravox.clone(), asr, eyes.clone()];
+        assert_eq!(pick(&all, None).as_deref(), Some("qwen3-asr-0.6b"), "made for it, however small");
+        assert_eq!(pick(&all, Some("ultravox-8b")).as_deref(), Some("ultravox-8b"), "unless another is named");
+        assert_eq!(pick(&all, Some("qwen3-vl")).as_deref(), Some("qwen3-asr-0.6b"), "which can hear");
+        assert_eq!(pick(&[ultravox, eyes], None).as_deref(), Some("ultravox-8b"));
+        assert!(speech_pick(&all, Speech::Tts, None).is_none());
     }
 }

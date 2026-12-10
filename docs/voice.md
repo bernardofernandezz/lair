@@ -11,7 +11,7 @@ Open **Settings → General → Voice** and click **Download speech models**, or
 | Speech to text | [Qwen3-ASR 0.6B](https://huggingface.co/ggml-org/Qwen3-ASR-0.6B-GGUF) (Q8_0) | ~1.0 GB | 30, Portuguese and English included |
 | Text to speech | [Qwen3-TTS 1.7B Base](https://huggingface.co/ggml-org/Qwen3-TTS-12Hz-1.7B-Base-GGUF) (Q4_K_M) | ~1.5 GB | en, pt, es, fr, de, it, zh, ja, ko, ru |
 
-Both are Apache-2.0. Any GGUF whose projector hears and doesn't see is used to transcribe (Voxtral, Parakeet and others llama.cpp supports); any `qwen3tts` or `pockettts` GGUF speaks. If several are installed, the biggest is used. Speech models are left out of the chat model picker, `auto` and `/escalate`.
+Both are Apache-2.0. Any GGUF whose projector hears and doesn't see can transcribe (Voxtral, Ultravox and others llama.cpp supports); any `qwen3tts` or `pockettts` GGUF speaks. If several are installed, a model made to transcribe (Qwen3-ASR) goes first, then the biggest. Those, and the ones that speak, are left out of the chat model picker, `auto` and `/escalate`; a chat model that also hears stays in them.
 
 ## Push-to-talk
 
@@ -32,7 +32,7 @@ The language you are expected to speak, and the one lair answers in, is the app'
 
 **Speak answers with** in Settings → Voice:
 
-- **Auto** (default): the TTS model when the machine has a GPU, else the system's voices. On a CPU, Qwen3-TTS 1.7B is slower than speech (measured on a 6-core laptop CPU: about 2.8 s to make 1 s of audio, first sound after ~3 s), so a conversation would stall.
+- **Auto** (default): the TTS model when the machine has a GPU, else the system's voices. On a CPU, Qwen3-TTS 1.7B is slower than speech (measured on a 6-core laptop CPU: about 2.8 s to make 1 s of audio, first sound after ~3 s), so a conversation would stall. When the GPU has no room left beside the chat model, the TTS model runs on the CPU; if it can't speak at all, the system's voices do.
 - **The speech model**: always the TTS model.
 - **The system's local voices**: the OS's built-in voices, only those that run on this machine (`localService`). Network voices would send the text away and are never used.
 
@@ -70,7 +70,7 @@ curl localhost:8080/v1/audio/speech -H 'content-type: application/json' \
   -d '{"model":"tts-1","input":"Olá!","language":"pt-BR"}' -o hello.wav
 ```
 
-`model` may name an installed speech model; any other name (`whisper-1`, `tts-1`) means the installed one.
+`model` may name an installed speech model; any other name (`whisper-1`, `tts-1`) means the installed one. A text may be up to 4096 bytes long; lair speaks it a few sentences at a time.
 
 **lair's own**, used by the app:
 

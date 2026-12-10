@@ -35,7 +35,13 @@ another host, which would take the key and the prompt there; the error says wher
 
 A provider's models are named `model@provider` (for example `claude-sonnet-5-5@anthropic`). They show up in the
 app's picker under "*provider* · cloud", in the TUI's `/model`, and in the model lists of every API (OpenAI,
-Ollama, Anthropic, `/lair/v1`). Peers never see them, so another machine can't spend your key.
+Ollama, Anthropic, `/lair/v1`).
+
+Only this machine, and clients that present the server's token (`lair serve --token`), can use them. A tailnet
+machine or paired node that lair lets in without the token doesn't see them and gets a 403 when it names one,
+so another machine can't spend your key. Neither can a website open in your browser
+([security.md](security.md#3-network--authentication-trust-model)). A proxy on this machine, such as `tailscale
+serve`, counts as this machine: set a token if others can reach it.
 
 **Agent mode works with them.** lair's tools map to the provider's native tool calling, and calls come back as
 lair's own tool steps. Replies stream, and Anthropic models stream their (summarized) thinking. lair
@@ -99,6 +105,8 @@ There are four ways to turn it on:
 - the TUI: `/offline` toggles it, or use `/offline on|off`.
 - the app: **Settings → Privacy → Airplane mode**.
 - the settings API: `{ "offline": true }`.
+
+Airplane mode, the providers and hybrid routing can be changed only from the machine lair runs on.
 
 While it is on, the egress badge reads `✈ offline · …` in both the TUI and the app, and `/privacy` says so.
 A refused request fails with "airplane mode is on…" and doesn't count as egress.

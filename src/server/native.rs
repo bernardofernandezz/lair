@@ -171,8 +171,13 @@ async fn approve(State(s): S, Path(id): Path<String>, Json(d): Json<Decision>) -
 
 /// Streams one turn as server-sent events, one per [`turn::Out`].
 async fn send(State(s): S, Path(id): Path<String>, Json(input): Json<turn::Input>) -> Response {
+    // The turn falls back to a local model when the one named is gone; one this caller may not use is said.
+    let named = input.model.clone().or_else(|| s.lair.store.get(&id).ok().flatten()?.model);
+    if let Err(e @ crate::models::Unresolved::CloudRefused(_)) = s.lair.models.resolve(named.as_deref(), false) {
+        return super::core::unresolved(e).into_response();
+    }
     let (tx, rx) = mpsc::unbounded_channel();
-    tokio::spawn(turn::run(s.lair.clone(), id, input, tx));
+    crate::models::spawn(turn::run(s.lair.clone(), id, input, tx));
     let events = UnboundedReceiverStream::new(rx).map(|out| Ok::<_, Infallible>(sse(&out)));
     Sse::new(events).keep_alive(KeepAlive::default()).into_response()
 }

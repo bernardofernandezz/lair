@@ -1,6 +1,6 @@
 //! Speech in and out, in-process through libmtmd: no other native library, nothing leaves the machine.
 //!
-//! **Hearing** is a speech model (Qwen3-ASR, Voxtral…) with an audio projector, run like a vision model:
+//! **Hearing** is a model (Qwen3-ASR, Voxtral…) with an audio projector, run like a vision model:
 //! the audio goes through the projector into an empty context, and the model writes the transcript.
 //! It loads into an engine slot like any model, so memory fitting and eviction cover it.
 //!
@@ -30,7 +30,7 @@ use crate::voice;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Speech {
-    /// Speech to text: an audio projector and no image one.
+    /// Speech to text: made to transcribe, not to chat.
     Stt,
     /// Text to speech.
     Tts,
@@ -41,16 +41,17 @@ pub(super) fn speaks(arch: &str) -> bool {
     matches!(arch, "qwen3tts" | "pockettts")
 }
 
-/// What kind of speech model `arch` with projector `mmproj` is, if any. A projector that hears and
-/// sees (Gemma 4) belongs to a chat model.
-pub(super) fn speech_of(arch: &str, mmproj: Option<&Path>) -> Option<Speech> {
-    if speaks(arch) {
-        return Some(Speech::Tts);
-    }
-    let path = CString::new(mmproj?.to_string_lossy().as_bytes()).ok()?;
+/// The token Qwen3-ASR writes before the words. Only a model made to transcribe has it, which tells it
+/// from a chat model that hears too (Ultravox, Qwen2-Audio, Voxtral).
+pub(super) const ASR_TAG: &str = "<asr_text>";
+
+/// Whether projector `mmproj` takes audio and nothing else. One that hears and sees (Gemma 4) belongs to
+/// a chat model used for its eyes.
+pub(super) fn hears(mmproj: &Path) -> bool {
+    let Ok(path) = CString::new(mmproj.to_string_lossy().as_bytes()) else { return false };
     // SAFETY: `path` is a NUL-terminated string that outlives the call, which only reads the file's metadata.
     let caps = unsafe { sys::mtmd_get_cap_from_file(path.as_ptr()) };
-    (caps.inp_audio && !caps.inp_vision).then_some(Speech::Stt)
+    caps.inp_audio && !caps.inp_vision
 }
 
 /// Audio as a request brings it.
@@ -63,8 +64,14 @@ pub enum Audio<'a> {
 
 /// Tokens a transcript may take: about 15 minutes of fast speech, more than the 16 MB body cap holds.
 const MAX_TRANSCRIPT: usize = 4096;
-/// Codec frames per spoken chunk at most: a minute at Qwen3-TTS's 12.5 frames a second.
+/// What a chat model is told to do with the audio; a model made to transcribe needs no words.
+const TRANSCRIBE: &str =
+    "\nWrite down what is said, word for word, in the language spoken. Answer with the transcript only.";
+/// Codec frames per piece of text at most: a minute at Qwen3-TTS's 12.5 frames a second.
 const MAX_FRAMES: usize = 750;
+/// Bytes of text spoken in one go, about half of [`MAX_FRAMES`]. Bytes and not characters: a Chinese
+/// character takes three bytes, and about as long to say as three letters.
+const MAX_SAY: usize = 400;
 /// Frames between two chunks of PCM handed out while speaking: about a second of audio.
 const FRAMES_PER_CHUNK: usize = 12;
 /// The TTS context: a sentence's prompt plus every frame spoken for it.
@@ -117,9 +124,57 @@ impl Drop for Voice {
 // for the default); move it into a slot if machines start swapping with voice on.
 static VOICE: Mutex<Option<Voice>> = Mutex::new(None);
 
+/// Runs `open` on the GPU when there is one, and on the CPU when that fails: chat models are fitted to
+/// leave less free than a TTS model needs, and a slow voice beats none. The chat model can't make room,
+/// since it is usually still writing the answer being spoken.
+fn gpu_or_cpu<T>(gpu: bool, open: impl Fn(bool) -> Result<T>) -> Result<T> {
+    if gpu {
+        match open(true) {
+            Ok(v) => return Ok(v),
+            Err(e) => eprintln!("the speech model doesn't fit on the GPU ({e:#}); using the CPU"),
+        }
+    }
+    open(false)
+}
+
+/// `text` in pieces of at most [`MAX_SAY`] bytes, cut after a sentence, else at a space, else anywhere.
+/// Together they are `text`.
+fn pieces(text: &str) -> Vec<&str> {
+    let (mut out, mut rest) = (Vec::new(), text);
+    while rest.len() > MAX_SAY {
+        let window = &rest[..rest.floor_char_boundary(MAX_SAY)];
+        let after = |end: &dyn Fn(char, Option<char>) -> bool| {
+            let next = |i: usize| rest[i..].chars().next();
+            window.char_indices().map(|(i, c)| (i + c.len_utf8(), c)).filter(|&(i, c)| end(c, next(i))).last()
+        };
+        // A dot ends a sentence only before a space ("3.5" doesn't); the CJK marks need none.
+        let sentence = |c: char, next: Option<char>| {
+            matches!(c, '\n' | '。' | '！' | '？') || (".!?…".contains(c) && next.is_some_and(char::is_whitespace))
+        };
+        let cut = after(&sentence).or_else(|| after(&|c, _| c.is_whitespace())).map_or(window.len(), |(i, _)| i);
+        let (piece, tail) = rest.split_at(cut);
+        out.push(piece);
+        rest = tail;
+    }
+    out.push(rest);
+    out
+}
+
+/// `len` bytes at `data` as samples. A model that stops at its first token leaves `data` null, which no
+/// slice may be made of.
+///
+/// # Safety
+/// Unless null, `data` points at `len` bytes of aligned floats that stay unchanged while the slice lives.
+unsafe fn pcm<'a>(data: *const std::os::raw::c_char, len: usize) -> &'a [f32] {
+    if data.is_null() {
+        return &[];
+    }
+    // SAFETY: the caller's promise.
+    unsafe { std::slice::from_raw_parts(data.cast::<f32>(), len / 4) }
+}
+
 impl Voice {
-    fn open(path: &Path, mmproj: &Path) -> Result<Self> {
-        let gpu = !crate::hw::now().gpus.is_empty();
+    fn open(path: &Path, mmproj: &Path, gpu: bool) -> Result<Self> {
         let n_threads = threads(crate::hw::now().cores);
         let cpath = CString::new(path.to_string_lossy().as_bytes())?;
         let cproj = CString::new(mmproj.to_string_lossy().as_bytes())?;
@@ -137,6 +192,11 @@ impl Voice {
         // stored in `v` at once, so `Drop` frees whatever was created if a later step fails.
         unsafe {
             let mut mp = sys::llama_model_default_params();
+            // Without layers there llama.cpp still keeps buffers on the GPU, so it gets an empty device list.
+            let mut no_devices = [null_mut()];
+            if !gpu {
+                mp.devices = no_devices.as_mut_ptr();
+            }
             mp.n_gpu_layers = if gpu { 999 } else { 0 };
             v.model = sys::llama_model_load_from_file(cpath.as_ptr(), mp);
             if v.model.is_null() {
@@ -183,8 +243,9 @@ impl Voice {
         Ok(v)
     }
 
-    /// Speaks `text` in `lang`, handing out PCM about once a second; `on_pcm` returning false stops.
-    fn say(&mut self, text: &str, lang: &str, on_pcm: &mut dyn FnMut(&[f32]) -> bool) -> Result<()> {
+    /// Speaks `text`, one of [`pieces`], in `lang`, handing out PCM about once a second. `on_pcm` returning
+    /// false stops, and so does this.
+    fn say(&mut self, text: &str, lang: &str, on_pcm: &mut dyn FnMut(&[f32]) -> bool) -> Result<bool> {
         let lang = CString::new(lang)?;
         // SAFETY: the handles are live (owned by `self`, which the caller holds locked); `text` and `lang`
         // outlive every helper call that reads them (set_input copies the prompt into embeddings); the PCM
@@ -219,30 +280,35 @@ impl Voice {
                 if sys::mtmd_helper_gen_audio_get_output(audio, &mut rate, &mut data, &mut len, &mut n) != 0 {
                     bail!("the speech model failed to make audio");
                 }
-                let all = std::slice::from_raw_parts(data.cast::<f32>(), len / 4);
+                let all = pcm(data, len);
                 let fresh = &all[sent.min(all.len())..];
                 sent = all.len();
                 Ok(fresh.is_empty() || on_pcm(fresh))
             };
             let mut token = sys::llama_sampler_sample(self.sampler, self.ctx, -1);
             let mut h: *const f32 = sys::llama_get_embeddings_ith(self.ctx, -1);
+            let mut finished = false;
             for frame in 1..=MAX_FRAMES {
                 let (mut next, mut stop) = (null::<f32>(), false);
                 if sys::mtmd_helper_gen_audio_step_gen(self.audio, token, h, &mut next, &mut stop) != 0 {
                     bail!("the speech model failed at frame {frame}");
                 }
                 if stop || next.is_null() {
+                    finished = true;
                     break;
                 }
                 h = next;
                 token = sys::llama_sampler_sample(self.sampler, self.ctx, -1);
                 if frame % FRAMES_PER_CHUNK == 0 && !flush(self.audio)? {
-                    return Ok(());
+                    return Ok(false);
                 }
             }
-            flush(self.audio)?;
+            let go_on = flush(self.audio)?;
+            if go_on && !finished {
+                bail!("the speech model was still talking after a minute; send the text in shorter parts");
+            }
+            Ok(go_on)
         }
-        Ok(())
     }
 }
 
@@ -251,7 +317,7 @@ impl Engine {
     /// (see [`voice::hint`]); `lang` (a tag like `pt-BR`) forces the language when the model allows it.
     pub fn transcribe(&self, id: &str, audio: Audio, hint: &str, lang: Option<&str>) -> Result<String> {
         let info = self.info(id)?;
-        if info.speech != Some(Speech::Stt) {
+        if !info.does(Speech::Stt) {
             bail!("{id} doesn't transcribe speech");
         }
         let (loaded, _) = self.acquire(id)?;
@@ -269,15 +335,16 @@ impl Engine {
             if !hint.is_empty() {
                 chat.push(LlamaChatMessage::new("system".into(), hint.into())?);
             }
-            chat.push(LlamaChatMessage::new("user".into(), mtmd_default_marker().into())?);
+            let ask = if info.speech.is_none() { TRANSCRIBE } else { "" };
+            chat.push(LlamaChatMessage::new("user".into(), format!("{}{ask}", mtmd_default_marker()))?);
             let tmpl = model.chat_template(None).context("this speech model has no chat template")?;
             let mut prompt = model.apply_chat_template(&tmpl, &chat, true)?;
             let vocab = model.vocab();
-            // Qwen3-ASR writes "language X<asr_text>" before the words; writing it for the model fixes the language.
+            // Qwen3-ASR writes "language X" and its tag before the words; writing it for the model fixes the language.
             if let Some(name) = lang.and_then(voice::asr_language)
-                && vocab.tokenize(b"<asr_text>", false, true).len() == 1
+                && info.speech.is_some()
             {
-                prompt.push_str(&format!("language {name}<asr_text>"));
+                prompt.push_str(&format!("language {name}{ASR_TAG}"));
             }
             let text = MtmdInputText { text: prompt, add_special: true, parse_special: true };
             let chunks = mtmd.tokenize(text, &[&bitmap])?;
@@ -320,13 +387,19 @@ impl Engine {
         let mut voice = lock(&VOICE);
         if voice.as_ref().is_none_or(|v| v.path != info.path) {
             *voice = None; // the old one is freed before the new one loads
-            *voice = Some(Voice::open(&info.path, mmproj)?);
+            *voice = Some(gpu_or_cpu(!crate::hw::now().gpus.is_empty(), |gpu| Voice::open(&info.path, mmproj, gpu))?);
         }
         let v = voice.as_mut().expect("loaded above");
         let rate = v.rate;
-        let said = v.say(text, voice::tts_language(lang), &mut |pcm| on_pcm(rate, pcm));
+        let mut said = Ok(true);
+        for piece in pieces(text).into_iter().filter(|p| !p.trim().is_empty()) {
+            said = v.say(piece, voice::tts_language(lang), &mut |pcm| on_pcm(rate, pcm));
+            if !matches!(said, Ok(true)) {
+                break;
+            }
+        }
         v.last_used = Instant::now();
-        said
+        said.map(drop)
     }
 }
 
@@ -343,12 +416,183 @@ pub(super) fn reap_voice() {
 mod tests {
     use super::*;
 
+    /// A GGUF of nothing but metadata, which is all that telling models apart reads.
+    fn gguf(path: &Path, kv: &[(&str, Kv)]) {
+        fn s(out: &mut Vec<u8>, v: &str) {
+            out.extend((v.len() as u64).to_le_bytes());
+            out.extend(v.as_bytes());
+        }
+        let mut out = b"GGUF\x03\0\0\0".to_vec();
+        out.extend(0u64.to_le_bytes());
+        out.extend((kv.len() as u64).to_le_bytes());
+        for (key, value) in kv {
+            s(&mut out, key);
+            match value {
+                Kv::U32(v) => out.extend([4u32, *v].iter().flat_map(|v| v.to_le_bytes())),
+                Kv::F32(v) => {
+                    out.extend(6u32.to_le_bytes());
+                    out.extend(v.to_le_bytes());
+                }
+                Kv::Bool(v) => {
+                    out.extend(7u32.to_le_bytes());
+                    out.push(u8::from(*v));
+                }
+                Kv::Str(v) => {
+                    out.extend(8u32.to_le_bytes());
+                    s(&mut out, v);
+                }
+                Kv::Strs(list) => {
+                    out.extend([9u32, 8].iter().flat_map(|v| v.to_le_bytes()));
+                    out.extend((list.len() as u64).to_le_bytes());
+                    list.iter().for_each(|v| s(&mut out, v));
+                }
+                Kv::I32s(list) => {
+                    out.extend([9u32, 5].iter().flat_map(|v| v.to_le_bytes()));
+                    out.extend((list.len() as u64).to_le_bytes());
+                    out.extend(list.iter().flat_map(|v| v.to_le_bytes()));
+                }
+            }
+        }
+        std::fs::write(path, out).unwrap();
+    }
+
+    enum Kv {
+        U32(u32),
+        F32(f32),
+        Bool(bool),
+        Str(&'static str),
+        Strs(Vec<&'static str>),
+        I32s(Vec<i32>),
+    }
+
+    /// A chat model with `words` added to its vocabulary, and its audio or image projector.
+    fn pair(dir: &Path, name: &str, words: &[&'static str], audio: bool) {
+        use Kv::*;
+        let dir = dir.join(name);
+        std::fs::create_dir_all(&dir).unwrap();
+        // The tag's letters too, so a model without the tag spells it out.
+        let letters = ["a", "s", "r", "as", "<", "_", "t", "e", "x", ">"];
+        let tokens: Vec<&str> = letters.iter().chain(words).copied().collect();
+        let kinds = (0..tokens.len()).map(|i| if i < letters.len() { 1 } else { 4 }).collect(); // plain or user-defined
+        gguf(
+            &dir.join(format!("{name}.gguf")),
+            &[
+                ("general.architecture", Str("llama")),
+                ("llama.context_length", U32(4096)),
+                ("llama.embedding_length", U32(64)),
+                ("llama.block_count", U32(1)),
+                ("llama.feed_forward_length", U32(64)),
+                ("llama.attention.head_count", U32(1)),
+                ("llama.attention.layer_norm_rms_epsilon", F32(1e-5)),
+                ("tokenizer.ggml.model", Str("gpt2")),
+                ("tokenizer.ggml.pre", Str("default")),
+                ("tokenizer.ggml.tokens", Strs(tokens)),
+                ("tokenizer.ggml.token_type", I32s(kinds)),
+                ("tokenizer.ggml.merges", Strs(vec!["a s"])),
+                ("tokenizer.ggml.bos_token_id", U32(0)),
+                ("tokenizer.ggml.eos_token_id", U32(0)),
+                ("tokenizer.chat_template", Str("{{ messages[0].content }}")),
+            ],
+        );
+        gguf(
+            &dir.join(format!("mmproj-{name}.gguf")),
+            &[
+                ("general.architecture", Str("clip")),
+                ("clip.has_audio_encoder", Bool(audio)),
+                ("clip.has_vision_encoder", Bool(!audio)),
+                ("clip.projector_type", Str(if audio { "ultravox" } else { "mlp" })),
+            ],
+        );
+    }
+
     #[test]
-    fn audio_generating_architectures_are_speakers_whatever_their_projector() {
-        assert_eq!(speech_of("qwen3tts", None), Some(Speech::Tts));
-        assert_eq!(speech_of("pockettts", None), Some(Speech::Tts));
-        assert_eq!(speech_of("qwen3", None), None);
-        assert_eq!(speech_of("qwen3", Some(Path::new("/nonexistent/mmproj.gguf"))), None);
+    fn only_a_model_made_to_transcribe_stops_chatting() {
+        let dir = std::env::temp_dir().join(format!("lair-speech-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        pair(&dir, "asr", &[ASR_TAG], true);
+        pair(&dir, "ultravox", &[], true);
+        pair(&dir, "llava", &[], false);
+        let engine = super::super::tests::test_engine();
+        let found = super::super::scan(&engine.backend, std::slice::from_ref(&dir), &[]);
+        // Looked at again after a download, they are the same.
+        let again = super::super::scan(&engine.backend, std::slice::from_ref(&dir), &found);
+        for models in [found, again] {
+            let what = |id: &str| {
+                let m = models.iter().find(|m| m.id == id).unwrap_or_else(|| panic!("no {id} in {models:?}"));
+                (m.chats(), m.sees(), m.does(Speech::Stt))
+            };
+            assert_eq!(what("asr"), (false, false, true));
+            assert_eq!(what("ultravox"), (true, false, true), "it chatted before lair had a voice");
+            assert_eq!(what("llava"), (true, true, false));
+        }
+        assert!(speaks("qwen3tts") && speaks("pockettts") && !speaks("qwen3"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_long_text_is_spoken_in_pieces_that_lose_nothing() {
+        let check = |text: &str| {
+            let p = pieces(text);
+            assert_eq!(p.concat(), text);
+            assert!(p.iter().all(|p| p.len() <= MAX_SAY && !p.is_empty()), "{p:?}");
+            p.into_iter().map(str::to_owned).collect::<Vec<_>>()
+        };
+        assert_eq!(check("One sentence. And another."), ["One sentence. And another."], "short stays whole");
+        let sentences = check(&"The build took 3.5 minutes on that machine. ".repeat(93));
+        assert!(sentences.len() >= 10 && sentences.iter().all(|p| p.trim_end().ends_with("machine.")), "{sentences:?}");
+        let words = check(&"word ".repeat(819));
+        assert!(words.iter().all(|p| p.ends_with("word ")), "cut at spaces: {words:?}");
+        check(&"x".repeat(voice::MAX_SPEECH_CHARS));
+        check(&"é".repeat(2000));
+        let chinese = check(&"今天的天气很好。".repeat(170));
+        assert!(chinese.iter().all(|p| p.ends_with('。')));
+    }
+
+    #[test]
+    fn a_voice_that_does_not_fit_on_the_gpu_speaks_on_the_cpu() {
+        let tries = std::cell::RefCell::new(Vec::new());
+        let open = |fits: bool| {
+            let tries = &tries;
+            move |gpu: bool| {
+                tries.borrow_mut().push(gpu);
+                if gpu && !fits { bail!("out of memory") } else { Ok(gpu) }
+            }
+        };
+        assert!(!gpu_or_cpu(true, open(false)).unwrap());
+        assert_eq!(tries.take(), [true, false]);
+        assert!(gpu_or_cpu(true, open(true)).unwrap());
+        assert!(!gpu_or_cpu(false, open(true)).unwrap());
+        assert_eq!(tries.take(), [true, false]);
+        assert!(gpu_or_cpu(true, |_| -> Result<()> { bail!("no such file") }).is_err());
+    }
+
+    #[test]
+    fn a_model_that_made_no_audio_gives_no_samples() {
+        // SAFETY: null is allowed, and the array outlives the slice.
+        unsafe {
+            assert!(pcm(null(), 0).is_empty());
+            let made = [0.5f32, -0.5];
+            assert_eq!(pcm(made.as_ptr().cast(), 8), made);
+        }
+    }
+
+    /// Longer than the minute one piece may take.
+    #[test]
+    #[ignore = "needs LAIR_TEST_TTS_MODEL (a folder with the GGUF and its mmproj)"]
+    fn a_long_text_is_spoken_to_its_end() {
+        let _one = super::super::tests::REAL_MODEL.blocking_lock();
+        let engine = super::super::tests::test_engine();
+        let tts = engine.models().into_iter().find(|m| m.does(Speech::Tts)).expect("a speech model").id;
+        let (mut samples, mut rate) = (0, 0);
+        let text = "The tests passed and the change is ready to look at. ".repeat(38);
+        engine
+            .speak(&tts, &text, "en", |r, p| {
+                rate = r as usize;
+                samples += p.len();
+                true
+            })
+            .unwrap();
+        assert!(samples > 60 * rate, "only {}s of audio", samples / rate);
     }
 
     /// Speaks a sentence, then hears it back: both models checked against each other.
@@ -357,7 +601,7 @@ mod tests {
     fn a_spoken_sentence_is_heard_back() {
         let _one = super::super::tests::REAL_MODEL.blocking_lock();
         let engine = super::super::tests::test_engine();
-        let find = |s| engine.models().into_iter().find(|m| m.speech == Some(s)).expect("a speech model").id;
+        let find = |s| engine.models().into_iter().find(|m| m.does(s)).expect("a speech model").id;
         let (stt, tts) = (find(Speech::Stt), find(Speech::Tts));
         let mut pcm = Vec::new();
         let started = std::time::Instant::now();

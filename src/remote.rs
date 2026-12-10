@@ -156,7 +156,7 @@ pub async fn run(
 /// (the asking node left) stops the run and removes its folder.
 pub fn serve(lair: Arc<Lair>, req: Request) -> mpsc::UnboundedReceiver<Progress> {
     let (tx, rx) = mpsc::unbounded_channel();
-    tokio::spawn(async move {
+    crate::models::spawn(async move {
         let work = accept(&lair, req, &tx);
         let end = tokio::select! {
             done = work => done,
