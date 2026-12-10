@@ -99,18 +99,27 @@ fn start(n: usize, prompt: &str, app: &mut App, lair: &Arc<Lair>, tx: &mpsc::Unb
         return;
     };
 
+    // Other machines that take tasks share the attempts, each with its own model.
+    let machines = crate::remote::machines(lair);
+    let spread = if machines.is_empty() {
+        String::new()
+    } else {
+        format!("; attempts are spread over this machine and {}", machines.join(", "))
+    };
     app.push_notice(
         "⚖",
         format!(
             "best of {n}: each attempt starts from HEAD plus your uncommitted tracked changes (untracked files are \
-             not copied), then `{verify}` judges it"
+             not copied), then `{verify}` judges it{spread}"
         ),
         ACCENT,
     );
     let id = crate::util::random_id();
     let attempts: Vec<Attempt> = (0..n)
         .map(|k| {
-            app.push_notice("◌", label(k, "preparing…"), ACCENT);
+            let on = placement(k, &machines);
+            let state = on.as_ref().map_or("preparing…".to_owned(), |m| format!("sending to {m}…"));
+            app.push_notice("◌", label(k, &state), ACCENT);
             let dir = std::env::temp_dir().join(format!("lair-best-{id}-{}", k + 1));
             Attempt { dir, block: app.blocks.len() - 1, done: None }
         })
@@ -123,7 +132,7 @@ fn start(n: usize, prompt: &str, app: &mut App, lair: &Arc<Lair>, tx: &mpsc::Unb
         system: app.system.clone(),
         verify: Some(verify),
     });
-    let dirs = attempts.iter().map(|a| a.dir.clone()).collect();
+    let dirs = (0..n).map(|k| (attempts[k].dir.clone(), placement(k, &machines))).collect();
     let task = tokio::spawn(run_all(lair.clone(), top.clone(), prefix, dirs, job, tx.clone()));
     app.best = Some(Run { top, attempts, task });
 }
@@ -135,7 +144,7 @@ async fn run_all(
     lair: Arc<Lair>,
     top: PathBuf,
     prefix: String,
-    dirs: Vec<PathBuf>,
+    dirs: Vec<(PathBuf, Option<String>)>,
     job: Arc<Job>,
     tx: mpsc::UnboundedSender<BgEvent>,
 ) {
@@ -144,7 +153,17 @@ async fn run_all(
         let top = top.clone();
         blocking(move || worktree::changes(&top)).await.map(Arc::new)
     };
-    for (k, dir) in dirs.into_iter().enumerate() {
+    for (k, (dir, on)) in dirs.into_iter().enumerate() {
+        if let Some(machine) = on {
+            let (lair, job, tx, top, prefix) = (lair.clone(), job.clone(), tx.clone(), top.clone(), prefix.clone());
+            set.spawn(async move {
+                let _ = tx.send(BgEvent::Best(Event::Running(k)));
+                let done = crate::remote::run(&lair, &machine, &top, &prefix, &job, drop).await;
+                let done = done.map(Outcome::from).map_err(|e| format!("{e:#}"));
+                let _ = tx.send(BgEvent::Best(Event::Done(k, done)));
+            });
+            continue;
+        }
         let prepared = match &changes {
             Ok(changes) => {
                 let (top, dir, changes) = (top.clone(), dir.clone(), changes.clone());
@@ -188,6 +207,11 @@ fn winner(outcomes: &[Option<&Outcome>]) -> Option<usize> {
 
 fn outcomes(run: &Run) -> Vec<Option<&Outcome>> {
     run.attempts.iter().map(|a| a.done.as_ref().and_then(|d| d.as_ref().ok())).collect()
+}
+
+/// Where attempt `k` runs: in turn this machine and each of `machines`; `None` is this one.
+fn placement(k: usize, machines: &[String]) -> Option<String> {
+    (k % (machines.len() + 1)).checked_sub(1).map(|i| machines[i].clone())
 }
 
 fn label(k: usize, state: &str) -> String {
@@ -330,6 +354,14 @@ mod tests {
         assert_eq!(winner(&[Some(&b), None]), None);
         let nothing = Outcome { patch: Vec::new(), ..outcome(true, 0, 0) };
         assert_eq!(winner(&[Some(&nothing), Some(&a)]), Some(1), "changing nothing proves nothing");
+    }
+
+    #[test]
+    fn attempts_take_turns_between_this_machine_and_the_others() {
+        let machines = ["desk".to_owned(), "doom".to_owned()];
+        let at: Vec<_> = (0..4).map(|k| placement(k, &machines)).collect();
+        assert_eq!(at, [None, Some("desk".into()), Some("doom".into()), None]);
+        assert!((0..3).all(|k| placement(k, &[]).is_none()), "alone, all run here");
     }
 
     #[tokio::test]

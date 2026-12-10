@@ -8,6 +8,7 @@ mod best;
 pub mod input;
 pub mod markdown;
 pub mod state;
+mod tasks;
 pub mod theme;
 pub mod ui;
 
@@ -74,6 +75,8 @@ enum BgEvent {
     PeersUpdated,
     ModelsRescanned,
     Best(best::Event),
+    /// A `/task` started, on the server or here, or didn't.
+    TaskStarted(Result<(crate::tasks::Task, bool), String>),
     Hardware(crate::hw::Hardware, Vec<crate::engine::LoadedInfo>),
     /// A `!command` the user ran finished.
     Shell {
@@ -478,6 +481,7 @@ fn handle_bg_event(bg: BgEvent, app: &mut App, lair: &Lair) {
             app.set_toast("Models rescanned", ACCENT);
         }
         BgEvent::Best(ev) => best::handle(ev, app),
+        BgEvent::TaskStarted(result) => tasks::started(result, app),
         BgEvent::Compacted(Ok(Some(done))) => app.compacted(done.covered, done.tokens),
         BgEvent::Compacted(Ok(None)) => app.set_toast("Nothing older than the latest turn to compact", WARN),
         BgEvent::Compacted(Err(e)) => app.push_block(state::Block::Error { message: format!("compact failed: {e}") }),
@@ -1375,6 +1379,7 @@ fn execute_slash(
             }
         }
         "best" => best::command(arg, app, lair, bg_tx),
+        "task" | "tasks" => tasks::command(arg, app, lair, bg_tx),
         "cost" => {
             let s = crate::cost::summary();
             if s.models.is_empty() {

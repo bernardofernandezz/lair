@@ -96,6 +96,12 @@ pub static COMMANDS: &[SlashCommand] = &[
     SlashCommand { name: "verify", aliases: &[], args: "[command|off]", desc: "Check agent edits with a command" },
     SlashCommand { name: "escalate", aliases: &["bigger"], args: "", desc: "Retry the last prompt on a bigger model" },
     SlashCommand { name: "best", aliases: &[], args: "[N] <prompt>|apply|discard", desc: "Best of N tries by verify" },
+    SlashCommand {
+        name: "task",
+        aliases: &["tasks"],
+        args: "[@machine] <prompt>|list|show|apply|discard",
+        desc: "Run a task in the background, then apply its diff",
+    },
     SlashCommand { name: "privacy", aliases: &[], args: "", desc: "What left this machine & what the agent did" },
     SlashCommand { name: "cost", aliases: &[], args: "", desc: "Tokens & cost this session, cloud and local" },
     SlashCommand {
