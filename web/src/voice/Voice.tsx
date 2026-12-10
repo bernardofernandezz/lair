@@ -52,7 +52,9 @@ type Props = {
   onHandsFree: (on: boolean) => void;
 };
 
-const inField = (t: EventTarget | null) => t instanceof HTMLElement && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
+/** Space belongs to whatever has focus when it types, clicks or toggles; only elsewhere does it talk. */
+const takesSpace = (t: EventTarget | null) =>
+  t instanceof HTMLElement && t !== document.body && !!t.closest("input, textarea, select, button, a, summary, [contenteditable], [role], [tabindex]");
 
 /** The microphone button (push-to-talk, or hold Space) and voice mode (hands-free, spoken answers, barge-in). */
 export function Voice(props: Props) {
@@ -270,7 +272,10 @@ export function Voice(props: Props) {
     dispatch({ type: "listen" });
   }
 
-  async function pressStart() {
+  // Space is held: released before the microphone opened, the recording ends as soon as it does.
+  const held = useRef(false);
+
+  async function pressStart(byKey = false) {
     if (hf.current || mic.current) return;
     setError(null);
     if (!(await ready())) return;
@@ -284,6 +289,7 @@ export function Voice(props: Props) {
       return micFailed(e);
     }
     dispatch({ type: "listen" });
+    if (byKey && !held.current) void pressEnd();
   }
 
   async function pressEnd() {
@@ -302,12 +308,14 @@ export function Voice(props: Props) {
   // Hold Space outside text fields to talk.
   useEffect(() => {
     const down = (e: KeyboardEvent) => {
-      if (e.code !== "Space" || e.repeat || inField(e.target) || hf.current) return;
+      if (e.code !== "Space" || e.repeat || takesSpace(e.target) || hf.current) return;
       e.preventDefault();
-      void pressStart();
+      held.current = true;
+      void pressStart(true);
     };
     const up = (e: KeyboardEvent) => {
-      if (e.code !== "Space" || inField(e.target)) return;
+      if (e.code !== "Space" || !held.current) return;
+      held.current = false;
       void pressEnd();
     };
     window.addEventListener("keydown", down);
