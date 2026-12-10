@@ -699,7 +699,7 @@
     "base": "URL base",
     "baseHint": "Vacío usa la del proveedor. Sirve cualquier /v1 compatible con OpenAI.",
     "key": "Clave de API",
-    "keyHint": "Se envía solo a este proveedor y no se vuelve a mostrar. Vacío usa {env}.",
+    "keyHint": "Se envía solo a este proveedor y no se vuelve a mostrar. Vacío usa {env}, salvo que indiques una URL base.",
     "keySet": "clave guardada",
     "keyEnv": "clave de {env}",
     "models": "Modelos",

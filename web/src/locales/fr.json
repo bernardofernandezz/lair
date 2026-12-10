@@ -699,7 +699,7 @@
     "base": "URL de base",
     "baseHint": "Vide utilise celle du fournisseur. Tout /v1 compatible OpenAI fonctionne.",
     "key": "Clé d'API",
-    "keyHint": "Envoyée à ce seul fournisseur, jamais réaffichée. Vide utilise {env}.",
+    "keyHint": "Envoyée à ce seul fournisseur, jamais réaffichée. Vide utilise {env}, sauf si vous indiquez une URL de base.",
     "keySet": "clé enregistrée",
     "keyEnv": "clé depuis {env}",
     "models": "Modèles",

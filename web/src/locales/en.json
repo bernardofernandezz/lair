@@ -684,7 +684,7 @@
     "base": "Base URL",
     "baseHint": "Empty uses the provider's own. Any OpenAI-compatible /v1 works.",
     "key": "API key",
-    "keyHint": "Sent only to this provider, never shown again. Empty uses {env}.",
+    "keyHint": "Sent only to this provider, never shown again. Empty uses {env}, unless you set a base URL.",
     "keySet": "key saved",
     "keyEnv": "key from {env}",
     "models": "Models",

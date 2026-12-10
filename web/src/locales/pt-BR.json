@@ -699,7 +699,7 @@
     "base": "URL base",
     "baseHint": "Vazio usa a do provedor. Qualquer /v1 compatível com OpenAI funciona.",
     "key": "Chave de API",
-    "keyHint": "Enviada só a este provedor e nunca mostrada de novo. Vazio usa {env}.",
+    "keyHint": "Enviada só a este provedor e nunca mostrada de novo. Vazio usa {env}, a menos que você defina uma URL base.",
     "keySet": "chave salva",
     "keyEnv": "chave de {env}",
     "models": "Modelos",

@@ -669,7 +669,7 @@
     "base": "URL dasar",
     "baseHint": "Kosong memakai milik penyedia. /v1 apa pun yang kompatibel OpenAI bisa.",
     "key": "Kunci API",
-    "keyHint": "Hanya dikirim ke penyedia ini dan tidak ditampilkan lagi. Kosong memakai {env}.",
+    "keyHint": "Hanya dikirim ke penyedia ini dan tidak ditampilkan lagi. Kosong memakai {env}, kecuali Anda mengisi URL dasar.",
     "keySet": "kunci tersimpan",
     "keyEnv": "kunci dari {env}",
     "models": "Model",
