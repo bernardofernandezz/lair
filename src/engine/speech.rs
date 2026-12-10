@@ -172,7 +172,10 @@ impl Voice {
             let chain = sys::llama_sampler_chain_init(sys::llama_sampler_chain_default_params());
             v.sampler = chain;
             let vocab = sys::llama_model_get_vocab(v.model);
-            sys::llama_sampler_chain_add(chain, sys::llama_sampler_init_penalties(sys::llama_vocab_n_tokens(vocab), 64, 1.05, 0.0, 0.0));
+            sys::llama_sampler_chain_add(
+                chain,
+                sys::llama_sampler_init_penalties(sys::llama_vocab_n_tokens(vocab), 64, 1.05, 0.0, 0.0),
+            );
             sys::llama_sampler_chain_add(chain, sys::llama_sampler_init_top_k(50));
             sys::llama_sampler_chain_add(chain, sys::llama_sampler_init_temp(0.9));
             sys::llama_sampler_chain_add(chain, sys::llama_sampler_init_dist(u32::MAX));
@@ -369,11 +372,12 @@ mod tests {
         let spoken = pcm.len() as f32 / rate as f32;
         eprintln!("tts, cold: {spoken:.1}s of audio in {:.1}s", started.elapsed().as_secs_f32());
         let (started, mut first) = (std::time::Instant::now(), None);
-        engine.speak(&tts, "And now a second sentence, with the model warm.", "en", |_, _| {
-            first.get_or_insert(started.elapsed());
-            true
-        })
-        .unwrap();
+        engine
+            .speak(&tts, "And now a second sentence, with the model warm.", "en", |_, _| {
+                first.get_or_insert(started.elapsed());
+                true
+            })
+            .unwrap();
         eprintln!("tts, warm: first audio after {:?}, done in {:?}", first.unwrap_or_default(), started.elapsed());
         assert!(spoken > 1.0, "only {spoken}s of audio");
         let wav = voice::wav(&pcm, rate);
@@ -386,6 +390,5 @@ mod tests {
         let again = engine.transcribe(&stt, Audio::File(&wav), "", None).unwrap();
         eprintln!("stt, warm and detecting the language: {again:?} in {:.1}s", started.elapsed().as_secs_f32());
         assert_eq!(again.to_lowercase(), t, "the detected language changed the words");
-
     }
 }

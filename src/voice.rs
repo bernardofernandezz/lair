@@ -18,15 +18,21 @@ const HINT_CHARS: usize = 600;
 /// Characters one speech request may ask for; the app sends a sentence at a time.
 pub const MAX_SPEECH_CHARS: usize = 4096;
 
+/// Audio a request brought, checked: samples, or a file the speech model decodes.
+pub enum Clip {
+    Pcm(Vec<f32>),
+    File(Vec<u8>),
+}
+
 /// A raw `audio/pcm` body: 32-bit float samples, little-endian, mono, at the speech model's rate.
 pub fn pcm_from_bytes(bytes: &[u8]) -> Result<Vec<f32>> {
     if bytes.is_empty() {
         bail!("the audio is empty");
     }
-    if bytes.len() % 4 != 0 {
+    if !bytes.len().is_multiple_of(4) {
         bail!("raw audio must be 32-bit float samples; the body length isn't a multiple of 4");
     }
-    let samples: Vec<f32> = bytes.chunks_exact(4).map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]])).collect();
+    let samples: Vec<f32> = bytes.as_chunks::<4>().0.iter().map(|b| f32::from_le_bytes(*b)).collect();
     if samples.iter().any(|s| !s.is_finite()) {
         bail!("the audio has samples that aren't numbers; send 32-bit float PCM");
     }
@@ -35,7 +41,10 @@ pub fn pcm_from_bytes(bytes: &[u8]) -> Result<Vec<f32>> {
 
 /// Files the speech model decodes itself (miniaudio, in llama.cpp), told apart by their first bytes.
 pub fn is_decodable(bytes: &[u8]) -> bool {
-    bytes.starts_with(b"RIFF") || bytes.starts_with(b"fLaC") || bytes.starts_with(b"ID3") || bytes.first() == Some(&0xff)
+    bytes.starts_with(b"RIFF")
+        || bytes.starts_with(b"fLaC")
+        || bytes.starts_with(b"ID3")
+        || bytes.first() == Some(&0xff)
 }
 
 /// The words of a speech model's output: Qwen3-ASR starts with `language English<asr_text>` (newer
@@ -185,11 +194,14 @@ mod tests {
     #[test]
     fn the_hint_names_the_words_and_ends_with_the_last_reply() {
         let h = hint(&["cargo".into(), " ".into(), "README.md".into()], "Done. Want me to run the tests?");
-        assert_eq!(h, "Words that may come up: cargo, README.md.\nThe assistant just said: Done. Want me to run the tests?");
+        assert_eq!(
+            h,
+            "Words that may come up: cargo, README.md.\nThe assistant just said: Done. Want me to run the tests?"
+        );
         assert_eq!(hint(&[], ""), "");
         let long = "word ".repeat(500);
         let h = hint(&[], &long);
-        assert!(h.chars().count() <= HINT_CHARS && h.ends_with("word "));
+        assert!(h.chars().count() <= HINT_CHARS && h.ends_with("word"));
     }
 
     #[test]

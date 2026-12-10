@@ -322,16 +322,19 @@ impl Models {
         models.max_by_key(|m| m.size).map(|m| m.id)
     }
 
-    /// The words in `audio` (raw 16 kHz float PCM, or a wav/mp3/flac file), heard on this machine.
-    pub async fn transcribe(&self, id: &str, audio: Vec<u8>, pcm: bool, hint: String, lang: Option<String>) -> Result<String> {
+    /// The words in `clip`, heard on this machine.
+    pub async fn transcribe(
+        &self,
+        id: &str,
+        clip: crate::voice::Clip,
+        hint: String,
+        lang: Option<String>,
+    ) -> Result<String> {
         let (engine, id) = (self.engine.clone(), id.to_owned());
         tokio::task::spawn_blocking(move || {
-            let samples;
-            let audio = if pcm {
-                samples = crate::voice::pcm_from_bytes(&audio)?;
-                crate::engine::Audio::Pcm(&samples)
-            } else {
-                crate::engine::Audio::File(&audio)
+            let audio = match &clip {
+                crate::voice::Clip::Pcm(samples) => crate::engine::Audio::Pcm(samples),
+                crate::voice::Clip::File(bytes) => crate::engine::Audio::File(bytes),
             };
             engine.transcribe(&id, audio, &hint, lang.as_deref())
         })
@@ -340,7 +343,12 @@ impl Models {
 
     /// Speaks `text` on this machine: chunks of mono f32 PCM with their sample rate arrive as they are
     /// made, or why it failed. Dropping the receiver stops it.
-    pub fn speak(&self, id: &str, text: String, lang: String) -> mpsc::UnboundedReceiver<Result<(u32, Vec<f32>), String>> {
+    pub fn speak(
+        &self,
+        id: &str,
+        text: String,
+        lang: String,
+    ) -> mpsc::UnboundedReceiver<Result<(u32, Vec<f32>), String>> {
         let (tx, rx) = mpsc::unbounded_channel();
         let (engine, id) = (self.engine.clone(), id.to_owned());
         tokio::task::spawn_blocking(move || {

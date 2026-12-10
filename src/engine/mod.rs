@@ -1020,11 +1020,12 @@ pub(crate) mod tests {
         static ENGINE: std::sync::OnceLock<Arc<Engine>> = std::sync::OnceLock::new();
         ENGINE
             .get_or_init(|| {
-                let paths: Vec<PathBuf> = ["LAIR_TEST_MODEL", "LAIR_TEST_EMBED_MODEL", "LAIR_TEST_ASR_MODEL", "LAIR_TEST_TTS_MODEL"]
-                    .iter()
-                    .filter_map(std::env::var_os)
-                    .map(Into::into)
-                    .collect();
+                let paths: Vec<PathBuf> =
+                    ["LAIR_TEST_MODEL", "LAIR_TEST_EMBED_MODEL", "LAIR_TEST_ASR_MODEL", "LAIR_TEST_TTS_MODEL"]
+                        .iter()
+                        .filter_map(std::env::var_os)
+                        .map(Into::into)
+                        .collect();
                 Arc::new(Engine::new(&paths, Tune { ctx: Some(4096), ..Default::default() }).unwrap())
             })
             .clone()

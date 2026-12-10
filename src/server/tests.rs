@@ -90,7 +90,7 @@ async fn call(
 }
 
 fn chat_model(s: &AppState) -> String {
-    s.lair.models.local().into_iter().find(|m| !m.embedding).expect("LAIR_TEST_MODEL must be a chat model").id
+    s.lair.models.local().into_iter().find(|m| m.chats()).expect("LAIR_TEST_MODEL must be a chat model").id
 }
 
 #[tokio::test]
@@ -572,4 +572,97 @@ async fn the_workspace_route_reports_git_state_only_inside_a_checkout() {
         (Some(2), Some(1), Some(1)),
         "{body}"
     );
+}
+
+/// One request with a raw body and content type; the response's status, headers and bytes.
+async fn call_bytes(
+    s: &Arc<AppState>,
+    path: &str,
+    kind: &str,
+    body: Vec<u8>,
+) -> (StatusCode, header::HeaderMap, Vec<u8>) {
+    let req = Request::builder()
+        .method("POST")
+        .uri(path)
+        .header(header::AUTHORIZATION, "Bearer secret")
+        .header(header::CONTENT_TYPE, kind)
+        .body(Body::from(body))
+        .unwrap();
+    let app = router(s.clone()).layer(MockConnectInfo(SocketAddr::from(([127, 0, 0, 1], 9))));
+    let resp = app.oneshot(req).await.unwrap();
+    let (status, headers) = (resp.status(), resp.headers().clone());
+    (status, headers, axum::body::to_bytes(resp.into_body(), 64 << 20).await.unwrap().to_vec())
+}
+
+fn multipart(fields: &[(&str, &[u8])]) -> (String, Vec<u8>) {
+    let mut body = Vec::new();
+    for (name, value) in fields {
+        body.extend_from_slice(format!("--b\r\nContent-Disposition: form-data; name=\"{name}\"").as_bytes());
+        if *name == "file" {
+            body.extend_from_slice(b"; filename=\"a.wav\"");
+        }
+        body.extend_from_slice(b"\r\n\r\n");
+        body.extend_from_slice(value);
+        body.extend_from_slice(b"\r\n");
+    }
+    body.extend_from_slice(b"--b--\r\n");
+    ("multipart/form-data; boundary=b".into(), body)
+}
+
+#[tokio::test]
+async fn audio_routes_refuse_what_they_cant_use_before_any_model_runs() {
+    let s = state(Some("secret"));
+    let t = Some("secret");
+    assert_eq!(call(&s, "GET", "/lair/v1/voice", None, None).await.0, StatusCode::UNAUTHORIZED);
+    let (status, v) = call(&s, "GET", "/lair/v1/voice", t, None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(v["suggested"]["stt"]["repo"], crate::voice::STT_REPO, "{v}");
+    // webm (what MediaRecorder makes) isn't decoded here; the app sends raw PCM instead.
+    let (status, _, body) =
+        call_bytes(&s, "/lair/v1/audio/transcriptions", "audio/webm", b"\x1aE\xdf\xa3....".to_vec()).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{}", String::from_utf8_lossy(&body));
+    let (status, _, _) = call_bytes(&s, "/lair/v1/audio/transcriptions", "audio/pcm", vec![0; 5]).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    let (kind, form) = multipart(&[("model", b"whisper-1")]);
+    let (status, _, body) = call_bytes(&s, "/v1/audio/transcriptions", &kind, form).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{}", String::from_utf8_lossy(&body));
+    assert!(String::from_utf8_lossy(&body).contains("`file`"));
+    let (status, v) =
+        call(&s, "POST", "/v1/audio/speech", t, Some(json!({ "input": "hi", "response_format": "mp3" }))).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{v}");
+    let (status, _) = call(&s, "POST", "/lair/v1/audio/speech", t, Some(json!({ "text": "  " }))).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    if v_has(&s, "stt") {
+        return; // a speech model is installed for the real-model test; the rest is about having none
+    }
+    let wav = crate::voice::wav(&[0.0; 1600], 16_000);
+    let (kind, form) = multipart(&[("file", &wav)]);
+    let (status, _, body) = call_bytes(&s, "/v1/audio/transcriptions", &kind, form).await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert!(String::from_utf8_lossy(&body).contains("Settings → Voice"));
+}
+
+fn v_has(s: &AppState, kind: &str) -> bool {
+    let kind = if kind == "stt" { crate::engine::Speech::Stt } else { crate::engine::Speech::Tts };
+    s.lair.models.speech_model(kind).is_some()
+}
+
+#[tokio::test]
+#[ignore = "needs LAIR_TEST_ASR_MODEL and LAIR_TEST_TTS_MODEL"]
+async fn speech_comes_back_as_pcm_and_is_heard_back_through_the_api() {
+    let _one = crate::engine::tests::REAL_MODEL.lock().await;
+    let s = state(Some("secret"));
+    let (status, v) = call(&s, "GET", "/lair/v1/voice", Some("secret"), None).await;
+    assert!(status.is_success() && v["stt"].is_string() && v["tts"].is_string(), "{v}");
+    let say = json!({ "text": "Open the readme file.", "lang": "en" }).to_string().into_bytes();
+    let (status, headers, pcm) = call_bytes(&s, "/lair/v1/audio/speech", "application/json", say).await;
+    assert_eq!(status, StatusCode::OK, "{}", String::from_utf8_lossy(&pcm));
+    let rate: u32 = headers["x-sample-rate"].to_str().unwrap().parse().unwrap();
+    let samples = crate::voice::pcm_from_bytes(&pcm).unwrap();
+    assert!(samples.len() as u32 > rate, "under a second of audio");
+    let (kind, form) = multipart(&[("file", &crate::voice::wav(&samples, rate)), ("response_format", b"text")]);
+    let (status, _, text) = call_bytes(&s, "/v1/audio/transcriptions", &kind, form).await;
+    let text = String::from_utf8_lossy(&text).to_lowercase();
+    assert_eq!(status, StatusCode::OK, "{text}");
+    assert!(text.contains("readme"), "heard {text:?}");
 }
