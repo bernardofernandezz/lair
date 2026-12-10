@@ -19,9 +19,10 @@ permissions:
   id-token: write
   attestations: write
 
-# A tag pushed again replaces the run still going for it.
+# A tag pushed again replaces the run still going for it. The event is in the group so a dry run
+# started on a tag can't cancel that tag's real release (or the other way round).
 concurrency:
-  group: release-${{ github.ref }}
+  group: release-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -365,9 +366,11 @@ jobs:
             BUILD_JOBS=4
             ${{ matrix.arch && format('CUDA_ARCH={0}', matrix.arch) || '' }}
           push: ${{ github.event_name == 'push' }}
+          # The version tag only on a tag push: a dry run's ref_name is a branch, and a '/' in it is an
+          # invalid Docker tag that buildx rejects even with push: false.
           tags: |
             ghcr.io/${{ github.repository_owner }}/lair:${{ matrix.target }}
-            ghcr.io/${{ github.repository_owner }}/lair:${{ github.ref_name }}-${{ matrix.target }}
+            ${{ github.event_name == 'push' && format('ghcr.io/{0}/lair:{1}-{2}', github.repository_owner, github.ref_name, matrix.target) || '' }}
             ${{ matrix.target == 'cuda' && format('ghcr.io/{0}/lair:latest', github.repository_owner) || '' }}
           # In the registry, not the Actions cache: that one is scoped per tag, so no release could reuse
           # the last one's. mode=max keeps the dependency layer (llama.cpp, the CUDA kernels).
