@@ -14,13 +14,27 @@ pub struct InputBox {
     text: String,
     /// Byte index into `text`; always on a valid UTF-8 character boundary.
     cursor: usize,
-    history: Vec<String>,
+    /// Earlier prompts, each with its `pasted`.
+    history: Vec<(String, bool)>,
     /// Index into `history` while navigating previous prompts; `None` means editing the live draft.
     history_idx: Option<usize>,
-    /// Draft saved when the user begins navigating up through `history`.
-    draft: String,
+    /// Draft saved, with its `pasted`, when the user begins navigating up through `history`.
+    draft: (String, bool),
     /// Collapsed pastes: `(token in text, pasted content)`, expanded again on submit.
     pastes: Vec<(String, String)>,
+    /// The text starts with something pasted, so its first character was not the user asking for a shortcut.
+    pasted: bool,
+}
+
+/// What the first character of a typed line asks for, instead of a message to the model.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Shortcut {
+    /// `/command`
+    Command,
+    /// `!command`, run in the shell.
+    Shell,
+    /// `# note`, added to the project's instructions.
+    Note,
 }
 
 impl InputBox {
@@ -33,15 +47,33 @@ impl InputBox {
         self.text.is_empty()
     }
 
+    /// The shortcut the composer holds, if any. Only what was typed counts: a pasted document may well start
+    /// with `# Title`, `!` or a `/path`, and it is meant for the model. A pasted line that is just a command
+    /// lair has still runs.
+    pub fn shortcut(&self) -> Option<Shortcut> {
+        let text = self.text.trim();
+        let one_line = !text.contains('\n');
+        let rest = text.get(1..).unwrap_or_default();
+        match text.chars().next()? {
+            '/' if !self.pasted || one_line && super::state::is_command(rest) => Some(Shortcut::Command),
+            '!' if !self.pasted && !rest.trim().is_empty() => Some(Shortcut::Shell),
+            // `#42 is failing` and a Markdown prompt written over several lines are messages too.
+            '#' if !self.pasted && one_line && rest.starts_with(char::is_whitespace) => Some(Shortcut::Note),
+            _ => None,
+        }
+    }
+
     pub fn clear(&mut self) {
+        self.pasted = false;
         self.text.clear();
         self.cursor = 0;
         self.history_idx = None;
-        self.draft.clear();
+        self.draft = Default::default();
         self.pastes.clear();
     }
 
     pub fn set(&mut self, value: impl Into<String>) {
+        self.pasted = false;
         self.text = value.into();
         self.cursor = self.text.len();
         self.history_idx = None;
@@ -49,16 +81,17 @@ impl InputBox {
 
     /// Takes the submitted text, records it in history (deduplicating consecutive repeats), and resets.
     pub fn submit(&mut self) -> String {
+        let pasted = std::mem::take(&mut self.pasted);
         let mut out = std::mem::take(&mut self.text);
         for (token, content) in self.pastes.drain(..) {
             out = out.replacen(&token, &content, 1);
         }
         self.cursor = 0;
         self.history_idx = None;
-        self.draft.clear();
+        self.draft = Default::default();
         let trimmed = out.trim();
-        if !trimmed.is_empty() && self.history.last().map(String::as_str) != Some(trimmed) {
-            self.history.push(trimmed.to_owned());
+        if !trimmed.is_empty() && self.history.last().is_none_or(|(last, _)| last != trimmed) {
+            self.history.push((trimmed.to_owned(), pasted));
             if self.history.len() > MAX_HISTORY {
                 self.history.remove(0);
             }
@@ -67,6 +100,7 @@ impl InputBox {
     }
 
     pub fn insert_char(&mut self, c: char) {
+        self.pasted &= self.cursor > 0;
         self.history_idx = None;
         self.text.insert(self.cursor, c);
         self.cursor += c.len_utf8();
@@ -85,6 +119,7 @@ impl InputBox {
 
     /// Inserts a bracketed paste; a long one goes in as a single `[Pasted N lines]` token.
     pub fn insert_paste(&mut self, s: &str) {
+        self.pasted |= self.text[..self.cursor].trim().is_empty() && !s.trim().is_empty();
         let normalized = s.replace("\r\n", "\n").replace('\r', "\n");
         let lines = normalized.trim_end_matches('\n').lines().count();
         if lines < PASTE_LINES && normalized.chars().count() < PASTE_CHARS {
@@ -111,6 +146,7 @@ impl InputBox {
         let prev = self.prev_char_boundary(self.cursor);
         self.text.drain(prev..self.cursor);
         self.cursor = prev;
+        self.pasted &= !self.text.is_empty();
         true
     }
 
@@ -121,6 +157,7 @@ impl InputBox {
         self.history_idx = None;
         let next = self.next_char_boundary(self.cursor);
         self.text.drain(self.cursor..next);
+        self.pasted &= !self.text.is_empty();
         true
     }
 
@@ -132,6 +169,7 @@ impl InputBox {
         let target = self.prev_word_boundary(self.cursor);
         self.text.drain(target..self.cursor);
         self.cursor = target;
+        self.pasted &= !self.text.is_empty();
         true
     }
 
@@ -143,6 +181,7 @@ impl InputBox {
         self.history_idx = None;
         self.text.drain(start..self.cursor);
         self.cursor = start;
+        self.pasted &= !self.text.is_empty();
         true
     }
 
@@ -153,6 +192,7 @@ impl InputBox {
         }
         self.history_idx = None;
         self.text.drain(self.cursor..end);
+        self.pasted &= !self.text.is_empty();
         true
     }
 
@@ -218,14 +258,14 @@ impl InputBox {
         }
         let next_idx = match self.history_idx {
             None => {
-                self.draft = self.text.clone();
+                self.draft = (self.text.clone(), self.pasted);
                 self.history.len() - 1
             }
             Some(0) => return false,
             Some(i) => i - 1,
         };
         self.history_idx = Some(next_idx);
-        self.text = self.history[next_idx].clone();
+        (self.text, self.pasted) = self.history[next_idx].clone();
         self.cursor = self.text.len();
         true
     }
@@ -236,10 +276,10 @@ impl InputBox {
         if idx + 1 < self.history.len() {
             let next_idx = idx + 1;
             self.history_idx = Some(next_idx);
-            self.text = self.history[next_idx].clone();
+            (self.text, self.pasted) = self.history[next_idx].clone();
         } else {
             self.history_idx = None;
-            self.text = std::mem::take(&mut self.draft);
+            (self.text, self.pasted) = std::mem::take(&mut self.draft);
         }
         self.cursor = self.text.len();
         true
@@ -248,7 +288,7 @@ impl InputBox {
     /// When the composer begins with `/` on a single line and has no spaces yet (or just the command),
     /// returns the query after `/` for live slash-command completion.
     pub fn slash_query(&self) -> Option<&str> {
-        if !self.text.starts_with('/') || self.text.contains('\n') {
+        if !self.text.starts_with('/') || self.text.contains('\n') || self.shortcut().is_none() {
             return None;
         }
         let rest = &self.text[1..];
@@ -459,6 +499,62 @@ mod tests {
         input.clear();
         input.insert_str("[Pasted 4 lines]");
         assert_eq!(input.submit(), "[Pasted 4 lines]", "a cleared paste is gone");
+    }
+
+    #[test]
+    fn only_a_typed_line_is_a_shortcut() {
+        let shortcut = |typed: &str, pasted: &str| {
+            let mut input = InputBox::default();
+            typed.chars().for_each(|c| input.insert_char(c));
+            if !pasted.is_empty() {
+                input.insert_paste(pasted);
+            }
+            input.shortcut()
+        };
+        assert_eq!(shortcut("# use pnpm", ""), Some(Shortcut::Note));
+        assert_eq!(shortcut("# ", "use pnpm"), Some(Shortcut::Note), "a pasted note after a typed #");
+        assert_eq!(shortcut("!ls -la", ""), Some(Shortcut::Shell));
+        assert_eq!(shortcut("!", "make\nmake test"), Some(Shortcut::Shell));
+        assert_eq!(shortcut("/best ", "fix it\nall of it"), Some(Shortcut::Command));
+        assert_eq!(shortcut("", "/model qwen\n"), Some(Shortcut::Command), "a command copied from the docs");
+        for (typed, pasted) in [
+            ("", "# Login bug\n\nUsers cannot log in.\n\n- step 1\n- step 2\nPlease fix it."),
+            ("", "# Title"),
+            ("  ", "# Title"),
+            ("", "!touch pwned.txt\n1\n2\n3\n4\n5"),
+            ("", "/usr/bin/foo: not found"),
+            ("", "/help\nis what I typed"),
+            ("#42 is failing, fix it", ""),
+            ("# Title\n\nA prompt in Markdown", ""),
+            ("#", ""),
+            ("!", ""),
+            ("hello", ""),
+            ("", ""),
+        ] {
+            assert_eq!(shortcut(typed, pasted), None, "{typed:?} + paste {pasted:?}");
+        }
+        let mut input = InputBox::default();
+        input.insert_paste("/est");
+        assert_eq!(input.slash_query(), None, "Enter would pick a command that merely contains it");
+        // Clearing a paste, or typing in front of it, makes it the user's own line again.
+        let mut input = InputBox::default();
+        input.insert_paste("x");
+        input.backspace();
+        input.insert_char('!');
+        input.insert_char('w');
+        assert_eq!(input.shortcut(), Some(Shortcut::Shell));
+    }
+
+    #[test]
+    fn a_pasted_prompt_taken_from_history_is_still_no_shortcut() {
+        let mut input = InputBox::default();
+        input.insert_paste("# Title");
+        input.submit();
+        "# note".chars().for_each(|c| input.insert_char(c));
+        assert!(input.history_prev());
+        assert_eq!((input.text(), input.shortcut()), ("# Title", None));
+        assert!(input.history_next());
+        assert_eq!((input.text(), input.shortcut()), ("# note", Some(Shortcut::Note)));
     }
 
     #[test]

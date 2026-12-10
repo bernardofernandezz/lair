@@ -198,6 +198,9 @@ pub async fn run(lair: Arc<Lair>, conv: String, input: Input, out: mpsc::Unbound
     }
 }
 
+/// What the model reads, if the chat goes on, about a command the user stopped.
+const STOPPED: &str = "The user stopped this command before it ended; part of its work may be done.";
+
 /// The client left or the server is stopping: end quietly, with everything produced so far saved.
 #[derive(Debug)]
 struct Gone;
@@ -992,6 +995,11 @@ impl Step<'_> {
                     gone = true;
                     break;
                 }
+                // Not only at the next word: a model may read a long prompt for minutes before its first.
+                _ = self.out.closed() => {
+                    gone = true;
+                    break;
+                }
             };
             first.get_or_insert_with(|| started.elapsed());
             let pieces = match event {
@@ -1140,6 +1148,7 @@ impl Step<'_> {
             bail!(Gone);
         }
 
+        let mut stopped = false;
         let (status, output) = match (call, spec) {
             (Err(e), _) => (ToolStatus::Error, format!("{e}. {}", agent::FORMAT_HINT)),
             (Ok(_), None) if !mcp => {
@@ -1177,7 +1186,20 @@ impl Step<'_> {
                             Some(spec) => {
                                 let mut ctx =
                                     Ctx { lair: self.lair, sources: &mut self.sources, workspace: &self.workspace };
-                                spec.run(&mut ctx, &arguments).await
+                                let run = spec.run(&mut ctx, &arguments);
+                                // A command stops with the turn. Other tools are left to finish: half an
+                                // edit would be worse, and they are quick.
+                                if name == "run_command" {
+                                    tokio::select! {
+                                        ran = run => ran,
+                                        _ = self.out.closed() => {
+                                            stopped = true;
+                                            Err(anyhow::anyhow!(STOPPED))
+                                        }
+                                    }
+                                } else {
+                                    run.await
+                                }
                             }
                             None => {
                                 let ran = self.mcp.call(&name, &arguments).await;
@@ -1220,6 +1242,9 @@ impl Step<'_> {
             self.conv,
             &Message { role: "tool".into(), content: output.clone(), tool: Some(tool), ..Default::default() },
         )?;
+        if stopped {
+            bail!(Gone);
+        }
         Ok((name, output, status))
     }
 
@@ -1241,7 +1266,10 @@ impl Step<'_> {
             bail!(Gone);
         }
         let started = std::time::Instant::now();
-        let ran = tools::run_command_with(&self.workspace, command, self.lair.config().sandbox()).await;
+        let ran = tokio::select! {
+            ran = tools::run_command_with(&self.workspace, command, self.lair.config().sandbox()) => ran,
+            _ = self.out.closed() => bail!(Gone),
+        };
         let (status, output) = match ran {
             Ok(text) if text.starts_with("[exit code 0]") => (ToolStatus::Ok, tools::shorten(text)),
             Ok(text) => {
@@ -1600,6 +1628,57 @@ mod tests {
             assert!(output.contains("[PostToolUse hook: seen]"), "{output}");
         }
         std::fs::remove_dir_all(&ws).ok();
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_command_stops_when_the_client_leaves_and_its_step_is_saved() {
+        let lair = crate::server::tests::state(None).lair.clone();
+        // The sandbox would end the command's children by itself where there is one.
+        lair.save(serde_json::json!({ "sandbox": "off" })).unwrap();
+        let conv = lair.store.create(Settings::default()).unwrap().id;
+        let ws = lair.workspace.clone();
+        let hooks = r#"{"hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": [{"type": "command",
+            "command": "echo '{\"decision\": \"approve\"}'"}]}]}}"#;
+        let (tx, mut rx) = mpsc::unbounded_channel();
+        let mut step = Step {
+            lair: &lair,
+            conv: &conv,
+            out: &tx,
+            skill: None,
+            tokens: 0,
+            tps: 0.0,
+            model: String::new(),
+            agent: true,
+            plan: false,
+            sources: 0,
+            mcp: Default::default(),
+            changed: false,
+            wrote: false,
+            hold: false,
+            separate: false,
+            workspace: ws.clone(),
+            hooks: crate::hooks::Hooks::parse(&ws, hooks),
+            receipt: Default::default(),
+            answer: String::new(),
+            last_saved: 0,
+        };
+        let command = serde_json::json!({ "command": "(sleep 2; touch late.txt) & wait" });
+        let call = Ok(agent::Call { name: "run_command".into(), arguments: command });
+        // The client shows the call, then leaves.
+        let client = async move {
+            assert!(matches!(rx.recv().await, Some(Out::ToolCall { needs_approval: false, .. })));
+            tokio::time::sleep(Duration::from_millis(500)).await;
+        };
+        let started = std::time::Instant::now();
+        let (ran, ()) = tokio::join!(step.use_tool("", call), client);
+        assert!(ran.unwrap_err().is::<Gone>());
+        assert!(step.verify("sleep 5").await.unwrap_err().is::<Gone>());
+        assert!(started.elapsed() < Duration::from_millis(1900), "it waited for the command to end");
+        tokio::time::sleep(Duration::from_millis(2200)).await;
+        assert!(!ws.join("late.txt").exists(), "the command ran on");
+        let saved = lair.store.messages(&conv).unwrap();
+        assert_eq!((saved.len(), saved[0].content.as_str()), (1, STOPPED), "a later turn knows it was cut short");
     }
 
     #[tokio::test]

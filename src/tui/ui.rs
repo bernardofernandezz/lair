@@ -91,7 +91,7 @@ pub fn draw(frame: &mut Frame, app: &mut App, lair: &Lair) {
                 render_history_modal(frame, area, &filter, selected, &items);
             }
             Overlay::Status => render_status_modal(frame, area, app, lair),
-            Overlay::Help => render_help_modal(frame, area),
+            Overlay::Help { scroll } => render_help_modal(frame, area, app, scroll),
             Overlay::Prompt { scroll } => render_prompt_modal(frame, area, app, lair, scroll),
         }
     }
@@ -883,7 +883,7 @@ const SHORTCUTS: &[(&str, &str)] = &[
     ("shift+enter", "new line (also alt+enter, ctrl+j)"),
     ("↑ / ↓", "move in the draft, then prompt history"),
     ("/  @", "command palette · mention a file"),
-    ("!  #", "run a shell command · add to project instructions"),
+    ("!cmd  # note", "run a shell command · add to project instructions"),
     ("shift+tab", "cycle plan, agent, auto and chat mode"),
     ("ctrl+g", "approve the plan and run it"),
     ("alt+e", "cycle reasoning effort"),
@@ -900,17 +900,23 @@ const SHORTCUTS: &[(&str, &str)] = &[
     ("1 2 3 / ↑↓ enter", "answer an approval (also y a n)"),
 ];
 
-fn render_help_modal(frame: &mut Frame, area: Rect) {
+fn render_help_modal(frame: &mut Frame, area: Rect, app: &mut App, scroll: usize) {
     let two_cols = area.width >= 130;
-    let rows = if two_cols { SHORTCUTS.len().max(COMMANDS.len()) } else { SHORTCUTS.len() + COMMANDS.len() + 2 };
-    let modal = centered_rect(area, 90, 116, rows as u16 + 5);
+    // Each list has a heading and a blank line; stacked, another blank line sits between them.
+    let rows = if two_cols { SHORTCUTS.len().max(COMMANDS.len()) + 2 } else { SHORTCUTS.len() + COMMANDS.len() + 5 };
+    let modal = centered_rect(area, 90, 116, rows as u16 + 2);
+    let hidden = (rows + 2).saturating_sub(modal.height as usize);
+    // Written back so scrolling past either end doesn't need extra key presses to come back.
+    let scroll = scroll.min(hidden);
+    app.overlay = Some(Overlay::Help { scroll });
+    let hint = if hidden > 0 { " ↑↓ scroll · esc to close " } else { " esc to close " };
     let block = WidgetBlock::default()
         .borders(Borders::ALL)
         .border_type(BorderType::Rounded)
         .border_style(Style::default().fg(ACCENT_SOFT))
         .style(Style::default().bg(SURFACE))
         .title(Span::styled(" Shortcuts ", Style::default().fg(ACCENT_SOFT).add_modifier(Modifier::BOLD)))
-        .title_bottom(Line::from(Span::styled(" esc to close ", theme::muted())).right_aligned());
+        .title_bottom(Line::from(Span::styled(hint, theme::muted())).right_aligned());
     let inner = block.inner(modal);
     frame.render_widget(Clear, modal);
     frame.render_widget(block, modal);
@@ -939,12 +945,12 @@ fn render_help_modal(frame: &mut Frame, area: Rect) {
             .direction(Direction::Horizontal)
             .constraints([Constraint::Percentage(50), Constraint::Percentage(50)])
             .split(inner);
-        frame.render_widget(Paragraph::new(keys), cols[0]);
-        frame.render_widget(Paragraph::new(cmds), cols[1]);
+        frame.render_widget(Paragraph::new(keys).scroll((scroll as u16, 0)), cols[0]);
+        frame.render_widget(Paragraph::new(cmds).scroll((scroll as u16, 0)), cols[1]);
     } else {
         keys.push(Line::default());
         keys.extend(cmds);
-        frame.render_widget(Paragraph::new(keys), inner);
+        frame.render_widget(Paragraph::new(keys).scroll((scroll as u16, 0)), inner);
     }
 }
 
@@ -1077,7 +1083,7 @@ fn hardware_badge(app: &App) -> String {
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use std::path::PathBuf;
     use std::sync::Arc;
 
@@ -1133,7 +1139,7 @@ mod tests {
         out
     }
 
-    fn sample_app() -> App {
+    pub(in crate::tui) fn sample_app() -> App {
         let models = vec![ModelEntry {
             id: "Qwen2.5-Coder-7B-Q4_K_M".into(),
             loaded: true,
@@ -1340,15 +1346,23 @@ mod tests {
         lair.remember_prompt("c", crate::turn::Sent { model: "m".into(), prompt, params: Params::default() });
         app.overlay = Some(Overlay::Prompt { scroll: 0 });
         assert!(render(&mut app, &lair, 100, 28).contains("≈3333 tokens"));
-        app.overlay = Some(Overlay::Help);
+        app.overlay = Some(Overlay::Help { scroll: 0 });
         let help = render(&mut app, &lair, 140, 40);
-        assert!(help.contains("ctrl+o") && help.contains("/best"), "{help}");
+        assert!(help.contains("ctrl+o") && help.contains("/best") && !help.contains("↑↓ scroll"), "{help}");
+        // The classic terminal shows a part, says there is more, and its last line can be reached.
+        let top = render(&mut app, &lair, 80, 24);
+        assert!(top.contains("shift+enter") && top.contains("↑↓ scroll") && !top.contains("/exit"), "{top}");
+        app.overlay = Some(Overlay::Help { scroll: usize::MAX });
+        let end = render(&mut app, &lair, 80, 24);
+        assert!(end.contains("/exit") && end.contains("/help") && !end.contains("shift+enter"), "{end}");
+        let Some(Overlay::Help { scroll }) = app.overlay else { panic!() };
+        assert!(scroll < 60, "back inside the text, so one ↑ moves it");
 
         for overlay in [
             Overlay::Models { filter: String::new(), selected: 0 },
             Overlay::History { filter: String::new(), selected: 0, items: vec![] },
             Overlay::Status,
-            Overlay::Help,
+            Overlay::Help { scroll: 0 },
             Overlay::Prompt { scroll: usize::MAX },
         ] {
             app.overlay = Some(overlay);

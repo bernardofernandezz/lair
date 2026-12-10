@@ -386,6 +386,25 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_command_nobody_waits_for_any_more_stops_with_all_it_started() {
+        let ws = ws();
+        let file = ws.join(format!("late-{}", crate::util::random_id()));
+        // The subshell is the shell's own child, which killing the shell alone would leave running.
+        let cmd = format!("(sleep 2; touch '{}') & wait", file.display());
+        for background in [false, true] {
+            let stopped = async {
+                match background {
+                    true => drop(start(&ws, &cmd, SandboxMode::Off).await),
+                    false => drop(run(&ws, &cmd, SandboxMode::Off, Duration::from_secs(30), false).await),
+                }
+            };
+            assert!(tokio::time::timeout(Duration::from_millis(500), stopped).await.is_err());
+        }
+        tokio::time::sleep(Duration::from_millis(2200)).await;
+        assert!(!file.exists(), "it ran on after its caller left");
+    }
+
+    #[tokio::test]
     async fn background_processes_report_new_output_and_stop() {
         let started = start(&ws(), "echo up; sleep 5; echo tick; sleep 30", SandboxMode::Off).await.unwrap();
         assert!(started.contains("up") && started.contains("process"), "{started}");

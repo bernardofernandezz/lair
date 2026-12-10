@@ -126,7 +126,7 @@ export default {
   agent: {
     eyebrow: "Trabajo",
     title: "Un agente que pregunta antes de actuar",
-    lede: "El modo agente tiene herramientas de workspace, un plan, hasta 20 pasos y tus servidores MCP. La memoria busca en todos los chats y documentos del workspace, todo en tu dispositivo.",
+    lede: "El modo agente tiene herramientas de workspace, un plan, hasta 100 pasos y tus servidores MCP. La memoria busca en todos los chats y documentos del workspace, todo en tu dispositivo.",
     agent: {
       title: "Agente",
       sub: "Lee libremente. Escribe, ejecuta y accede a la red solo con tu aprobación.",
@@ -135,7 +135,7 @@ export default {
         ["Aprobaciones", "permitir una vez · en este chat · denegar"],
         ["Sandbox", "bwrap en Linux · Seatbelt en macOS"],
         ["MCP", "mcp.json, recarga en caliente"],
-        ["Pasos", "update_plan, hasta 20 por respuesta"],
+        ["Pasos", "update_plan, hasta 100 por respuesta"],
       ],
     },
     memory: {
@@ -159,7 +159,7 @@ export default {
       ["Sin tráfico oculto", "La interfaz y las fuentes van dentro del binario. Sin CDN, sin analítica, sin llamadas a casa."],
       ["Workspace aislado", "Las herramientas de archivos del agente usan rutas relativas dentro del workspace y rechazan <code>..</code> y los symlinks que se escapan."],
       ["Aprobaciones explícitas", "Todo lo que escribe, ejecuta, accede a la red o llama a MCP muestra antes los argumentos exactos."],
-      ["Sandbox del sistema", "Los comandos aprobados se ejecutan en bwrap o sandbox-exec: solo escriben en el workspace y en <code>/tmp</code>, sin red."],
+      ["Sandbox del sistema", "Los comandos aprobados se ejecutan en bwrap o sandbox-exec: solo escriben en el workspace, en <code>/tmp</code> y en las cachés de paquetes. El modo <code>strict</code> también bloquea la red."],
       ["Descargas verificadas", "Los archivos de Hugging Face se comprueban con el SHA-256 publicado. Los instaladores y <code>lair update</code> exigen <code>SHA256SUMS</code>."],
       ["Procedencia de la build", "Las releases incluyen atestaciones SLSA. Compruébalas con <code>gh attestation verify</code>."],
     ],
@@ -182,7 +182,7 @@ export default {
     cols: [
       { title: "Ajuste", blurb: "Afinado para la máquina en la que corre.", items: ["Detección de CPU, RAM y GPU", "Ranking de Hugging Face en vivo", "Estimaciones de velocidad para MoE", "VRAM y contexto ajustados por modelo", "Pool LRU de varios modelos", "Reutilización del prefijo de la KV cache"] },
       { title: "Habla", blurb: "Todas las API que esperan tus herramientas.", items: ["OpenAI /v1", "Ollama /api", "Anthropic /v1/messages", "Llamadas a herramientas con cualquier modelo", "Gramática de JSON schema", "Embeddings locales"] },
-      { title: "Uso", blurb: "Donde sea que trabajes.", items: ["Chat web y PWA", "Ventana de escritorio con lair app", "lair chat en la terminal", "Arranque automático al iniciar sesión", "Skill de escenas 3D"] },
+      { title: "Uso", blurb: "Donde sea que trabajes.", items: ["Chat web", "Ventana de escritorio con lair app", "lair chat en la terminal", "Arranque automático al iniciar sesión", "Skill de escenas 3D"] },
     ],
   },
   cta: { top: "Tu hardware. Tus modelos.", dim: "Una sola IA en todas tus máquinas.", star: "Dar una estrella en GitHub" },

@@ -4,8 +4,8 @@
 //! A session is a stored conversation whose workspace is the editor's folder, so it also shows in the app.
 //! A prompt runs one ordinary turn (`turn::run`); its events become `session/update` notifications, and a
 //! tool call that needs approval becomes `session/request_permission`, answered through lair's approvals
-//! (hooks still decide first). `session/cancel` drops the turn's channel, which ends it with what it
-//! produced saved.
+//! (hooks still decide first). `session/cancel` drops the turn's channel, which ends it, and the command it
+//! was running, with what it produced saved; the prompt is answered once that is done.
 //!
 //! Hand-rolled rather than the `agent-client-protocol` crate: the subset an agent needs is a few JSON
 //! shapes over newline-delimited JSON-RPC, serde_json is already here, and the crate brings its own async
@@ -17,6 +17,7 @@ use std::path::{Path, PathBuf};
 use std::pin::Pin;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use anyhow::Result;
 use serde_json::{Value, json};
@@ -34,6 +35,9 @@ const PROTOCOL_VERSION: u64 = 1;
 const INVALID_PARAMS: i64 = -32602;
 const METHOD_NOT_FOUND: i64 = -32601;
 const INTERNAL: i64 = -32603;
+/// How long a cancelled turn may take to wind down (a web request or an MCP call runs to its end) before
+/// the editor is told it stopped anyway.
+const WIND_DOWN: Duration = Duration::from_secs(10);
 
 /// Runs one turn; `turn::run` outside tests.
 pub type RunTurn = Arc<
@@ -250,7 +254,7 @@ impl Agent {
         params: &Value,
         cancel: &Notify,
     ) -> Result<&'static str, (i64, String)> {
-        let content = prompt_text(params["prompt"].as_array().map(Vec::as_slice).unwrap_or_default());
+        let content = prompt_text(params["prompt"].as_array().map(Vec::as_slice).unwrap_or_default(), cwd);
         let input = turn::Input {
             plan: false,
             content,
@@ -263,12 +267,18 @@ impl Agent {
             workspace: None,
         };
         let (tx, mut rx) = mpsc::unbounded_channel();
-        tokio::spawn((self.turn)(self.lair.clone(), sid.to_owned(), input, tx));
+        let turn = tokio::spawn((self.turn)(self.lair.clone(), sid.to_owned(), input, tx));
         let mut stop = "end_turn";
         loop {
             let event = tokio::select! {
                 event = rx.recv() => event,
-                _ = cancel.notified() => return Ok("cancelled"),
+                _ = cancel.notified() => {
+                    // Answered only once the turn is over: until then it may still change files, and the
+                    // editor would let the user send the next prompt on top of it.
+                    drop(rx);
+                    let _ = tokio::time::timeout(WIND_DOWN, turn).await;
+                    return Ok("cancelled");
+                }
             };
             match event {
                 None => break,
@@ -364,15 +374,17 @@ fn initialized() -> Value {
 }
 
 /// The prompt's content blocks as one message: text as written, files the editor attached inline.
-fn prompt_text(blocks: &[Value]) -> String {
+fn prompt_text(blocks: &[Value], cwd: &Path) -> String {
     let mut parts = Vec::new();
     for b in blocks {
         match b["type"].as_str() {
             Some("text") => parts.push(b["text"].as_str().unwrap_or_default().to_owned()),
-            Some("resource_link") => parts.push(format!("[file: {}]", file_of(b["uri"].as_str().unwrap_or_default()))),
+            Some("resource_link") => {
+                parts.push(format!("[file: {}]", file_of(b["uri"].as_str().unwrap_or_default(), cwd)))
+            }
             Some("resource") => {
                 let r = &b["resource"];
-                let uri = file_of(r["uri"].as_str().unwrap_or_default());
+                let uri = file_of(r["uri"].as_str().unwrap_or_default(), cwd);
                 match r["text"].as_str() {
                     Some(text) => parts.push(format!("<file path=\"{uri}\">\n{text}\n</file>")),
                     None => parts.push(format!("[file: {uri}]")),
@@ -384,8 +396,19 @@ fn prompt_text(blocks: &[Value]) -> String {
     parts.join("\n\n")
 }
 
-fn file_of(uri: &str) -> &str {
-    uri.strip_prefix("file://").unwrap_or(uri)
+/// A mentioned file as lair's tools name it: relative to the session's folder. One outside it keeps its full
+/// path, and what is not a file keeps its URI.
+fn file_of(uri: &str, cwd: &Path) -> String {
+    let file = reqwest::Url::parse(uri).ok().filter(|u| u.scheme() == "file").and_then(|u| u.to_file_path().ok());
+    let Some(file) = file else { return uri.to_owned() };
+    // The editor and the session may name the folder differently when a symlink leads to it.
+    let canonical = cwd.canonicalize().unwrap_or_else(|_| cwd.to_path_buf());
+    let inside = [cwd, &canonical].into_iter().find_map(|dir| file.strip_prefix(dir).ok());
+    match inside {
+        Some(rel) if rel.as_os_str().is_empty() => ".".to_owned(),
+        Some(rel) => rel.iter().map(|part| part.to_string_lossy()).collect::<Vec<_>>().join("/"),
+        None => file.to_string_lossy().into_owned(),
+    }
 }
 
 /// The ACP kind of a lair tool, which picks the editor's icon.
@@ -535,13 +558,61 @@ mod tests {
 
     #[test]
     fn prompt_blocks_become_one_message() {
+        let cwd = std::env::temp_dir().join("p");
+        let uri = |file: &str| reqwest::Url::from_file_path(cwd.join(file)).unwrap().to_string();
         let blocks = [
             json!({ "type": "text", "text": "fix this" }),
-            json!({ "type": "resource_link", "uri": "file:///p/a.rs", "name": "a.rs" }),
-            json!({ "type": "resource", "resource": { "uri": "file:///p/b.rs", "text": "fn b() {}" } }),
+            json!({ "type": "resource_link", "uri": uri("a.rs"), "name": "a.rs" }),
+            json!({ "type": "resource", "resource": { "uri": uri("src/b.rs"), "text": "fn b() {}" } }),
             json!({ "type": "image", "data": "", "mimeType": "image/png" }),
         ];
-        assert_eq!(prompt_text(&blocks), "fix this\n\n[file: /p/a.rs]\n\n<file path=\"/p/b.rs\">\nfn b() {}\n</file>");
+        assert_eq!(
+            prompt_text(&blocks, &cwd),
+            "fix this\n\n[file: a.rs]\n\n<file path=\"src/b.rs\">\nfn b() {}\n</file>"
+        );
+    }
+
+    #[test]
+    fn mentioned_files_are_named_as_the_tools_read_them() {
+        let cwd = std::env::temp_dir().join("w");
+        let base = reqwest::Url::from_file_path(&cwd).unwrap();
+        assert_eq!(file_of(&format!("{base}/my%20file%20%C3%A9.txt"), &cwd), "my file é.txt");
+        assert_eq!(file_of(&format!("{base}/src/a.rs#L3"), &cwd), "src/a.rs");
+        assert_eq!(file_of(base.as_str(), &cwd), ".");
+        let other = std::env::temp_dir().join("w-other").join("x y.txt");
+        let uri = reqwest::Url::from_file_path(&other).unwrap();
+        assert_eq!(file_of(uri.as_str(), &cwd), other.to_string_lossy(), "outside the folder");
+        assert_eq!(file_of("https://example.com/a%20b", &cwd), "https://example.com/a%20b");
+        assert_eq!(file_of("zed:///agent/thread/1", &cwd), "zed:///agent/thread/1");
+    }
+
+    /// Stop is answered once the turn is over, so nothing it was doing lands under the next prompt.
+    #[tokio::test]
+    async fn cancelling_waits_for_the_turn_to_end() {
+        let lair = crate::server::tests::state(None).lair.clone();
+        let over = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let set = over.clone();
+        let turn: RunTurn = Arc::new(move |_lair, _conv, _input, out: mpsc::UnboundedSender<Out>| {
+            let set = set.clone();
+            Box::pin(async move {
+                out.closed().await;
+                tokio::time::sleep(Duration::from_millis(300)).await;
+                set.store(true, Ordering::Relaxed);
+            })
+        });
+        let agent = Agent::new(lair, "m".into(), turn);
+        let session = agent.new_session(&json!({ "cwd": std::env::temp_dir() })).unwrap();
+        let params = json!({ "sessionId": session["sessionId"], "prompt": [{ "type": "text", "text": "go" }] });
+        let prompt = {
+            let (agent, params) = (agent.clone(), params.clone());
+            tokio::spawn(async move { agent.prompt(&params).await })
+        };
+        while agent.sessions.lock().unwrap().values().all(|s| s.cancel.is_none()) {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        agent.cancel(&params);
+        assert_eq!(prompt.await.unwrap().unwrap()["stopReason"], "cancelled");
+        assert!(over.load(Ordering::Relaxed), "the turn was still running");
     }
 
     /// Drives the whole protocol over a pipe with a scripted turn: initialize, a session, a prompt whose

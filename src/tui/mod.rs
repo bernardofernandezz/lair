@@ -41,6 +41,7 @@ use crate::models::AUTO;
 use crate::store::Settings;
 use crate::turn::{self, Out};
 
+use input::Shortcut;
 use state::{App, Mode, Overlay, TurnEffect, WarmStatus, filter_commands, filter_files, osc52_sequence};
 use theme::{ACCENT, ACCENT_SOFT, DANGER, MUTED, OK, WARN};
 
@@ -560,11 +561,22 @@ fn handle_term_event(
             }
             app.dirty = true;
         }
-        Event::Mouse(m) => match m.kind {
-            MouseEventKind::ScrollUp => app.scroll_up(3),
-            MouseEventKind::ScrollDown => app.scroll_down(3),
-            _ => {}
-        },
+        Event::Mouse(m) => {
+            let up = match m.kind {
+                MouseEventKind::ScrollUp => true,
+                MouseEventKind::ScrollDown => false,
+                _ => return,
+            };
+            // The wheel moves what is on top.
+            match app.overlay.as_mut().and_then(Overlay::scroll) {
+                Some(scroll) => {
+                    *scroll = if up { scroll.saturating_sub(3) } else { scroll.saturating_add(3) };
+                    app.dirty = true;
+                }
+                None if up => app.scroll_up(3),
+                None => app.scroll_down(3),
+            }
+        }
         Event::Key(key) => {
             // Ignore key release events on terminals with enhanced keyboard reporting.
             if key.kind == KeyEventKind::Release {
@@ -696,7 +708,7 @@ fn handle_key(
             return;
         }
         (KeyCode::Char('?'), false, false, _) if app.input.is_empty() => {
-            app.overlay = Some(Overlay::Help);
+            app.overlay = Some(Overlay::Help { scroll: 0 });
             app.dirty = true;
             return;
         }
@@ -713,7 +725,7 @@ fn handle_key(
             return;
         }
         (KeyCode::F(1), _, _, _) => {
-            app.overlay = Some(Overlay::Help);
+            app.overlay = Some(Overlay::Help { scroll: 0 });
             app.dirty = true;
             return;
         }
@@ -838,23 +850,22 @@ fn handle_key(
     // 5. Standard multi-line composer editing & submit
     match (key.code, ctrl, alt, shift) {
         (KeyCode::Enter, false, false, false) => {
+            // Read before the pastes expand: only what the user typed is a shortcut.
+            let shortcut = app.input.shortcut();
             let text = app.input.submit();
             let trimmed = text.trim();
             if trimmed.is_empty() {
                 app.dirty = true;
                 return;
             }
-            if trimmed.starts_with('/') {
-                execute_slash(trimmed, app, lair, turn_rx, bg_tx, warm_task, terminal);
-            } else if let Some(command) = trimmed.strip_prefix('!').map(str::trim).filter(|c| !c.is_empty()) {
-                run_shell(command.to_owned(), app, lair, bg_tx);
-            } else if let Some(line) = trimmed.strip_prefix('#').map(str::trim).filter(|l| !l.is_empty()) {
-                match crate::commands::remember(&lair.workspace, line) {
+            match shortcut {
+                Some(Shortcut::Command) => execute_slash(trimmed, app, lair, turn_rx, bg_tx, warm_task, terminal),
+                Some(Shortcut::Shell) => run_shell(trimmed[1..].trim().to_owned(), app, lair, bg_tx),
+                Some(Shortcut::Note) => match crate::commands::remember(&lair.workspace, trimmed[1..].trim()) {
                     Ok(path) => app.push_notice("#", format!("added to {}", theme::shorten_home(&path)), OK),
                     Err(e) => app.set_toast(format!("Could not write the instructions file: {e}"), DANGER),
-                }
-            } else {
-                submit_prompt(trimmed.to_owned(), app, lair, turn_rx);
+                },
+                None => submit_prompt(trimmed.to_owned(), app, lair, turn_rx),
             }
         }
         (KeyCode::Enter, _, true, _) | (KeyCode::Enter, _, _, true) | (KeyCode::Char('j'), true, false, _) => {
@@ -943,24 +954,25 @@ fn handle_overlay_key(
     }
 
     match app.overlay.clone() {
-        Some(Overlay::Status | Overlay::Help) => {
+        Some(Overlay::Status) => {
             if matches!(key.code, KeyCode::Enter | KeyCode::Char('q')) {
                 app.overlay = None;
                 app.dirty = true;
             }
         }
-        Some(Overlay::Prompt { scroll }) => {
+        Some(Overlay::Help { .. } | Overlay::Prompt { .. }) => {
             let page = app.last_viewport_h.max(1);
-            app.overlay = match key.code {
-                KeyCode::Up | KeyCode::Char('k') => Some(Overlay::Prompt { scroll: scroll.saturating_sub(1) }),
-                KeyCode::Down | KeyCode::Char('j') => Some(Overlay::Prompt { scroll: scroll + 1 }),
-                KeyCode::PageUp => Some(Overlay::Prompt { scroll: scroll.saturating_sub(page) }),
-                KeyCode::PageDown | KeyCode::Char(' ') => Some(Overlay::Prompt { scroll: scroll + page }),
-                KeyCode::Home => Some(Overlay::Prompt { scroll: 0 }),
-                KeyCode::End => Some(Overlay::Prompt { scroll: usize::MAX }),
-                KeyCode::Enter | KeyCode::Char('q') => None,
+            let Some(scroll) = app.overlay.as_mut().and_then(Overlay::scroll) else { return };
+            match key.code {
+                KeyCode::Up | KeyCode::Char('k') => *scroll = scroll.saturating_sub(1),
+                KeyCode::Down | KeyCode::Char('j') => *scroll = scroll.saturating_add(1),
+                KeyCode::PageUp => *scroll = scroll.saturating_sub(page),
+                KeyCode::PageDown | KeyCode::Char(' ') => *scroll = scroll.saturating_add(page),
+                KeyCode::Home => *scroll = 0,
+                KeyCode::End => *scroll = usize::MAX,
+                KeyCode::Enter | KeyCode::Char('q') => app.overlay = None,
                 _ => return,
-            };
+            }
             app.dirty = true;
         }
         Some(Overlay::Models { mut filter, mut selected }) => {
@@ -1338,7 +1350,7 @@ fn execute_slash(
             app.dirty = true;
         }
         "help" | "?" => {
-            app.overlay = Some(Overlay::Help);
+            app.overlay = Some(Overlay::Help { scroll: 0 });
             app.dirty = true;
         }
         "verify" => {
@@ -1553,5 +1565,37 @@ mod tests {
     fn effort_cycles_through_every_level() {
         let order = [Reasoning::Off, Reasoning::Light, Reasoning::Medium, Reasoning::Deep, Reasoning::Off];
         assert!(order.windows(2).all(|w| cycle_effort(w[0]) == w[1]));
+    }
+
+    /// What a paste and Enter do, through the same event handler the terminal feeds.
+    #[tokio::test]
+    async fn a_pasted_document_goes_to_the_model_and_a_typed_note_to_the_instructions() {
+        let lair = crate::server::tests::state(None).lair.clone();
+        let mut app = ui::tests::sample_app();
+        app.conv_id = None;
+        let (bg_tx, _bg_rx) = mpsc::unbounded_channel();
+        let (mut turn_rx, mut warm) = (None, None);
+        // A fixed viewport: the size of the test runner's terminal, if it has one, doesn't matter.
+        let options = ratatui::TerminalOptions { viewport: ratatui::Viewport::Fixed(Default::default()) };
+        let mut term = Terminal::with_options(CrosstermBackend::new(io::stdout()), options).unwrap();
+        let mut send = |app: &mut App, ev: Event| {
+            handle_term_event(ev, app, &lair, &mut turn_rx, &bg_tx, &mut warm, &mut term);
+            turn_rx.is_some()
+        };
+        let enter = || Event::Key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
+        let note = lair.workspace.join("AGENTS.md");
+
+        let pasted = "# Login bug\n\nUsers cannot log in.\n\n- step 1\n- step 2\nPlease fix it.";
+        send(&mut app, Event::Paste(pasted.into()));
+        assert!(send(&mut app, enter()), "a turn started");
+        let asked = app.blocks.iter().any(|b| matches!(&b.block, state::Block::User { content } if content == pasted));
+        assert!(asked && !note.exists(), "the model was asked, and no file was written");
+        app.cancel_active_turn();
+
+        for c in "# use pnpm".chars() {
+            send(&mut app, Event::Key(KeyEvent::new(KeyCode::Char(c), KeyModifiers::NONE)));
+        }
+        send(&mut app, enter());
+        assert!(std::fs::read_to_string(&note).unwrap().contains("use pnpm"));
     }
 }
