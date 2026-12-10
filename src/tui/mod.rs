@@ -1372,3 +1372,14 @@ fn execute_slash(
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn effort_cycles_through_every_level() {
+        let order = [Reasoning::Off, Reasoning::Light, Reasoning::Medium, Reasoning::Deep, Reasoning::Off];
+        assert!(order.windows(2).all(|w| cycle_effort(w[0]) == w[1]));
+    }
+}

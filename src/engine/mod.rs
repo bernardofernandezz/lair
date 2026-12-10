@@ -48,6 +48,13 @@ fn think_budget(reasoning: Reasoning, asked: Option<usize>, max_tokens: usize) -
     Some(asked.or(level).map_or(room, |b| b.min(room)))
 }
 
+/// Context kept for the answer: `max_tokens`, but never more than a quarter of it all. shortcut: a raw prompt
+/// is the client's exact text (maybe with fill-in-the-middle markers a cut would break), so it is not
+/// fitted and gets no more room than before.
+fn reserve(raw: bool, max_tokens: usize, n_ctx: usize) -> usize {
+    if raw { 1 } else { max_tokens.min(n_ctx / 4).max(1) }
+}
+
 /// The context a model gets when nothing says otherwise and memory is not measured (no GPU); also the
 /// least a GPU fit may shrink it to, so history trimmed for it always fits.
 pub const CTX_FLOOR: u32 = 8192;
@@ -491,9 +498,7 @@ impl Engine {
         let reasoning = if p.grammar.is_some() && p.grammar_triggers.is_empty() { Reasoning::Off } else { p.reasoning };
         let done = lock(&loaded).with_dependent_mut(|model, session| {
             let n_ctx = session.ctx.n_ctx() as usize;
-            // Room kept for the answer. shortcut: a raw prompt is the client's exact text (maybe with
-            // fill-in-the-middle markers a cut would break), so it is not fitted and gets no more room than before.
-            let reserve = if p.raw { 1 } else { p.max_tokens.min(n_ctx / 4).max(1) };
+            let reserve = reserve(p.raw, p.max_tokens, n_ctx);
             let room = n_ctx - reserve;
             let started = Instant::now();
             let vocab = model.vocab();
@@ -929,6 +934,14 @@ pub(crate) mod tests {
         assert_eq!(think_budget(Reasoning::Medium, None, 1000), Some(750));
         assert_eq!(think_budget(Reasoning::Deep, Some(9000), 1000), Some(750));
         assert_eq!(think_budget(Reasoning::Deep, None, usize::MAX), Some(usize::MAX / 4 * 3), "no overflow");
+    }
+
+    #[test]
+    fn the_answer_keeps_its_room_but_never_most_of_the_context() {
+        assert_eq!(reserve(false, 512, 4096), 512);
+        assert_eq!(reserve(false, 100_000, 4096), 1024);
+        assert_eq!(reserve(false, 0, 4096), 1);
+        assert_eq!(reserve(true, 512, 4096), 1, "a raw prompt keeps its old room");
     }
 
     #[test]

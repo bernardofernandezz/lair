@@ -356,7 +356,15 @@ mod tests {
         assert_eq!(r(json!({ "thinking": { "type": "enabled" } })), (Some(Reasoning::Deep), None));
         assert_eq!(r(json!({ "thinking": { "type": "enabled", "budget_tokens": 0 } })), (Some(Reasoning::Deep), None));
         assert_eq!(r(json!({ "thinking": { "type": "adaptive" } })), (None, None), "the server's default");
-        for (effort, level) in [("low", Reasoning::Light), ("medium", Reasoning::Medium), ("max", Reasoning::Deep)] {
+        let adaptive = json!({ "thinking": { "type": "adaptive", "budget_tokens": 1024 } });
+        assert_eq!(r(adaptive), (None, None), "a budget only with thinking enabled");
+        let levels = [
+            ("low", Reasoning::Light),
+            ("medium", Reasoning::Medium),
+            ("high", Reasoning::Deep),
+            ("max", Reasoning::Deep),
+        ];
+        for (effort, level) in levels {
             let adaptive = json!({ "thinking": { "type": "adaptive" }, "output_config": { "effort": effort } });
             assert_eq!(r(adaptive), (Some(level), None));
         }
