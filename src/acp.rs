@@ -499,11 +499,9 @@ mod tests {
         assert_eq!(u["title"], "Edit src/a.rs");
         assert_eq!(u["kind"], "edit");
         assert_eq!(u["status"], "pending");
-        assert_eq!(u["locations"][0]["path"], "/proj/src/a.rs");
-        assert_eq!(
-            u["content"][0],
-            json!({ "type": "diff", "path": "/proj/src/a.rs", "oldText": "old", "newText": "new" })
-        );
+        let path = cwd.join("src/a.rs");
+        assert_eq!(u["locations"][0]["path"], json!(path));
+        assert_eq!(u["content"][0], json!({ "type": "diff", "path": path, "oldText": "old", "newText": "new" }));
 
         let done = Out::ToolResult { id: "t1".into(), status: ToolStatus::Denied, output: "no".into() };
         let u = session_update(&done, cwd).unwrap();

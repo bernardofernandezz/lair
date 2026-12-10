@@ -912,7 +912,10 @@ mod tests {
         s.servers.insert("rust".into(), "off".into());
         assert_eq!(command_for(rust, &s), None);
         assert_eq!(command_for(rust, &Settings { off: true, ..Default::default() }), None);
-        assert_eq!(normal("file:///w/a%20b.rs"), uri_of(Path::new("/w/a b.rs")));
+        // An absolute path on this OS; `/w` is not one on Windows.
+        let uri = uri_of(&std::env::temp_dir().join("a b.rs"));
+        assert!(uri.ends_with("/a%20b.rs"), "{uri}");
+        assert_eq!(normal(&uri.replace("%20", " ")), uri);
     }
 
     /// A real server, when one is installed: clangd, rust-analyzer or typescript-language-server.

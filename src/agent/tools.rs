@@ -745,9 +745,12 @@ pub(crate) async fn syntax_check(path: &Path) -> Option<String> {
         "rb" => ("ruby", &["-c"]),
         _ => return None,
     };
+    // canonicalize gives Windows verbatim paths (`\\?\C:\…`) that node and others cannot open.
+    let shown = path.to_string_lossy();
+    let plain = shown.strip_prefix(r"\\?\").filter(|p| !p.starts_with("UNC")).unwrap_or(&shown);
     let out = tokio::process::Command::new(program)
         .args(args)
-        .arg(path)
+        .arg(plain)
         .stdin(Stdio::null())
         .env("PYTHONDONTWRITEBYTECODE", "1")
         .output();

@@ -146,7 +146,8 @@ fn inside(ws: &Path, path: &str) -> Option<String> {
     let full = if path.is_absolute() { path.to_path_buf() } else { ws.join(path) };
     let full = full.canonicalize().ok()?;
     let rel = full.strip_prefix(&ws).ok()?;
-    full.is_file().then(|| rel.to_string_lossy().into_owned())
+    // `/` on every OS, so the model sees one spelling of a path.
+    full.is_file().then(|| rel.to_string_lossy().replace('\\', "/"))
 }
 
 #[cfg(test)]
