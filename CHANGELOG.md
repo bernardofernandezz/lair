@@ -32,6 +32,14 @@
 - Removed the unmaintained macOS, Windows and Linux tray helpers; `lair app`, the PWA and `lair service` are the desktop story.
 - The landing page is published to GitHub Pages at https://bernardofernandezz.github.io/lair/ in the same 13 languages, each at its own URL with hreflang, canonical links and right-to-left Arabic, plus a hint when the browser prefers another language.
 
+### Thinking budget
+
+- A `medium` reasoning level (~2048 thinking tokens) between `low` and `high`, in `--reasoning`, `reasoning_effort`, Ollama's `think`, the TUI's `/effort` and the web UI. Older peers read `medium` as `high`.
+- Thinking never takes more than 3/4 of `max_tokens`, so a reasoning model always leaves room for an answer instead of ending mid-thought.
+- Anthropic `/v1/messages` honors `thinking.budget_tokens`; `adaptive` thinking follows `output_config.effort`, else `--reasoning`.
+- A prompt too long for the context is fitted instead of refused: old tool results are shortened, then old messages dropped (with a note to the model), then the middle of the longest message cut; the system prompt stays whole. Up to `max_tokens` (at most a quarter of the context) is kept for the answer. The cut moves in quarter-context steps, so clients that resend the whole history keep reusing the cached prefix.
+- Anthropic usage no longer counts cache reads twice: `input_tokens` leaves out `cache_read_input_tokens`.
+
 ## 1.0.0
 
 First major release. lair now reads your hardware, picks and tunes the right GGUF models automatically, shares them across your Tailscale machines, speaks OpenAI, Ollama, and Anthropic APIs on one port, runs an OS-sandboxed MCP-capable agent with local semantic memory, and integrates smoothly into desktop workflows.

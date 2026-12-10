@@ -78,7 +78,12 @@ pub struct SlashCommand {
 
 pub static COMMANDS: &[SlashCommand] = &[
     SlashCommand { name: "model", aliases: &["m"], args: "[name|auto]", desc: "Switch local or peer model" },
-    SlashCommand { name: "effort", aliases: &["reasoning"], args: "[none|low|high]", desc: "Set reasoning effort" },
+    SlashCommand {
+        name: "effort",
+        aliases: &["reasoning"],
+        args: "[none|low|medium|high]",
+        desc: "Set reasoning effort",
+    },
     SlashCommand { name: "mode", aliases: &[], args: "[agent|auto|chat]", desc: "Switch interaction mode" },
     SlashCommand { name: "new", aliases: &["clear", "reset"], args: "", desc: "Start a new conversation" },
     SlashCommand { name: "resume", aliases: &["history"], args: "", desc: "Browse & resume saved chats" },

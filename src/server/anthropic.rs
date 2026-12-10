@@ -123,8 +123,9 @@ fn stop_reason(f: Finish) -> &'static str {
     }
 }
 
+/// Anthropic's `input_tokens` leaves out the cache reads, unlike OpenAI's `prompt_tokens`.
 fn usage(d: &Done) -> Value {
-    json!({ "input_tokens": d.prompt_tokens, "output_tokens": d.completion_tokens,
+    json!({ "input_tokens": d.prompt_tokens.saturating_sub(d.cached_tokens), "output_tokens": d.completion_tokens,
             "cache_read_input_tokens": d.cached_tokens })
 }
 
@@ -137,6 +138,7 @@ fn request(req: &Value) -> Result<Request, String> {
     // Tools made for Claude name Claude models; those mean "pick for me" here.
     let model = req["model"].as_str().filter(|m| !m.starts_with("claude-")).unwrap_or(AUTO).to_owned();
     let number = |key: &str| req[key].as_f64();
+    let thinking = &req["thinking"];
     Ok(Request {
         model: Some(model),
         convo: convo(&req["system"], msgs)?,
@@ -149,12 +151,18 @@ fn request(req: &Value) -> Result<Request, String> {
             max_tokens: req["max_tokens"].as_u64().and_then(|v| usize::try_from(v).ok()),
             ..Default::default()
         },
-        // shortcut: `budget_tokens` is not read; thinking is on or off.
-        reasoning: match req["thinking"]["type"].as_str() {
-            Some("enabled" | "adaptive") => Some(Reasoning::Deep),
-            Some("disabled") => Some(Reasoning::Off),
+        // Adaptive thinking leaves the level to `output_config.effort`, else to the server.
+        reasoning: match (thinking["type"].as_str(), req["output_config"]["effort"].as_str()) {
+            (Some("enabled"), _) | (Some("adaptive"), Some("high" | "max")) => Some(Reasoning::Deep),
+            (Some("adaptive"), Some("medium")) => Some(Reasoning::Medium),
+            (Some("adaptive"), Some("low")) => Some(Reasoning::Light),
+            (Some("disabled"), _) => Some(Reasoning::Off),
             _ => None,
         },
+        think_budget: thinking["budget_tokens"]
+            .as_u64()
+            .filter(|&b| b > 0 && thinking["type"] == "enabled")
+            .and_then(|b| usize::try_from(b).ok()),
         stop: stops(serde_json::from_value(req["stop_sequences"].clone()).ok()),
         ..Default::default()
     })
@@ -336,6 +344,35 @@ mod tests {
     }
 
     #[test]
+    fn thinking_picks_the_level_and_budget() {
+        let r = |extra: Value| {
+            let mut req = json!({ "messages": [{ "role": "user", "content": "hi" }] });
+            req.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
+            let r = request(&req).unwrap();
+            (r.reasoning, r.think_budget)
+        };
+        let enabled = json!({ "thinking": { "type": "enabled", "budget_tokens": 1024 } });
+        assert_eq!(r(enabled), (Some(Reasoning::Deep), Some(1024)));
+        assert_eq!(r(json!({ "thinking": { "type": "enabled" } })), (Some(Reasoning::Deep), None));
+        assert_eq!(r(json!({ "thinking": { "type": "enabled", "budget_tokens": 0 } })), (Some(Reasoning::Deep), None));
+        assert_eq!(r(json!({ "thinking": { "type": "adaptive" } })), (None, None), "the server's default");
+        let adaptive = json!({ "thinking": { "type": "adaptive", "budget_tokens": 1024 } });
+        assert_eq!(r(adaptive), (None, None), "a budget only with thinking enabled");
+        let levels = [
+            ("low", Reasoning::Light),
+            ("medium", Reasoning::Medium),
+            ("high", Reasoning::Deep),
+            ("max", Reasoning::Deep),
+        ];
+        for (effort, level) in levels {
+            let adaptive = json!({ "thinking": { "type": "adaptive" }, "output_config": { "effort": effort } });
+            assert_eq!(r(adaptive), (Some(level), None));
+        }
+        assert_eq!(r(json!({ "thinking": { "type": "disabled" } })), (Some(Reasoning::Off), None));
+        assert_eq!(r(json!({})), (None, None));
+    }
+
+    #[test]
     fn tools_and_tool_choice_are_translated() {
         let t =
             tools(&json!([{ "name": "ls", "description": "List.", "input_schema": { "type": "object" } }])).unwrap();
@@ -344,6 +381,12 @@ mod tests {
         assert_eq!(tool_choice(&json!({ "type": "any" })), ToolChoice::Required);
         assert_eq!(tool_choice(&json!({ "type": "tool", "name": "ls" })), ToolChoice::Named("ls".into()));
         assert_eq!(tool_choice(&Value::Null), ToolChoice::Auto);
+    }
+
+    #[test]
+    fn cached_tokens_are_not_counted_twice() {
+        let u = usage(&Done { prompt_tokens: 100, cached_tokens: 80, completion_tokens: 5, ..Default::default() });
+        assert_eq!((u["input_tokens"].as_u64(), u["cache_read_input_tokens"].as_u64()), (Some(20), Some(80)));
     }
 
     #[test]
