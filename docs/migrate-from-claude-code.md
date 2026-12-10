@@ -27,13 +27,13 @@ Codex users: `lair import codex` brings `~/.codex/AGENTS.md` and the `[mcp_serve
 
 The project's own `CLAUDE.md` needed no import: lair's agent already reads the first of `AGENTS.md`, `LAIR.md`, `CLAUDE.md` or `.github/copilot-instructions.md` it finds in the working folder.
 
-**Why read in place?** It keeps one source of truth. Importing only records that lair should read those folders (in `<data>/imports.json`). MCP servers are the exception because lair starts the servers listed in its own `mcp.json`; `${VAR}` and `${VAR:-default}` in an imported server's command, args and env are filled from your environment when it starts, so keys stay out of the file.
+**Why read in place?** It keeps one source of truth. Importing only records that lair should read those folders (in `<data>/imports.json`). MCP servers are the exception because lair starts the servers listed in its own `mcp.json` (made readable by your user only, since servers often carry tokens); `${VAR}` and `${VAR:-default}` in an imported server's command, args and env are filled from your environment when it starts, so keys stay out of the file.
 
 **Not imported:** remote (`http`/`sse`) MCP servers (lair runs local command servers), `permissions` and `allowedTools` (lair asks before every tool that changes something and remembers "always" per chat), `!`command`` and `@file` lines inside command files, and output styles.
 
 ## Slash commands
 
-A command is a Markdown file; its name is the file name (`review.md` is `/review`; subfolders only group them). Optional frontmatter gives `description` and `argument-hint`. In the body, `$ARGUMENTS` is everything after the name and `$1` … `$9` the single words; when the body has neither, the arguments are added at the end. Commands work the same in the TUI, the desktop app and `lair chat -p "/review 42"`.
+A command is a Markdown file; its name is the file name (`review.md` is `/review`; subfolders only group them). Optional frontmatter gives `description` and `argument-hint`. In the body, `$ARGUMENTS` is everything after the name and `$1` … `$9` the single words (a `$5` you type yourself stays as it is); when the body has neither, the arguments are added at the end. Commands work the same in the TUI, the desktop app and `lair chat -p "/review 42"`.
 
 lair also reads its own: `<data>/commands/` for every project, and `.lair/commands/` in a project. A project's command replaces a user command with the same name.
 
@@ -66,6 +66,8 @@ lair runs Claude Code hooks unchanged: the same settings format, the same events
 - Hooks of one event run one after another, in file order; Claude Code runs them in parallel.
 
 **Project hooks need trust.** A project's `.lair/hooks.json` and `.claude/settings*.json` hooks run commands from a folder that may be someone else's clone, so they stay off until you trust the project: `lair hooks --trust` in it, or `lair import claude-code --yes` from inside it, which trusts it when it has hooks and says so in the dry run.
+
+Trust covers the hooks as they are at that moment. When a project's hooks change (a `git pull`, another branch, or the agent editing the file), they stop running, the chat says so, and `lair hooks` lists them so you can read them and trust them again. Other changes in `.claude/settings*.json`, such as a saved permission, don't matter. lair compares the hook definitions only: a script that a hook runs, like `./scripts/guard.sh`, can change without a question.
 
 ## Shortcuts you already know (TUI)
 

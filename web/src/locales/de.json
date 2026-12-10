@@ -684,7 +684,7 @@
     "base": "Basis-URL",
     "baseHint": "Leer nimmt die des Anbieters. Jedes OpenAI-kompatible /v1 funktioniert.",
     "key": "API-Schlüssel",
-    "keyHint": "Geht nur an diesen Anbieter und wird nie wieder angezeigt. Leer nimmt {env}.",
+    "keyHint": "Geht nur an diesen Anbieter und wird nie wieder angezeigt. Leer nimmt {env}, außer bei eigener Basis-URL.",
     "keySet": "Schlüssel gespeichert",
     "keyEnv": "Schlüssel aus {env}",
     "models": "Modelle",

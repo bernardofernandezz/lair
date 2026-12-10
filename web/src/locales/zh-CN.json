@@ -669,7 +669,7 @@
     "base": "基础 URL",
     "baseHint": "留空则使用提供商自己的。任何 OpenAI 兼容的 /v1 都可以。",
     "key": "API 密钥",
-    "keyHint": "只发送给此提供商，不会再次显示。留空则使用 {env}。",
+    "keyHint": "只发送给此提供商，不会再次显示。留空则使用 {env}，除非设置了基础 URL。",
     "keySet": "密钥已保存",
     "keyEnv": "密钥来自 {env}",
     "models": "模型",

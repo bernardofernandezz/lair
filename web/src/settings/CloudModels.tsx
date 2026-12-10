@@ -5,7 +5,7 @@ import { fmt, messages } from "../i18n";
 const T = messages("cloud");
 
 const KINDS: ProviderKind[] = ["anthropic", "openai", "gemini"];
-/** Where a provider's key comes from when none is saved, as the server reads it. */
+/** Where a provider's key comes from when none is saved, as the server reads it; a base URL of its own gets none. */
 const ENV: Record<ProviderKind, string> = { anthropic: "ANTHROPIC_API_KEY", openai: "OPENAI_API_KEY", gemini: "GEMINI_API_KEY" };
 
 type Props = { st: Settings; save: (change: Config, what: string) => Promise<void> };
@@ -31,7 +31,7 @@ export function CloudModels({ st, save }: Props) {
               <span className="skill-desc">{cloud.filter((m) => m.node === p.name).map((m) => m.id).join(", ")}</span>
               <span className="tag">{p.kind}</span>
               {p.base && <span className="tag">{p.base}</span>}
-              <span className={`tag${p.key ? " is-on" : ""}`}>{p.key ? T.keySet : fmt(T.keyEnv, { env: ENV[p.kind] })}</span>
+              {(p.key || !p.base) && <span className={`tag${p.key ? " is-on" : ""}`}>{p.key ? T.keySet : fmt(T.keyEnv, { env: ENV[p.kind] })}</span>}
             </div>
             <div className="skill-actions">
               <button className="ghost" onClick={() => save({ providers: providers.filter((o) => o.name !== p.name) }, T.removed)}>

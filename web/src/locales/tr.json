@@ -684,7 +684,7 @@
     "base": "Temel URL",
     "baseHint": "Boşsa sağlayıcının kendi adresi kullanılır. OpenAI uyumlu her /v1 çalışır.",
     "key": "API anahtarı",
-    "keyHint": "Yalnızca bu sağlayıcıya gönderilir ve bir daha gösterilmez. Boşsa {env} kullanılır.",
+    "keyHint": "Yalnızca bu sağlayıcıya gönderilir ve bir daha gösterilmez. Boşsa {env} kullanılır; temel URL girdiyseniz kullanılmaz.",
     "keySet": "anahtar kayıtlı",
     "keyEnv": "anahtar {env} içinden",
     "models": "Modeller",

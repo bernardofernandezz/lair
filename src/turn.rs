@@ -257,6 +257,10 @@ async fn run_inner(lair: &Lair, conv: &str, mut input: Input, out: &mpsc::Unboun
         }
     }
     let model = choose_model(lair, c.model.as_deref(), !images.is_empty(), out)?;
+    // The event every surface shows as a note.
+    if let Some(why) = crate::import::changed_hooks(&workspace) {
+        let _ = out.send(Out::Routed { id: model.clone(), why: why.into() });
+    }
     let question = Message {
         role: "user".into(),
         content: input.content.clone(),

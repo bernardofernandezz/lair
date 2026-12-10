@@ -78,6 +78,12 @@ fn read(path: &Path) -> Settings {
     std::fs::read_to_string(path).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default()
 }
 
+/// The `hooks` section of a settings file as it is written; `null` without one.
+pub fn section(path: &Path) -> Value {
+    let file = std::fs::read_to_string(path).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok());
+    file.and_then(|f| f.get("hooks").cloned()).unwrap_or_default()
+}
+
 /// One line per hook in a settings file, for listings: `PreToolUse [Bash] → ./check.sh`.
 pub fn describe(path: &Path) -> Vec<String> {
     let mut events: Vec<(String, Vec<Group>)> = read(path).hooks.into_iter().collect();
@@ -256,12 +262,17 @@ async fn run(hook: &Hook, input: &Value, ws: &Path) -> Result<(Option<i32>, Stri
         .stderr(Stdio::piped())
         .kill_on_drop(true);
     let mut child = cmd.spawn().map_err(|e| format!("couldn't start: {e}"))?;
-    if let Some(mut stdin) = child.stdin.take() {
-        // A hook that doesn't read its input closes the pipe early; that's fine.
-        let _ = stdin.write_all(input.to_string().as_bytes()).await;
-    }
+    let (stdin, input) = (child.stdin.take(), input.to_string());
+    // Written while the output is read: a hook that echoes a long input would otherwise wait for lair to read
+    // it, and lair for the hook. Dropping stdin at the end is the hook's end of file.
+    let write = async move {
+        if let Some(mut stdin) = stdin {
+            // A hook that doesn't read its input closes the pipe early; that's fine.
+            let _ = stdin.write_all(input.as_bytes()).await;
+        }
+    };
     let limit = hook.timeout.filter(|t| *t > 0.0).map_or(DEFAULT_TIMEOUT, Duration::from_secs_f64);
-    match tokio::time::timeout(limit, child.wait_with_output()).await {
+    match tokio::time::timeout(limit, async { tokio::join!(write, child.wait_with_output()).1 }).await {
         Ok(Ok(out)) => Ok((
             out.status.code(),
             String::from_utf8_lossy(&out.stdout).into_owned(),
@@ -405,5 +416,22 @@ mod tests {
         let slow = Hooks { groups: vec![(PRE_TOOL_USE.into(), slow)], workspace: dir.clone() };
         assert_eq!(slow.pre_tool("c", "read_file", &json!({})).await, Outcome::default());
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn the_timeout_covers_a_long_input_and_echoing_it_works() {
+        let input = json!({ "prompt": "x".repeat(300_000) });
+        let hook =
+            |command: &str, timeout| Hook { kind: "command".into(), command: command.into(), timeout: Some(timeout) };
+        let started = std::time::Instant::now();
+        let ws = std::env::temp_dir();
+        let test = async {
+            let (code, out, _) = run(&hook("cat", 10.0), &input, &ws).await.unwrap();
+            assert_eq!((code, out), (Some(0), input.to_string()));
+            assert!(run(&hook("sleep 30", 0.2), &input, &ws).await.unwrap_err().contains("timed out"));
+        };
+        tokio::time::timeout(Duration::from_secs(20), test).await.expect("the hook hung");
+        assert!(started.elapsed() < Duration::from_secs(15));
     }
 }
