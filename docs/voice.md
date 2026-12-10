@@ -15,7 +15,7 @@ Both are Apache-2.0. Any GGUF whose projector hears and doesn't see is used to t
 
 ## Push-to-talk
 
-Click the microphone button next to the composer, talk, click again. Or hold **Space** while no text field or button has focus. The transcript lands in the composer for you to check; turn on **Send push-to-talk messages right away** to skip that.
+Click the microphone button next to the composer, talk, click again. Or hold **Space** while no text field or button has focus. The transcript lands in the composer, after anything you already typed, for you to check; turn on **Send push-to-talk messages right away** to skip that.
 
 ## Voice mode
 
@@ -40,6 +40,7 @@ The language you are expected to speak, and the one lair answers in, is the app'
 
 Off by default. Turn on **Approve tool calls by voice** and, when the agent asks, lair says what it wants to do and listens for *yes*, *no* or *always* (also *sim/não/sempre*, *sí/siempre*, *oui/non/toujours* and the other app languages).
 
+- Only an answer that says yes and nothing else approves ("Yes, please", "Ok, go ahead"). A refusal ("Do not run it"), a question or a yes among other words never does.
 - An unclear answer is asked again once, then left to the card on screen. Silence never approves.
 - `delete_file`, `run_command` and MCP tools can be allowed only once by voice; *always* needs a click.
 - The card on screen keeps working the whole time.

@@ -84,6 +84,28 @@ test("spoken answers to an approval are read in Portuguese, English and more, an
   expect(parseDecision("")).toBeNull();
 });
 
+test("only an utterance that says nothing but yes approves", () => {
+  const said = (lang: string, ...texts: string[]) => texts.map((t) => parseDecision(t, lang));
+  const refusals = ["Do not run it.", "Do not do it.", "Don't run it", "Never run it", "Never do it", "Please do not allow", "Wait, not ok"];
+  expect(said("en", ...refusals)).toEqual(refusals.map(() => "no"));
+  expect(said("en", "I'm not sure", "Not yet, ok?", "OK?", "yes, but not that one", "not always", "thank you", "I said yes before")).toEqual(Array(7).fill(null));
+  expect(said("en", "Yes. Do it.", "Okay, go ahead, please")).toEqual(["yes", "yes"]);
+  // A yes inside another word, and words that are a yes only in another language.
+  expect(said("ru", "Когда это", "Куда", "да нет")).toEqual([null, null, null]);
+  expect(said("ru", "Никогда", "Нет", "Да", "Да, пожалуйста", "Всегда")).toEqual(["no", "no", "yes", "yes", "always"]);
+  expect(said("pt-BR", "Sai da pasta", "Já chega", "Espera, já volto", "Já")).toEqual([null, null, null, null]);
+  expect(said("es", "Ya", "Ya basta", "Sí")).toEqual([null, null, "yes"]);
+  expect(said("de", "Ja, bitte", "Nein")).toEqual(["yes", "no"]);
+  expect(said("fr", "D'accord", "Oui, s'il vous plaît", "Jamais")).toEqual(["yes", "yes", "no"]);
+  expect(said("id", "Ya", "Jangan")).toEqual(["yes", "no"]);
+  expect(said("tr", "Evet", "Hayır", "HAYIR", "Her zaman")).toEqual(["yes", "no", "no", "always"]);
+  expect(said("hi", "जी हाँ", "नहीं", "यहाँ")).toEqual(["yes", "no", null]);
+  expect(said("ar", "نعم", "لا", "دائمًا")).toEqual(["yes", "no", "always"]);
+  expect(said("ja", "はい、お願いします", "いいえ", "はいじゃない")).toEqual(["yes", "no", null]);
+  expect(said("ko", "네", "아니요", "네가 뭔데")).toEqual(["yes", "no", null]);
+  expect(said("zh-CN", "是的", "不可以", "是不是", "好像不对", "是吗")).toEqual(["yes", "no", null, null, null]);
+});
+
 test("voice never grants always for a risky tool, and silence never approves", () => {
   expect(approval("read_file", "always")).toEqual({ allow: true, always: true });
   expect(approval("delete_file", "always")).toBeNull();

@@ -74,6 +74,8 @@ export function Voice(props: Props) {
   busyRef.current = busy;
 
   const mic = useRef<Mic | null>(null);
+  const opening = useRef(false);
+  const alive = useRef(true);
   const heard = useRef<Float32Array[]>([]);
   const ep = useRef(new Endpointer());
   const player = useRef(new Player());
@@ -87,13 +89,14 @@ export function Voice(props: Props) {
 
   const refresh = () => api.voice().then(setStatus, () => {});
   useEffect(() => void refresh(), [api]);
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
       mic.current?.close();
       player.current.stop();
-    },
-    [],
-  );
+    };
+  }, []);
 
   const ready = async () => {
     const s = await api.voice().catch(() => status);
@@ -103,7 +106,28 @@ export function Voice(props: Props) {
     return false;
   };
 
-  const micFailed = (e: unknown) => setError(e instanceof MicError ? T[e.reason] : (e as Error).message);
+  /** Opens the microphone; false when it can't or needn't. A permission prompt can keep it opening for long: a
+   *  second start meanwhile must not open another, and one that opens after the chat is gone closes at once. */
+  async function openMic(onSamples: (s: Float32Array) => void): Promise<boolean> {
+    if (opening.current || mic.current) return false;
+    opening.current = true;
+    setError(null);
+    try {
+      if (!(await ready()) || !alive.current) return false;
+      const opened = await Mic.open(onSamples);
+      if (!alive.current) {
+        opened.close();
+        return false;
+      }
+      mic.current = opened;
+      return true;
+    } catch (e) {
+      setError(e instanceof MicError ? T[e.reason] : (e as Error).message);
+      return false;
+    } finally {
+      opening.current = false;
+    }
+  }
 
   async function transcribe(pcm: Float32Array): Promise<string> {
     try {
@@ -187,6 +211,11 @@ export function Voice(props: Props) {
     },
     end() {
       if (!hf.current) return;
+      // A turn stopped while it asked: nothing waits for the answer any more.
+      if (pending.current) {
+        pending.current = null;
+        dispatch({ type: "answered" });
+      }
       chunker.current.flush().forEach(say);
       chunker.current = new Chunker();
       ended.current = true;
@@ -196,7 +225,7 @@ export function Voice(props: Props) {
 
   /** An approval answered by voice, within the rules in `decide.ts`; doubt re-asks once, then defers to the card. */
   function decide(call: ToolCall, text: string) {
-    const d = parseDecision(text);
+    const d = parseDecision(text, live.current.lang);
     const a = approval(call.name, d);
     if (a) {
       pending.current = null;
@@ -213,8 +242,15 @@ export function Voice(props: Props) {
 
   async function utterance(pcm: Float32Array) {
     dispatch({ type: "heard" });
-    const text = await transcribe(pcm);
     const call = pending.current;
+    const text = await transcribe(pcm);
+    if (!alive.current || !hf.current) return;
+    if (pending.current !== call) {
+      // Answered on screen meanwhile: these words were not about whatever is asked now.
+      dispatch({ type: "transcript", sent: busyRef.current });
+      if (pending.current) dispatch({ type: "ask" });
+      return;
+    }
     if (call) {
       const done = text ? decide(call, text) : false;
       dispatch({ type: "transcript", sent: done });
@@ -247,8 +283,8 @@ export function Voice(props: Props) {
   }
 
   async function toggleHandsFree() {
-    setError(null);
     if (hf.current) {
+      setError(null);
       hf.current = false;
       setHandsFree(false);
       props.onHandsFree(false);
@@ -258,13 +294,8 @@ export function Voice(props: Props) {
       pending.current = null;
       return dispatch({ type: "close" });
     }
-    if (mic.current || !(await ready())) return;
-    try {
-      ep.current.reset();
-      mic.current = await Mic.open(hear);
-    } catch (e) {
-      return micFailed(e);
-    }
+    ep.current.reset();
+    if (!(await openMic(hear))) return;
     hf.current = true;
     ended.current = !busyRef.current;
     setHandsFree(true);
@@ -276,18 +307,13 @@ export function Voice(props: Props) {
   const held = useRef(false);
 
   async function pressStart(byKey = false) {
-    if (hf.current || mic.current) return;
-    setError(null);
-    if (!(await ready())) return;
-    heard.current = [];
-    try {
-      mic.current = await Mic.open((s) => {
-        heard.current.push(s);
-        live.current.signal.current.listen = Math.min(1, rms(s) * 12);
-      });
-    } catch (e) {
-      return micFailed(e);
-    }
+    const samples: Float32Array[] = [];
+    const opened = await openMic((s) => {
+      samples.push(s);
+      live.current.signal.current.listen = Math.min(1, rms(s) * 12);
+    });
+    if (!opened) return;
+    heard.current = samples;
     dispatch({ type: "listen" });
     if (byKey && !held.current) void pressEnd();
   }
@@ -309,20 +335,29 @@ export function Voice(props: Props) {
   useEffect(() => {
     const down = (e: KeyboardEvent) => {
       if (e.code !== "Space" || e.repeat || takesSpace(e.target) || hf.current) return;
+      // Clicking a dialog's text leaves the focus on nothing that takes Space; the chat behind it must not listen.
+      if (document.querySelector("dialog[open]")) return;
       e.preventDefault();
       held.current = true;
       void pressStart(true);
     };
-    const up = (e: KeyboardEvent) => {
-      if (e.code !== "Space" || !held.current) return;
+    const release = () => {
+      if (!held.current) return;
       held.current = false;
       void pressEnd();
     };
+    const up = (e: KeyboardEvent) => e.code === "Space" && release();
+    const hidden = () => document.visibilityState === "hidden" && release();
     window.addEventListener("keydown", down);
     window.addEventListener("keyup", up);
+    // Another window takes the key-up with the focus.
+    window.addEventListener("blur", release);
+    document.addEventListener("visibilitychange", hidden);
     return () => {
       window.removeEventListener("keydown", down);
       window.removeEventListener("keyup", up);
+      window.removeEventListener("blur", release);
+      document.removeEventListener("visibilitychange", hidden);
     };
   });
 
