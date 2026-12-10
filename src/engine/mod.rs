@@ -752,6 +752,8 @@ fn scan(backend: &LlamaBackend, paths: &[PathBuf], known: &[ModelInfo]) -> Vec<M
             eprintln!("reading {}: {e}", p.display());
         }
     }
+    // An earlier lair could download one as the model; hidden, the next start picks a real one.
+    files.retain(|p| !gguf::is_side_file(&file_name(p)));
     files.sort();
     let (projectors, files): (Vec<_>, Vec<_>) = files.into_iter().partition(|p| gguf::is_mmproj(&file_name(p)));
     let gguf_models = files.into_iter().map(|path| Candidate { path, id: None, mmproj: None, from_ollama: false });
