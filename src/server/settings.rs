@@ -45,7 +45,10 @@ async fn read(State(s): S) -> ApiResult<Json<Value>> {
     })))
 }
 
-const LOCAL_ONLY: &[&str] = &["acceptRemoteTasks", "sandbox", "verify", "lsp", "providers", "trustTailnet"];
+/// `searxng` and `skillsIndex` stay out: each web search and skill install waits for the user's word, and
+/// the app saves them from a phone too.
+const LOCAL_ONLY: &[&str] =
+    &["acceptRemoteTasks", "sandbox", "verify", "lsp", "providers", "router", "frontier", "offline", "trustTailnet"];
 
 /// Changes some of what the UI saved; see [`crate::lair::Lair::save`].
 async fn write(
@@ -152,6 +155,15 @@ mod tests {
             let (status, _) = call_from(&s, "PATCH", Some(json!({ *key: null })), [10, 0, 0, 2]).await;
             assert_eq!(status, StatusCode::FORBIDDEN, "{key}");
         }
+        let cloud = [json!({ "offline": false }), json!({ "router": "hybrid", "frontier": "x@y" })];
+        for change in cloud {
+            let (status, _) = call_from(&s, "PATCH", Some(change.clone()), [10, 0, 0, 2]).await;
+            assert_eq!(status, StatusCode::FORBIDDEN, "{change}");
+            assert_eq!(call(&s, "PATCH", Some(change.clone())).await.0, StatusCode::NO_CONTENT, "{change}");
+        }
         assert_eq!(call(&s, "PATCH", Some(json!({ "verify": "true" }))).await.0, StatusCode::NO_CONTENT);
+        // The rest saves from the user's other devices.
+        let (status, _) = call_from(&s, "PATCH", Some(json!({ "searxng": "http://search:8888" })), [10, 0, 0, 2]).await;
+        assert_eq!(status, StatusCode::NO_CONTENT);
     }
 }
