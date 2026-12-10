@@ -23,6 +23,8 @@ pub struct Conversation {
     pub model: Option<String>,
     pub effort: Option<Reasoning>,
     pub agent: bool,
+    /// The folder the agent works in for this conversation (Code mode's project); `None`: the workspace.
+    pub workspace: Option<String>,
     pub created: i64,
     pub updated: i64,
 }
@@ -46,6 +48,12 @@ pub struct Message {
     pub tool: Option<ToolStep>,
     pub refs: Vec<Ref>,
     pub attachments: Vec<Attachment>,
+    /// A `summary` message (see `crate::compact`): the id of the last message it stands in for.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub covers: Option<i64>,
+    /// The final reply of an agent turn that acted: what it changed and ran (see `crate::agent::receipt`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub receipt: Option<crate::agent::receipt::Receipt>,
     pub created: i64,
 }
 
@@ -103,6 +111,9 @@ pub struct Settings {
     pub model: Option<String>,
     pub effort: Option<Reasoning>,
     pub agent: Option<bool>,
+    /// An absolute folder already checked by the caller; `""` goes back to the workspace.
+    #[serde(default)]
+    pub workspace: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -129,15 +140,27 @@ fn tick(db: &Connection) -> rusqlite::Result<i64> {
 /// The `config` row holding the settings the UI saved, as one JSON document.
 const CONFIG_KEY: &str = "runtime";
 
-/// Conversations made before attachments existed have no `attachments` column in `messages`.
+/// Columns `messages` gained after its first release: added to databases made before them.
 fn migrate(db: &Connection) {
+    for (column, kind) in [("attachments", "TEXT"), ("covers", "INTEGER"), ("receipt", "TEXT")] {
+        let has = db
+            .query_row("SELECT count(*) FROM pragma_table_info('messages') WHERE name = ?1", [column], |r| {
+                r.get::<_, i64>(0)
+            })
+            .unwrap_or(1);
+        if has == 0 {
+            db.execute_batch(&format!("ALTER TABLE messages ADD COLUMN {column} {kind}"))
+                .unwrap_or_else(|e| panic!("adding the {column} column: {e}"));
+        }
+    }
+    // Conversations from before Code mode opened any folder have no `workspace` column.
     let has = db
-        .query_row("SELECT count(*) FROM pragma_table_info('messages') WHERE name = 'attachments'", [], |r| {
+        .query_row("SELECT count(*) FROM pragma_table_info('conversations') WHERE name = 'workspace'", [], |r| {
             r.get::<_, i64>(0)
         })
         .unwrap_or(1);
     if has == 0 {
-        db.execute_batch("ALTER TABLE messages ADD COLUMN attachments TEXT").expect("adding the attachments column");
+        db.execute_batch("ALTER TABLE conversations ADD COLUMN workspace TEXT").expect("adding the workspace column");
     }
 }
 
@@ -164,6 +187,8 @@ CREATE TABLE IF NOT EXISTS messages (
     tool TEXT,
     refs TEXT,
     attachments TEXT,
+    covers INTEGER,
+    receipt TEXT,
     created INTEGER NOT NULL
 );
 CREATE TABLE IF NOT EXISTS config (
@@ -204,6 +229,16 @@ END;
 
 impl Store {
     pub fn open(path: &Path) -> Result<Self> {
+        // The settings hold API keys. SQLite gives the -wal and -shm files it makes the database's mode, but
+        // ones left from before may be wider. Failing here is not worth failing for: opening says what is wrong.
+        let _ = crate::util::keep_private(path);
+        for end in ["-wal", "-shm"] {
+            let mut side = path.as_os_str().to_owned();
+            side.push(end);
+            if Path::new(&side).exists() {
+                let _ = crate::util::keep_private(Path::new(&side));
+            }
+        }
         let db = Connection::open(path).with_context(|| format!("opening {}", path.display()))?;
         db.execute_batch(SCHEMA)?;
         migrate(&db);
@@ -256,8 +291,17 @@ impl Store {
         let id: String = db.query_row("SELECT lower(hex(randomblob(8)))", [], |r| r.get(0))?;
         let t = tick(&db)?;
         db.execute(
-            "INSERT INTO conversations (id, title, model, effort, agent, created, updated) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?6)",
-            params![id, s.title.unwrap_or_default(), s.model, s.effort.map(|e| e.to_string()), s.agent.unwrap_or(false), t],
+            "INSERT INTO conversations (id, title, model, effort, agent, workspace, created, updated)
+             VALUES (?1, ?2, ?3, ?4, ?5, nullif(?6, ''), ?7, ?7)",
+            params![
+                id,
+                s.title.unwrap_or_default(),
+                s.model,
+                s.effort.map(|e| e.to_string()),
+                s.agent.unwrap_or(false),
+                s.workspace,
+                t
+            ],
         )?;
         Ok(db.query_row("SELECT * FROM conversations WHERE id = ?1", [&id], conversation)?)
     }
@@ -279,7 +323,7 @@ impl Store {
         Ok(self
             .messages(id)?
             .iter()
-            .filter(|m| m.role != "tool")
+            .filter(|m| m.role == "user" || m.role == "assistant")
             .map(|m| format!("{}: {}\n", if m.role == "user" { "User" } else { "Assistant" }, m.content))
             .collect())
     }
@@ -289,8 +333,9 @@ impl Store {
         let db = self.db.lock().unwrap();
         db.execute(
             "UPDATE conversations SET title = coalesce(?2, title), model = coalesce(?3, model),
-             effort = coalesce(?4, effort), agent = coalesce(?5, agent) WHERE id = ?1",
-            params![id, s.title, s.model, s.effort.map(|e| e.to_string()), s.agent],
+             effort = coalesce(?4, effort), agent = coalesce(?5, agent),
+             workspace = CASE WHEN ?6 IS NULL THEN workspace ELSE nullif(?6, '') END WHERE id = ?1",
+            params![id, s.title, s.model, s.effort.map(|e| e.to_string()), s.agent, s.workspace],
         )?;
         Ok(db.query_row("SELECT * FROM conversations WHERE id = ?1", [id], conversation).optional()?)
     }
@@ -307,10 +352,11 @@ impl Store {
         let tool = m.tool.as_ref().map(serde_json::to_string).transpose()?;
         let refs = (!m.refs.is_empty()).then(|| serde_json::to_string(&m.refs)).transpose()?;
         let attachments = (!m.attachments.is_empty()).then(|| serde_json::to_string(&m.attachments)).transpose()?;
+        let receipt = m.receipt.as_ref().map(serde_json::to_string).transpose()?;
         db.execute(
-            "INSERT INTO messages (conv, role, content, reasoning, skill, tool, refs, attachments, created)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
-            params![conv, m.role, m.content, m.reasoning, skill, tool, refs, attachments, t],
+            "INSERT INTO messages (conv, role, content, reasoning, skill, tool, refs, attachments, covers, receipt, created)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
+            params![conv, m.role, m.content, m.reasoning, skill, tool, refs, attachments, m.covers, receipt, t],
         )?;
         let id = db.last_insert_rowid();
         let title = if m.role == "user" { title_from(&m.content) } else { String::new() };
@@ -319,6 +365,13 @@ impl Store {
             params![conv, t, title],
         )?;
         Ok(id)
+    }
+
+    /// Keeps `receipt` with message `id`, the reply it is the receipt of.
+    pub fn set_receipt(&self, id: i64, receipt: &crate::agent::receipt::Receipt) -> Result<()> {
+        let json = serde_json::to_string(receipt)?;
+        self.db.lock().unwrap().execute("UPDATE messages SET receipt = ?2 WHERE id = ?1", params![id, json])?;
+        Ok(())
     }
 
     /// Chat messages saved after message `after`, oldest first: `(id, conversation, role, content)`.
@@ -380,6 +433,7 @@ fn conversation(r: &Row) -> rusqlite::Result<Conversation> {
         model: r.get("model")?,
         effort: r.get::<_, Option<String>>("effort")?.and_then(|e| e.parse().ok()),
         agent: r.get("agent")?,
+        workspace: r.get("workspace")?,
         created: r.get("created")?,
         updated: r.get("updated")?,
     })
@@ -398,6 +452,8 @@ fn message(r: &Row) -> rusqlite::Result<Message> {
         tool: json(r, "tool")?,
         refs: json(r, "refs")?.unwrap_or_default(),
         attachments: json(r, "attachments")?.unwrap_or_default(),
+        covers: r.get("covers")?,
+        receipt: json(r, "receipt")?,
         created: r.get("created")?,
     })
 }
@@ -433,6 +489,18 @@ mod tests {
     }
 
     #[test]
+    fn a_conversation_keeps_its_folder_until_cleared() {
+        let s = Store::memory();
+        let ws = |w: &str| Settings { workspace: Some(w.into()), ..Default::default() };
+        let c = s.create(ws("/src/app")).unwrap();
+        assert_eq!(c.workspace.as_deref(), Some("/src/app"));
+        let c = s.update(&c.id, Settings { title: Some("t".into()), ..Default::default() }).unwrap().unwrap();
+        assert_eq!(c.workspace.as_deref(), Some("/src/app"), "other settings leave it alone");
+        assert_eq!(s.update(&c.id, ws("")).unwrap().unwrap().workspace, None, "empty goes back to the workspace");
+        assert_eq!(s.create(Settings::default()).unwrap().workspace, None);
+    }
+
+    #[test]
     fn messages_round_trip_and_delete_cascades() {
         let s = Store::memory();
         let c = s.create(Settings::default()).unwrap();
@@ -453,6 +521,11 @@ mod tests {
         assert_eq!(msgs[0].refs[0].title, "Outra");
         assert_eq!(msgs[1].reasoning.as_deref(), Some("pensei"));
         assert_eq!(msgs[1].skill.as_ref().unwrap().id, "3d");
+
+        assert!(msgs[1].receipt.is_none());
+        let receipt = crate::agent::receipt::Receipt { why: "no check ran".into(), ..Default::default() };
+        s.set_receipt(msgs[1].id, &receipt).unwrap();
+        assert_eq!(s.messages(&c.id).unwrap()[1].receipt.as_ref(), Some(&receipt));
 
         assert!(s.delete(&c.id).unwrap());
         assert!(s.messages(&c.id).unwrap().is_empty());
@@ -506,5 +579,32 @@ mod tests {
 
         let old: Attachment = serde_json::from_str(r#"{"name":"a.pdf","path":"anexos/1a-a.pdf","chars":3}"#).unwrap();
         assert_eq!((old.id.as_str(), old.image), ("1a-a.pdf", false), "rows saved with a path still open");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn the_database_is_readable_by_its_user_only() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = std::env::temp_dir().join(format!("lair-store-{}", crate::util::random_id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let db = dir.join("lair.db");
+        let files = ["lair.db", "lair.db-wal", "lair.db-shm"].map(|f| dir.join(f));
+        let private = |when: &str| {
+            for f in &files {
+                let mode = std::fs::metadata(f).unwrap().permissions().mode();
+                assert_eq!(mode & 0o077, 0, "{when}: {} is {mode:o}", f.display());
+            }
+        };
+        let s = Store::open(&db).unwrap();
+        s.save_config(&serde_json::json!({ "hfToken": "hf_x" })).unwrap();
+        private("a new one");
+        // Files an earlier version left readable by everyone, still in use by another lair.
+        for f in &files {
+            std::fs::set_permissions(f, std::fs::Permissions::from_mode(0o644)).unwrap();
+        }
+        let again = Store::open(&db).unwrap();
+        private("an old one");
+        assert_eq!(again.config().unwrap()["hfToken"], "hf_x");
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 }

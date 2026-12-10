@@ -14,6 +14,9 @@ html2text = "0.17.4"
 # runtime (vcomp140.dll) comes only as a DLL, and lair.exe must start without the VC++ Redistributable.
 # ggml's own thread pool does that work on Windows.
 llama-cpp-2 = { version = "0.1.161", default-features = false, features = ["common", "android-shared-stdcxx", "mtmd"] }
+# llama-cpp-2's own bindings, for the speech generation helpers it has no safe wrapper for (src/engine/speech.rs).
+# Same crate and version already in the tree, no features of its own: nothing is built twice.
+llama-cpp-sys-2 = { version = "=0.1.161", default-features = false }
 mime_guess = "2.0.5"
 pdf-extract = "0.12.1"
 ratatui = { version = "0.30", default-features = false, features = ["crossterm_0_29", "layout-cache"] }
@@ -33,6 +36,16 @@ getrandom = "0.4.3"
 
 [target.'cfg(not(windows))'.dependencies]
 llama-cpp-2 = { version = "0.1.161", default-features = false, features = ["openmp"] }
+
+# The `lair app` window. macOS and Windows ship a webview with the OS (WKWebView, WebView2); Linux uses
+# an app-mode browser window instead, so the binary never links GTK/WebKit and runs on headless servers.
+[target.'cfg(any(target_os = "macos", target_os = "windows"))'.dependencies]
+tao = "0.38.0"
+wry = "0.58.2"
+
+# The menu bar macOS needs for Cmd+C/V/X/A/Q/W to reach the window.
+[target.'cfg(target_os = "macos")'.dependencies]
+muda = { version = "0.22.2", default-features = false }
 
 [features]
 cuda = ["llama-cpp-2/cuda"]

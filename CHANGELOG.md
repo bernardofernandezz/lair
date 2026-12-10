@@ -2,6 +2,98 @@
 
 ## Unreleased
 
+### Switch from Claude Code
+
+- `lair import claude-code` shows what it would bring and `--yes` applies it: skills, slash commands, `~/.claude/CLAUDE.md` and hooks are read in place, MCP servers are merged into `mcp.json`. `lair import codex` brings `AGENTS.md` and `[mcp_servers]`. See docs/migrate-from-claude-code.md.
+- Hooks in Claude Code's format (SessionStart, UserPromptSubmit, PreToolUse, PostToolUse, Stop): same JSON on stdin, Claude tool names in matchers, exit 2 blocks. A project's own hooks run only after `lair hooks --trust`.
+- Custom slash commands with `$ARGUMENTS`, `/init` writes `AGENTS.md`, `!cmd` runs a shell command and `# note` adds a line to the project's instructions.
+
+### Plan, tasks and other machines
+
+- Plan mode: Shift+Tab cycles plan → agent → auto → chat (a switch next to the composer in the app). The agent only looks and proposes a numbered plan; Approve plan (Ctrl+G, `/approve`) runs it.
+- Background tasks in their own git worktree: `/task`, Run in background, or `lair task "…"` with `list`, `show`, `apply` and `discard`. A desktop notification says when one finishes; apply refuses if the diff doesn't apply cleanly.
+- `@machine <prompt>` runs a task on another of your machines with its own model and sandbox and brings the diff back; `/best N` spreads attempts across them. A machine takes tasks only when its user turns on **Accept tasks from my other machines** and its sandbox works. See docs/tasks.md.
+
+### Proof, not claims
+
+- Every agent turn that acted ends with a receipt: files changed, each check with its command and exit code, language-server errors still open, servers and whether they answered, code never run since edited, models used and cost, and claims in the answer the evidence doesn't back. Verdict: verified, failing or not verified. In the TUI (`ctrl+o`), the app, `lair audit` and the native API. See docs/receipts.md.
+- Language-server diagnostics after each edit (rust-analyzer, typescript-language-server or vtsls, pyright or pylsp, gopls, clangd, when installed), inside the command sandbox, plus a `diagnostics` tool. See docs/lsp.md.
+- `lair chat -p --output-format text|json|stream-json` in Claude Code's shapes; it exits 1 when the turn errored or its final check failed.
+
+### Any model, opt-in
+
+- Cloud models with your own key, off by default: Anthropic, any OpenAI-compatible `/v1` (OpenAI, OpenRouter, Groq, Together, vLLM) and Gemini, named `model@provider`. `auto` never picks one. See docs/providers.md.
+- Hybrid routing: the first step and steps after a failure go to the frontier model, routine steps stay local.
+- Cost meter in the HUD, the TUI status line and `/cost`, including what local tokens would have cost on a cloud model.
+- Airplane mode (`--offline`, `/offline`, Settings → Privacy): lair makes no outbound request; your own machines stay reachable.
+
+### Long sessions
+
+- Compaction: older turns become one stored summary instead of being dropped, with your requests kept word for word. `/compact [focus]`, or click the context meter in the app. See docs/context.md.
+- A repo map (types and functions with signatures, ranked by the request and recent edits) in agent turns, and a `search_code` tool over memory's existing index.
+
+### Code mode in the app
+
+- Open any folder (system dialog, typed path or recent projects); `lair app <path>` opens it directly. The folder is kept with the conversation.
+- Agent edits show as diffs with Keep or Undo per hunk, and a changes panel lists every file the thread changed.
+- The HUD shows model@machine, tok/s, context, cost and approval mode; an empty Code screen suggests three tasks from the project. See docs/code-mode.md.
+
+### Editors, review and GitHub
+
+- `lair acp`: lair as the agent in Zed, JetBrains, Neovim and other Agent Client Protocol editors, with approvals, diffs and the receipt's verdict in the editor.
+- `lair review [BASE] [MODEL]` and `lair review --pr N`: findings ranked by severity with `file:line`, `--json` for machines.
+- A GitHub Action (`.github/actions/lair`) that reviews pull requests and runs `/lair <task>` comments. See docs/github-action.md.
+
+### Voice
+
+- Talk to any model in the app: push-to-talk (hold Space) or hands-free with spoken answers and barge-in. Speech-to-text (Qwen3-ASR) and text-to-speech (Qwen3-TTS, or the system's voices without a GPU) run on this machine; audio is never stored.
+- `/v1/audio/transcriptions` and `/v1/audio/speech`, OpenAI-compatible. Approvals by voice are off by default. See docs/voice.md.
+
+### Security
+
+- Settings that run commands or loosen confinement (`verify`, language servers, `sandbox`, cloud providers, `trustTailnet`, `acceptRemoteTasks`) change only from this machine; other callers get 403.
+- Websites can't call lair any more: without a token, a request from a page of another site, or to lair at a public name (DNS rebinding), gets 403. Local apps, SDKs, your machines' names and token holders work as before.
+- The agent's commands no longer see lair's token, GitHub and Hugging Face tokens or cloud provider keys. See docs/security.md.
+- The audit log is readable by your user only.
+
+### Autonomous agent
+
+- **The agent builds instead of answering with code.** Agent mode knows it works on real files and a real shell, and gets the machine and project up front: OS, working folder, git state, installed toolchains, package.json scripts, top-level files, running processes, and `AGENTS.md` / `LAIR.md` / `CLAUDE.md`. It is sent back when it pastes code instead of writing files, stops mid-reply, or ends on "Let me…" without doing it.
+- **Answers rest on evidence, not on the model's word.**
+  - When a test or check command fails (the model's own `pytest`, `npm test`, `cargo check`…), lair re-runs it after every code change and attaches the result to that change. The model sees at once whether its fix worked, and which failure it still has.
+  - Before a turn that changed code ends, lair checks it with the project's own check (`--verify`, or what it detects: `npm test`, `tsc`, `cargo check`, `go test`, pytest or unittest), or else with the test command that failed. After a failure, an answer is checked again even with no new edits: a claim is not a fix.
+  - A turn that runs out of fix rounds ends with lair's note that the check still fails, with its output, never with "the tests pass".
+  - Code changed and never run since gets one request to run it, or to say plainly that it is untested. A server started and never contacted gets one request to curl it.
+  - An answer after an edit that failed and was never redone is sent back: the file is as it was, so the change can't be described as made. A file left with a syntax error is held like a failing check.
+  - Failures point at the code: the project's own lines named by a traceback or `file:line` (Python, Node, Rust, Go, TypeScript) are shown, numbered.
+- **Completion check:** before a turn that acted (changed files or ran commands) ends, the model checks each thing the user asked for against what it actually saw work, and goes back to finish or verify what is missing.
+- **Installs and servers work in the sandbox:** `auto` keeps the network and makes package-manager caches writable (`strict` still cuts the network), so `npm install`, `pip install` and `cargo build` work. `run_command` takes `"background": true` for servers and watchers, plus `check_process` / `stop_process`. A server started in the foreground moves to the background once it announces its address; a command that hangs without serving is stopped and reported as hung. Background processes end with the session, along with everything they started (own PID namespace).
+- **Commands:** 120 s default timeout, up to 600 with `"timeout"`; output kept when a command times out; failed commands count as failed steps; long output keeps its start and its end (where errors are); progress bars and colors are stripped; common failures (read-only file system, missing module, port in use, command not found) come with what to do instead.
+- **Tools that forgive weak models, in any model's format:**
+  - Names and arguments from other agents (`bash`, `str_replace`, `file_path`, `old_string`…) are understood.
+  - A call written as bare JSON (`{"name": …, "arguments"|"parameters": {…}}`, as Llama- and Mistral-style models write it) is run like a `<tool_call>`.
+  - `edit_file` matches ignoring indentation and keeps the file's indentation. It reads `\n` written as two characters as a line break, says so when `find` is a regular expression, and on a miss shows the most similar lines. An edit identical to one already applied is refused instead of stacking copies.
+  - Writes are syntax-checked at once (JSON, Python, JS, shell, PHP, Ruby), and the error shows the numbered lines it names. A whole-file write with a `// ... existing code ...` placeholder is refused instead of deleting code.
+  - `write_file` can `append` to write long files in parts; a new `search_files` tool; `list_dir` shows a tree; `read_file` reads line ranges.
+- **Recovery:** a call repeated three times, or failing twice, gets a note to change approach; a call cut off by the length limit says how to split it; agent steps get up to 16k reply tokens so a whole file fits; up to 100 steps per reply (was 20).
+- **Faster agent turns:**
+  - Routine steps (after a tool that worked) think at most 256 tokens; steps after a failure or after reading code think fully.
+  - The prompt cache carries across steps: 60–130 ms to first token after the first step.
+  - Prompt-lookup speculative decoding checks tokens guessed from the context in one pass, with a guess length that grows while guesses hold. Output is unchanged; `LAIR_SPECULATE=0` turns it off.
+  - The tool grammar is checked against the sampled token instead of filtering the whole vocabulary.
+  - `LAIR_TRACE=1` prints timings, tokens and cache use per step. Measured in docs/benchmarks.md.
+- **`lair chat -p "task"`:** runs one agent task without a screen (answer on stdout, steps on stderr), for scripts and CI.
+- **`scripts/agent-bench.py`:** real agent tasks (an Express API, a Python and a Node bug hunt, a CLI with tests) checked independently of what the agent says.
+
+### Two surfaces: desktop app and terminal
+
+- Bare `lair` picks for you: the terminal chat (TUI) when it runs in a terminal, the desktop app when an app launcher starts it.
+- `lair app` is a real window on macOS and Windows, drawn by the system webview (WKWebView, WebView2): no browser tab, no white flash while it loads, links to other sites open in your browser, and an Edit menu on macOS so copy and paste work. If lair is already running it only shows the window; if it started lair, closing the window stops it. On Linux it stays an app-mode window of Chrome, Chromium, Edge or Brave, so the binary still needs no GTK or WebKit and runs headless; without one of them it opens the default browser and says so.
+- `install.ps1` and the Scoop manifest add **lair** to the Windows Start menu, opening `lair app`.
+- New desktop layout: a sidebar with a **Chat / Code** switch, search, history grouped by day and the machine card, and the conversation in an inset panel. Chat opens on the orb with suggestions; Code shows `folder / thread`, folds each turn's steps under "Worked for Xs" and keeps a workspace card with the branch, `+/-` changes and the agent's edits to undo (`GET /lair/v1/workspace`).
+- The TUI was redone in the same spirit: a welcome box that scrolls away, `● tool(args)` lines with `⎿` results (`ctrl+o` expands the latest), numbered approvals (`1` `2` `3`, arrows, Enter), a rounded input that collapses long pastes to `[Pasted N lines]`, a status line with mode, model, context and sandbox, and `?` for shortcuts. `NO_COLOR` is honoured, and `LAIR_THEME=light|dark` (or a light `COLORFGBG`) picks the palette.
+- `lair serve --open` is gone, and so is the PWA: `lair serve` is the headless API server for integrations, and `lair app` is how you open the UI.
+
 ## 1.0.1
 
 ### Install anywhere

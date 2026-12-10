@@ -68,6 +68,6 @@ call to action. It is a marketing device: the product UI uses the indigo accent 
 | Landing site | `site/src/styles/global.css` (`:root` and `[data-theme="light"]`) |
 | Web UI | `web/src/styles.css` (`:root`, dark media query, `[data-theme]`), `web/src/palette.ts` (always-dark hues for the orb and favicon) |
 | Emblem | `web/src/Brand.tsx`, `site/src/components/Icons.astro` (`#mark`), `web/src/favicon.ts` |
-| App icon / PWA | `web/public/icon.svg`, `site/public/icon.svg`, `web/public/manifest.json`, `web/index.html` (`theme-color`) |
+| App icon | `web/public/icon.svg`, `site/public/icon.svg`, `web/index.html` (`theme-color`) |
 | TUI | `src/tui/theme.rs` (truecolor, dark values) |
 | Demo | `scripts/demo.tape` (VHS theme), `docs/assets/demo.svg` |

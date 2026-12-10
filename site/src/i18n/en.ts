@@ -128,7 +128,7 @@ const en = {
   agent: {
     eyebrow: "Work",
     title: "An agent that asks before it acts",
-    lede: "Agent mode gets workspace tools, a plan, up to 20 steps and your MCP servers. Memory searches every chat and workspace document, all on device.",
+    lede: "Agent mode gets workspace tools, a plan, up to 100 steps and your MCP servers. Memory searches every chat and workspace document, all on device.",
     agent: {
       title: "Agent",
       sub: "Reads freely. Writes, runs and fetches only with your approval.",
@@ -137,7 +137,7 @@ const en = {
         ["Approvals", "allow once · this chat · deny"],
         ["Sandbox", "bwrap on Linux · Seatbelt on macOS"],
         ["MCP", "mcp.json, hot-reloaded"],
-        ["Steps", "update_plan, up to 20 per reply"],
+        ["Steps", "update_plan, up to 100 per reply"],
       ],
     },
     memory: {
@@ -161,7 +161,7 @@ const en = {
       ["No hidden traffic", "UI and fonts are embedded in the binary. No CDNs, no analytics, no phone-home."],
       ["Workspace jail", "Agent file tools take relative paths inside the workspace and reject <code>..</code> and escaping symlinks."],
       ["Explicit approvals", "Anything that writes, runs, reaches the network or calls MCP shows the exact arguments first."],
-      ["OS sandbox", "Approved commands run in bwrap or sandbox-exec: writes only to the workspace and <code>/tmp</code>, network blocked."],
+      ["OS sandbox", "Approved commands run in bwrap or sandbox-exec: writes only to the workspace, <code>/tmp</code> and package caches. <code>strict</code> mode also blocks the network."],
       ["Verified downloads", "Hugging Face files are checked against published SHA-256. Installers and <code>lair update</code> require <code>SHA256SUMS</code>."],
       ["Build provenance", "Releases ship SLSA attestations. Verify with <code>gh attestation verify</code>."],
     ],
@@ -185,7 +185,7 @@ const en = {
     cols: [
       { title: "Fit", blurb: "Tuned for the machine it runs on.", items: ["CPU, RAM and GPU probing", "Live Hugging Face ranking", "MoE-aware speed estimates", "Per-model VRAM & ctx fitting", "Multi-model LRU pool", "KV-cache prefix reuse"] },
       { title: "Speak", blurb: "Every API your tools expect.", items: ["OpenAI /v1", "Ollama /api", "Anthropic /v1/messages", "Tool calling on any model", "JSON schema grammar", "Local embeddings"] },
-      { title: "Use", blurb: "Wherever you work.", items: ["Web chat & PWA", "lair app desktop window", "lair chat in the terminal", "Autostart at login", "3D scenes skill"] },
+      { title: "Use", blurb: "Wherever you work.", items: ["Web chat", "lair app desktop window", "lair chat in the terminal", "Autostart at login", "3D scenes skill"] },
     ],
   },
   cta: { top: "Your hardware. Your models.", dim: "One AI across every machine.", star: "Star on GitHub" },

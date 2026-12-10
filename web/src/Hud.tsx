@@ -1,30 +1,17 @@
 import { useEffect, useState } from "react";
-import type { Api, Edit, ModelInfo, Status } from "./api";
-import { ago, fmt, messages } from "./i18n";
-import { speedLabel } from "./models";
+import type { Api, Cost, ModelInfo, Status } from "./api";
+import { fmt, messages } from "./i18n";
+import { displayName, speedLabel } from "./models";
+import type { AgentMode } from "./agent/ModeSwitch";
 
 const T = messages("hud");
+const K = messages("tasks");
 
-/** How often the HUD asks the server; the server reads its hardware at most every 2 s anyway. */
+/** How often the shell asks the server; the server reads its hardware at most every 2 s anyway. */
 const POLL_MS = 5000;
 
-type Props = {
-  api: Api;
-  /** The model the chat runs on: the one that answered last, else the one picked. */
-  model: ModelInfo | undefined;
-  /** Speed of the last reply; 0 before one. */
-  tps: number;
-  edits: Edit[];
-  busy: boolean;
-  onUndo: (n: number) => void;
-  /** Absent when there is nothing to retry. */
-  onEscalate?: () => void;
-  onPrivacy: () => void;
-};
-
-/** The live strip under the composer: where the model runs, memory, GPU layers, speed, peers, the file edits
- *  that can be undone, and the egress meter. Parts that say least drop first on narrow screens. */
-export function Hud({ api, model, tps, edits, busy, onUndo, onEscalate, onPrivacy }: Props) {
+/** This node's live status (`/lair/v1/status`), polled while the window is visible; null until the first answer. */
+export function useStatus(api: Api): Status | null {
   const [st, setSt] = useState<Status | null>(null);
   useEffect(() => {
     let live = true;
@@ -38,6 +25,30 @@ export function Hud({ api, model, tps, edits, busy, onUndo, onEscalate, onPrivac
       clearInterval(timer);
     };
   }, [api]);
+  return st;
+}
+
+type Props = {
+  st: Status | null;
+  /** The model the chat runs on: the one that answered last, else the one picked. */
+  model: ModelInfo | undefined;
+  /** Speed of the last reply; 0 before one. */
+  tps: number;
+  busy: boolean;
+  /** Code mode: tools ask before they run, inside the sandbox. */
+  agent: boolean;
+  /** How the agent works in Code mode: plan, agent (asks) or auto. */
+  agentMode?: AgentMode;
+  /** Share of the context window the last reply used, 0–100; 0 before one. */
+  context: number;
+  /** Absent when there is nothing to retry. */
+  onEscalate?: () => void;
+  onPrivacy: () => void;
+};
+
+/** The status line under the composer: model@machine, memory, GPU layers, speed, context used, peers, approval
+ *  mode, cost and offline state when known, and the egress meter. Parts that say least drop first on narrow screens. */
+export function Hud({ st, model, tps, busy, agent, agentMode, context, onEscalate, onPrivacy }: Props) {
   if (!st) return null;
   const peer = model?.node;
   // Memory and layers are this machine's, so only shown when the model runs here.
@@ -45,18 +56,28 @@ export function Hud({ api, model, tps, edits, busy, onUndo, onEscalate, onPrivac
   const speed = speedLabel(tps || model?.tps, tps > 0 || model?.measured);
   return (
     <div className="hud" role="status" aria-label={T.hud}>
-      <span className="hud-seg">{peer ? `⇢ ${peer}` : `◆ ${st.node}`}</span>
+      <span className="hud-seg hud-model" title={model ? `${model.id}@${peer ?? st.node}` : undefined}>
+        {model ? `${model.cloud ? "☁ " : ""}${displayName(model)}@${peer ?? st.node}` : `◆ ${st.node}`}
+      </span>
       {!peer && st.memory && <span className="hud-seg is-low">{st.memory}</span>}
       {loaded && <span className="hud-seg is-low">{fmt(T.layers, { gpu: loaded.gpu_layers, total: loaded.layers })}</span>}
       {speed && <span className="hud-seg">{speed}</span>}
+      {(st.context ?? context) > 0 && <span className="hud-seg">{fmt(T.context, { pct: Math.round(st.context ?? context) })}</span>}
       {st.peers > 0 && <span className="hud-seg is-low">⇄ {fmt(T.peers, { n: st.peers })}</span>}
       {st.verify && (
         <span className="hud-seg is-low" title={fmt(T.verifyHint, { cmd: st.verify })}>
           ✓ {T.verify}
         </span>
       )}
+      <span className="hud-seg is-low" title={agent && st.sandbox ? fmt(T.sandbox, { mode: st.sandbox }) : undefined}>
+        {!agent ? T.chat : agentMode === "plan" ? K.hudPlan : agentMode === "auto" ? K.hudAuto : T.ask}
+      </span>
+      {st.cost && st.cost.cloud_tokens > 0 && (
+        <span className="hud-seg" title={costHint(st.cost)}>
+          {dollars(st.cost.cloud_usd)}
+        </span>
+      )}
       <span className="tools-gap" />
-      {edits.length > 0 && <Timeline edits={edits} busy={busy} onUndo={onUndo} />}
       {onEscalate && (
         <button type="button" className="hud-btn" title={T.escalateHint} disabled={busy} onClick={onEscalate}>
           ⇡ {T.escalate}
@@ -69,29 +90,9 @@ export function Hud({ api, model, tps, edits, busy, onUndo, onEscalate, onPrivac
   );
 }
 
-/** `/timeline` and `/undo N`: the edits newest first, each able to undo back to itself. */
-function Timeline({ edits, busy, onUndo }: { edits: Edit[]; busy: boolean; onUndo: (n: number) => void }) {
-  const newest = [...edits].reverse();
-  return (
-    <details className="hud-pop">
-      <summary className="hud-btn">↶ {fmt(T.edits, { n: edits.length })}</summary>
-      <div className="hud-panel" aria-label={T.timeline}>
-        <ol>
-          {newest.map((e, i) => (
-            <li key={e.call}>
-              <code title={e.path}>{e.path}</code>
-              <span className="hint">
-                {e.tool} · {e.lines >= 0 ? "+" : ""}
-                {e.lines} · {ago(e.ago)}
-              </span>
-              <button type="button" className="ghost" disabled={busy} title={i === 0 ? T.undoHintOne : fmt(T.undoHint, { n: i })} onClick={() => onUndo(i + 1)}>
-                {T.undoTo}
-              </button>
-            </li>
-          ))}
-        </ol>
-        <p className="hint">{T.cantUndo}</p>
-      </div>
-    </details>
-  );
-}
+/** `$0.42`; under a cent shows as such rather than as nothing. */
+export const dollars = (usd: number) => (usd > 0 && usd < 0.01 ? "<$0.01" : `$${usd.toFixed(2)}`);
+
+/** The cost segment's tooltip: what cloud models cost, and what the local tokens would have. */
+const costHint = (c: Cost) =>
+  fmt(T.costHint, { cloud: dollars(c.cloud_usd), local: dollars(c.local_usd), tokens: c.local_tokens, ref: c.reference });

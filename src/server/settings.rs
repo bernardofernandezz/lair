@@ -3,13 +3,15 @@
 
 use std::sync::Arc;
 
-use axum::extract::State;
+use std::net::SocketAddr;
+
+use axum::extract::{ConnectInfo, State};
 use axum::http::StatusCode;
 use axum::routing::get;
 use axum::{Json, Router};
 use serde_json::{Value, json};
 
-use super::{ApiResult, AppState, bad};
+use super::{ApiError, ApiResult, AppState, bad};
 
 type S = State<Arc<AppState>>;
 
@@ -36,13 +38,29 @@ async fn read(State(s): S) -> ApiResult<Json<Value>> {
             "trustTailnet": config.trust_tailnet(),
             "workspace": lair.workspace.display().to_string(),
             "models": lair.models.local(),
+            "cloud": lair.models.cloud.models(),
             "sandbox": crate::agent::sandbox::status(config.sandbox()),
+            "acceptRemoteTasks": config.accept_remote_tasks(),
         },
     })))
 }
 
+/// `searxng` and `skillsIndex` stay out: each web search and skill install waits for the user's word, and
+/// the app saves them from a phone too.
+const LOCAL_ONLY: &[&str] =
+    &["acceptRemoteTasks", "sandbox", "verify", "lsp", "providers", "router", "frontier", "offline", "trustTailnet"];
+
 /// Changes some of what the UI saved; see [`crate::lair::Lair::save`].
-async fn write(State(s): S, Json(change): Json<Value>) -> ApiResult<StatusCode> {
+async fn write(
+    State(s): S,
+    ConnectInfo(from): ConnectInfo<SocketAddr>,
+    Json(change): Json<Value>,
+) -> ApiResult<StatusCode> {
+    // Settings that run commands here, loosen confinement or send prompts elsewhere change only from
+    // this machine, never from a peer or a token holder elsewhere.
+    if LOCAL_ONLY.iter().any(|k| change.get(*k).is_some()) && !from.ip().to_canonical().is_loopback() {
+        return Err(ApiError(StatusCode::FORBIDDEN, format!("only this machine can change {}", LOCAL_ONLY.join(", "))));
+    }
     s.lair.save(change).map_err(bad)?;
     Ok(StatusCode::NO_CONTENT)
 }
@@ -88,13 +106,17 @@ mod tests {
     }
 
     async fn call(s: &Arc<AppState>, method: &str, body: Option<Value>) -> (StatusCode, Value) {
+        call_from(s, method, body, [127, 0, 0, 1]).await
+    }
+
+    async fn call_from(s: &Arc<AppState>, method: &str, body: Option<Value>, ip: [u8; 4]) -> (StatusCode, Value) {
         let req = Request::builder().method(method).uri("/lair/v1/settings");
         let req = match body {
             Some(b) => req.header("content-type", "application/json").body(Body::from(b.to_string())),
             None => req.body(Body::empty()),
         }
         .unwrap();
-        let app = super::super::router(s.clone()).layer(MockConnectInfo(SocketAddr::from(([127, 0, 0, 1], 9))));
+        let app = super::super::router(s.clone()).layer(MockConnectInfo(SocketAddr::from((ip, 9))));
         let resp = app.oneshot(req).await.unwrap();
         let status = resp.status();
         let bytes = axum::body::to_bytes(resp.into_body(), 1024 * 1024).await.unwrap();
@@ -124,5 +146,24 @@ mod tests {
         assert_eq!(doc["system"]["sandbox"]["mode"], "strict");
 
         assert_eq!(call(&s, "PATCH", Some(json!({ "sandbox": "bogus" }))).await.0, StatusCode::BAD_REQUEST);
+    }
+
+    #[tokio::test]
+    async fn another_machine_cannot_change_what_runs_commands_here() {
+        let s = state();
+        for key in LOCAL_ONLY {
+            let (status, _) = call_from(&s, "PATCH", Some(json!({ *key: null })), [10, 0, 0, 2]).await;
+            assert_eq!(status, StatusCode::FORBIDDEN, "{key}");
+        }
+        let cloud = [json!({ "offline": false }), json!({ "router": "hybrid", "frontier": "x@y" })];
+        for change in cloud {
+            let (status, _) = call_from(&s, "PATCH", Some(change.clone()), [10, 0, 0, 2]).await;
+            assert_eq!(status, StatusCode::FORBIDDEN, "{change}");
+            assert_eq!(call(&s, "PATCH", Some(change.clone())).await.0, StatusCode::NO_CONTENT, "{change}");
+        }
+        assert_eq!(call(&s, "PATCH", Some(json!({ "verify": "true" }))).await.0, StatusCode::NO_CONTENT);
+        // The rest saves from the user's other devices.
+        let (status, _) = call_from(&s, "PATCH", Some(json!({ "searxng": "http://search:8888" })), [10, 0, 0, 2]).await;
+        assert_eq!(status, StatusCode::NO_CONTENT);
     }
 }

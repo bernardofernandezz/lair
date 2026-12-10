@@ -15,14 +15,10 @@
     "failed": "Yanıt verilemedi: ",
     "lost": "lair ile bağlantı koptu. Üretilenler kaydedildi; sunucunun geri dönmesi bekleniyor…",
     "gone": "lair yanıt vermeyi bıraktı. Sunucunun çalıştığını kontrol edip sayfayı yenileyin.",
-    "workspace": "Yerel Çalışma Alanı",
     "openSidebar": "Kenar çubuğunu aç",
-    "models": "Modeller",
     "newChat": "Yeni sohbet",
-    "headline": "Kendi yapay zekânız, kendi donanımınızda.",
-    "agentHint": "Modelin araçları kullanmasına izin verir: çalışma alanı dosyaları, kabuk, web ve sohbetleriniz. Riskli eylemler önce sizden onay ister.",
-    "agent": "Ajan",
     "chose": "Auto {model} seçti: {why}.",
+    "compacted": "Eski turlar bir özete sıkıştırıldı.",
     "recalled": "{source} kaynağından hatırlandı",
     "undone": "Ajanın {paths} üzerindeki düzenlemeleri geri alındı.",
     "undoFailed": "Geri alma durdu: ",
@@ -45,21 +41,120 @@
       "metal": "Metal",
       "cpu": "CPU"
     },
-    "starters": {
-      "review": {
-        "label": "Çalışma alanındaki bir dosyayı incele",
-        "prompt": "Çalışma alanındaki dosyaları listele ve en yenisini hata veya iyileştirme açısından incele."
+    "hardwareSummary": "Donanım özeti",
+    "greeting": {
+      "morning": "Günaydın",
+      "afternoon": "Tünaydın",
+      "evening": "İyi akşamlar"
+    },
+    "suggestionsLabel": "Öneriler",
+    "breadcrumb": "Konum",
+    "suggestions": {
+      "summarize": {
+        "label": "Bir belgeyi özetle",
+        "hint": "Bir PDF veya metin dosyası ekleyin ve ana noktaları alın.",
+        "prompt": "Ekteki belgeyi beş maddede özetle, ardından karar gerektiren her şeyi listele."
+      },
+      "recall": {
+        "label": "Eski bir sohbete dön",
+        "hint": "Önceki bir konuşmayı getirmek için @ yazın.",
+        "prompt": "@ içinde ne karar verdiğimizi özetle "
       },
       "compare": {
-        "label": "Modelleri bu GPU'da karşılaştır",
+        "label": "Buradaki modelleri karşılaştır",
+        "hint": "Hangi kurulu model kodlamaya, hangisi hızlı yanıtlara uygun.",
         "prompt": "Bu makinede kurulu hangi model kodlama, hangisi hızlı yanıtlar için daha iyi ve neden?"
-      },
-      "mention": {
-        "label": "@ ile geçmiş sohbetlerde ara",
-        "prompt": "@ içinde ne karar verdiğimizi özetle "
       }
     },
-    "hardwareSummary": "Donanım özeti"
+    "routed": "{model}: {why}."
+  },
+  "code": {
+    "workspace": "Çalışma alanı",
+    "copyPath": "Yolu kopyala",
+    "copied": "Yol kopyalandı",
+    "changes": "Değişiklikler",
+    "clean": "Commit edilmemiş değişiklik yok",
+    "edits": "Ajan düzenlemeleri",
+    "noEdits": "Ajanın bu konuda değiştirdiği dosyalar burada görünür, geri almaya hazır.",
+    "show": "Çalışma alanını göster",
+    "hide": "Çalışma alanını gizle",
+    "newThread": "Yeni konu",
+    "empty": "{folder} içinde ne inşa edelim?",
+    "emptyNoFolder": "Ne inşa edelim?",
+    "placeholder": "Bir değişiklik, düzeltme veya açıklama isteyin ya da bir sohbeti alıntılamak için @ yazın...",
+    "working": "Çalışıyor",
+    "workedFor": "{time} çalıştı",
+    "seconds": "{s} sn",
+    "minutes": "{m} dk {s} sn",
+    "suggestions": {
+      "map": {
+        "label": "Bu projeyi keşfet",
+        "hint": "Klasörler, giriş noktaları ve ana modüller üzerinde bir tur.",
+        "prompt": "Çalışma alanındaki dosyaları oku ve bu projenin nasıl yapılandığını açıkla: giriş noktaları, ana modüller ve nasıl bağlandıkları."
+      },
+      "review": {
+        "label": "Değişiklikleri incele",
+        "hint": "Commit edilmemiş düzenlemelerde hata ve riskli kod arayın.",
+        "prompt": "Son commit'ten bu yana çalışma alanında değişen dosyalara bak ve hatalar, riskli kod ve eksik testler için incele."
+      },
+      "tests": {
+        "label": "Testleri çalıştır",
+        "hint": "Projenin nasıl test edildiğini bulun, çalıştırın ve başarısız olanı düzeltin.",
+        "prompt": "Bu projenin testlerini nasıl çalıştırdığını bul, çalıştır ve başarısız olanları düzelt."
+      }
+    },
+    "diffstat": {
+      "one": "{n} dosyada {added} satır eklendi, {removed} silindi",
+      "other": "{n} dosyada {added} satır eklendi, {removed} silindi"
+    },
+    "steps": {
+      "one": "{n} adım",
+      "other": "{n} adım"
+    },
+    "openFolder": "Klasör aç",
+    "changeFolder": "Klasörü değiştir",
+    "tasks": {
+      "review": {
+        "label": "Değişiklikleri incele",
+        "hint": "Son commit'ten beri {arg} dosya değişti.",
+        "prompt": "Son commit'ten beri değişen {arg} dosyayı hatalar, riskli kod ve eksik testler için incele."
+      },
+      "tests": {
+        "label": "{arg} çalıştır",
+        "hint": "Testleri çalıştır ve başarısız olanları düzelt.",
+        "prompt": "{arg} komutunu çalıştır ve geçene kadar başarısız olanları düzelt."
+      },
+      "testsFind": {
+        "label": "Testleri çalıştır",
+        "hint": "Projenin nasıl test edildiğini bul, çalıştır ve başarısız olanları düzelt.",
+        "prompt": "Bu projenin testlerini nasıl çalıştırdığını bul, çalıştır ve başarısız olanları düzelt."
+      },
+      "todos": {
+        "label": "Bir TODO'yu çöz",
+        "hint": "İlki {arg} konumunda.",
+        "prompt": "{arg} konumundaki TODO veya FIXME yorumuna bak, istediğini yap ve yorumu kaldır."
+      },
+      "readme": {
+        "label": "README yaz",
+        "hint": "Bu projede henüz yok.",
+        "prompt": "Projeyi oku ve bir README.md yaz: ne yaptığı, nasıl kurulup çalıştırıldığı ve test edildiği."
+      },
+      "lint": {
+        "label": "Lint uyarılarını düzelt",
+        "hint": "{arg} çalıştır ve bildirdiklerini temizle.",
+        "prompt": "{arg} komutunu çalıştır ve bildirdiklerini düzelt."
+      },
+      "map": {
+        "label": "Projeyi keşfet",
+        "hint": "Klasörler, giriş noktaları ve ana modüller turu.",
+        "prompt": "Çalışma alanındaki dosyaları oku ve bu projenin yapısını açıkla: giriş noktaları, ana modüller ve nasıl bağlandıkları."
+      },
+      "improve": {
+        "label": "İyileştirme öner",
+        "hint": "Sırada yapmaya değer üç somut değişiklik.",
+        "prompt": "Bu projeyi oku ve en değerli üç iyileştirmeyi, her birinin dokunduğu dosyalarla birlikte öner."
+      }
+    }
   },
   "composer": {
     "remove": "{name} öğesini kaldır",
@@ -69,6 +164,7 @@
     "tooMany": "İleti başına en fazla {n} ek.",
     "drop": "Eklemek için dosyaları bırakın",
     "cite": "Bir sohbeti alıntıla",
+    "commands": "Komutlar",
     "placeholder": "Bir şey sorun, dosya bırakın veya sohbet alıntılamak için @ yazın...",
     "message": "İleti",
     "attach": "Dosya ekle",
@@ -86,7 +182,9 @@
     "reasoning": "Akıl yürütme",
     "more": "Modelleri yönet ve indir…",
     "used": "{size} bağlam tokenının {used} tanesi kullanıldı",
-    "autoHint": "lair her ileti için seçer: şu anda hızlı olan en büyük model, burada veya diğer makinelerinizde"
+    "compact": "Bağlamı sıkıştır: eski turları özetle",
+    "autoHint": "lair her ileti için seçer: şu anda hızlı olan en büyük model, burada veya diğer makinelerinizde",
+    "onCloud": "{node} · bulut"
   },
   "gate": {
     "ask": "Erişim tokenı gerekli",
@@ -120,7 +218,13 @@
     "escalate": "Daha büyük model",
     "escalateHint": "Son istemi mevcut en büyük modelde yeniden dene, burada veya bir eşte",
     "privacy": "Bu makineden çıkanlar; Gizlilik'i aç",
-    "undoHintOne": "Bu düzenlemeyi geri alır"
+    "undoHintOne": "Bu düzenlemeyi geri alır",
+    "costHint": "Bu oturumda bulut modellerine {cloud}. {tokens} yerel token {ref} üzerinde {local} tutardı.",
+    "context": "bağlam %{pct}",
+    "sandbox": "Araçlar çalışmadan önce sorar; sandbox: {mode}",
+    "ask": "ajan · sorar",
+    "chat": "sohbet",
+    "offline": "çevrimdışı"
   },
   "modelTags": {
     "thinks": "Düşünür",
@@ -298,7 +402,8 @@
       "web": "Web (arama, sayfalar)",
       "peers": "Tailnet makineleriniz",
       "update": "Güncelleme denetimi",
-      "skills": "Yetenek indirmeleri"
+      "skills": "Yetenek indirmeleri",
+      "cloud": "Bulut modelleri"
     },
     "requests": {
       "one": "{n} istek",
@@ -409,7 +514,13 @@
     "flags2": " geri kalanı için.",
     "language": "Dil",
     "languageSystem": "Sistem varsayılanı",
-    "languageHint": "Hemen uygulanır ve bu tarayıcıda saklanır."
+    "languageHint": "Hemen uygulanır ve bu tarayıcıda saklanır.",
+    "offline": "Uçak modu",
+    "offlineHint": "lair'in bu makinenin dışına yaptığı her isteği reddeder: bulut modelleri, web araması, Hugging Face, skill indirmeleri, güncellemeler. Kendi tailnet ve LAN makinelerinize erişim sürer.",
+    "offlineGaps": "Korumalı alan katı değilse MCP sunucuları ve ajanın komutları ağa kendileri erişir.",
+    "offlineOn": "Uçak modu açık: bu makineden hiçbir şey çıkmaz.",
+    "offlineOff": "Uçak modu kapalı.",
+    "sent": "{size} gönderildi"
   },
   "sidebar": {
     "rename": "{title} öğesini yeniden adlandır",
@@ -417,7 +528,6 @@
     "chats": "Sohbetler",
     "newChat": "Yeni sohbet",
     "search": "Sohbetlerde ara",
-    "older": "Daha eski",
     "newTitle": "Yeni başlık",
     "untitled": "Başlıksız",
     "confirmDelete": "{title} silmeyi onayla",
@@ -437,7 +547,24 @@
       "vulkan": "Vulkan",
       "metal": "Metal",
       "cpu": "CPU"
-    }
+    },
+    "mode": "Mod",
+    "chat": "Sohbet",
+    "code": "Kod",
+    "chatHint": "Bir modelle konuş, araç yok",
+    "newThread": "Yeni konu",
+    "places": "Yönet",
+    "results": "Sonuçlar",
+    "groups": {
+      "today": "Bugün",
+      "yesterday": "Dün",
+      "week": "Son 7 gün",
+      "older": "Daha eski"
+    },
+    "emptyCode": "Kodlama konularınız burada görünür.",
+    "inMemory": "{model} bellekte",
+    "noModel": "Bellekte model yok",
+    "codeHint": "Modelin araçları kullanmasına izin verir: çalışma alanı dosyaları, kabuk, web ve sohbetleriniz. Riskli eylemler önce sizden onay ister."
   },
   "skillEditor": {
     "edit": "“{name}” öğesini düzenle",
@@ -504,7 +631,12 @@
       "one": "Bunu ve sonraki {n} düzenlemeyi geri al",
       "other": "Bunu ve sonraki {n} düzenlemeyi geri al"
     },
-    "undoOne": "Bu düzenlemeyi geri al"
+    "undoOne": "Bu düzenlemeyi geri al",
+    "lspErrors": {
+      "one": "{n} hata",
+      "other": "{n} hata"
+    },
+    "lspTitle": "Dil sunucusunun bu dosyada bulduğu hatalar"
   },
   "tools": {
     "list_dir": "Klasörü listele",
@@ -521,7 +653,8 @@
     "list_skills": "Yetenekleri listele",
     "save_skill": "Yeteneği kaydet",
     "update_plan": "Plan",
-    "verify": "Doğrula"
+    "verify": "Doğrula",
+    "diagnostics": "Tanılama"
   },
   "turns": {
     "attached": "Belge iletiye eklendi",
@@ -535,5 +668,162 @@
     "copy": "Kopyala",
     "copied": "Kopyalandı",
     "code": "kod"
+  },
+  "cloud": {
+    "title": "Bulut modelleri",
+    "intro": "Bir sağlayıcı ekleyene kadar kapalı. Modelleri model@provider olarak görünür ve istemlerinizi ve araç sonuçlarınızı kendi anahtarınızla alır; her istek çıkış sayacında görünür. Varsayılan yerel kalır: auto asla bulut modeli seçmez.",
+    "none": "Bulut sağlayıcısı eklenmedi.",
+    "kind": "Sağlayıcı",
+    "kinds": {
+      "anthropic": "Anthropic",
+      "openai": "OpenAI uyumlu (OpenAI, OpenRouter, Groq, Together, vLLM…)",
+      "gemini": "Google Gemini"
+    },
+    "name": "Ad",
+    "nameHint": "Modelleri model@ad olarak adlandırılır. Boşsa sağlayıcının adı kullanılır.",
+    "base": "Temel URL",
+    "baseHint": "Boşsa sağlayıcının kendi adresi kullanılır. OpenAI uyumlu her /v1 çalışır.",
+    "key": "API anahtarı",
+    "keyHint": "Yalnızca bu sağlayıcıya gönderilir ve bir daha gösterilmez. Boşsa {env} kullanılır; temel URL girdiyseniz kullanılmaz.",
+    "keySet": "anahtar kayıtlı",
+    "keyEnv": "anahtar {env} içinden",
+    "models": "Modeller",
+    "modelsHint": "Virgülle ayrılmış model kimlikleri. Boşsa Anthropic'in güncel modelleri sunulur.",
+    "add": "Sağlayıcı ekle",
+    "added": "Sağlayıcı kaydedildi.",
+    "remove": "Kaldır",
+    "removed": "Sağlayıcı kaldırıldı.",
+    "router": "Yönlendirme",
+    "routerOff": "Kapalı: her adım sohbetin modelinde",
+    "routerHybrid": "Hibrit: zor adımlar öncü modelde",
+    "routerHint": "Hibrit, ajanın zor adımlarını (ilki ve bir hatadan sonrakiler) öncü modele, rutin adımları sohbetin modeline gönderir. Uçak modu onu kapatır.",
+    "frontier": "Öncü model",
+    "routerSaved": "Yönlendirme kaydedildi.",
+    "save": "Kaydet"
+  },
+  "diff": {
+    "same": "Değişiklik yok.",
+    "keep": "Koru",
+    "reject": "Parçayı geri al",
+    "kept": "Korundu",
+    "rejected": "Geri alındı",
+    "showAll": "Tüm diff'i göster",
+    "fold": "Daha az göster",
+    "binary": "İkili ya da çok büyük dosya: diff gösterilmiyor.",
+    "binaryShort": "ikili",
+    "fromCall": "Araç çağrısından yeniden oluşturuldu: lair o zamandan beri yeniden başladı, bu yüzden bu değişiklik burada geri alınamaz.",
+    "changes": "Değişen dosyalar",
+    "none": "Bu konuşmanın değiştirdiği dosyalar diff'leriyle burada görünür.",
+    "revert": "Dosyayı geri döndür",
+    "confirmRevert": "{path} bu konuşma değiştirmeden önceki haline döndürülsün mü?"
+  },
+  "folder": {
+    "title": "Klasör aç",
+    "browse": "Klasör seç…",
+    "type": "Ya da tam yolunu yaz",
+    "typeNoDialog": "Klasörün tam yolunu yaz",
+    "placeholder": "/home/sen/proje",
+    "open": "Aç",
+    "recent": "Son",
+    "projects": "Projeler"
+  },
+  "receipt": {
+    "title": "Makbuz",
+    "verified": "Doğrulandı",
+    "failing": "Başarısız",
+    "unverified": "Doğrulanmadı",
+    "files": "Dosyalar: {n}",
+    "checks": "Denetimler: {n}",
+    "exit": "çıkış {code}",
+    "noExit": "çıkış kodu yok",
+    "after": "{path} sonrası",
+    "byLair": "lair çalıştırdı",
+    "lsp": "Hâlâ açık dil sunucusu hataları: {n}",
+    "answered": "bağlanıldı, yanıt verdi",
+    "noAnswer": "bağlanıldı, yanıt yok",
+    "untouched": "hiç bağlanılmadı",
+    "unrun": "Düzenlendikten sonra hiç çalışmadı: {paths}",
+    "ranOn": "Çalıştığı model: {models}",
+    "local": "yerel",
+    "cloud": "bulut",
+    "claim": "Kanıtla desteklenmiyor: “{said}”, {but}",
+    "created": "yeni",
+    "deleted": "silindi",
+    "noDiff": "lair bu dosyanın değişikliğini artık tutmuyor (o zamandan beri yeniden başladı)."
+  },
+  "tasks": {
+    "mode": "Ajan modu",
+    "plan": "Plan",
+    "agent": "Ajan",
+    "auto": "Otomatik",
+    "planHint": "Salt okunur: ajan etrafa bakar ve onaylaman için bir plan önerir",
+    "agentHint": "Dosyaları değiştirmeden veya komut çalıştırmadan önce sorar",
+    "autoHint": "Her aracı sormadan çalıştırır",
+    "approve": "Planı onayla",
+    "approveHint": "Ajan moduna geç ve planı uygula",
+    "planReady": "Plan hazır.",
+    "background": "Arka planda çalıştır",
+    "backgroundHint": "Projenin kendi kopyasında arka plan görevi olarak çalıştır; orada çalışması için @makine ile başlat",
+    "started": "Görev arka planda başlatıldı.",
+    "tasks": "Görevler",
+    "none": "Henüz görev yok. Kutuya bir görev yaz ve Arka planda çalıştır'ı seç.",
+    "on": "{machine} üzerinde",
+    "apply": "Uygula",
+    "discard": "At",
+    "acceptRemote": "Diğer makinelerimden görev kabul et",
+    "acceptRemoteHint": "Güvendiğin makineler burada ajan görevleri çalıştırabilir; her biri komut korumalı alanıyla geçici bir klasörde. Bunu yalnızca bu makine açabilir.",
+    "acceptSaved": "Kaydedildi.",
+    "status": {
+      "running": "çalışıyor",
+      "done": "bitti",
+      "failed": "başarısız",
+      "applied": "uygulandı",
+      "interrupted": "yarıda kaldı"
+    },
+    "hudPlan": "ajan · plan",
+    "hudAuto": "ajan · otomatik"
+  },
+  "voice": {
+    "mic": "Konuş (veya Boşluk'u basılı tut)",
+    "micStop": "Durdur ve yazıya dök",
+    "handsFree": "Ses modu",
+    "handsFreeOff": "Ses modunu kapat",
+    "idle": "Ses modu açık",
+    "listening": "Dinliyor…",
+    "transcribing": "Yazıya döküyor…",
+    "thinking": "Düşünüyor…",
+    "speaking": "Konuşuyor — sözünü kesmek için konuş",
+    "asking": "Evet, hayır veya her zaman de",
+    "askApproval": "{what}? Evet, hayır veya her zaman de.",
+    "askAgain": "Pardon, evet mi hayır mı?",
+    "notAlways": "Bu araç için her zaman bir tıklama ister. Evet mi hayır mı?",
+    "useCard": "Lütfen ekrandan yanıtla.",
+    "onScreen": "Ekranda onayın gerekiyor.",
+    "heardNothing": "Anlayamadım.",
+    "noVoice": "Sistemde bu dil için yerel ses yok; metin okuma modelini Ayarlar → Ses'ten indir.",
+    "insecure": "Mikrofon güvenli bir sayfa ister: lair'i bu makinede ya da tailscale serve --https ile aç.",
+    "denied": "Mikrofon erişimi reddedildi. Sistem ayarlarından izin verip yeniden dene.",
+    "missing": "Mikrofon bulunamadı.",
+    "failed": "Mikrofon başlatılamadı.",
+    "noModel": "Ses için bu makinede bir konuşma tanıma modeli gerekir.",
+    "get": "Ses modellerini indir",
+    "getting": "Ses modelleri indiriliyor; ilerleme Ayarlar → Modeller'de.",
+    "dismiss": "Kapat",
+    "title": "Ses",
+    "hint": "Konuşma yazıya, yazı konuşmaya bu makinede dönüşür. Ses asla saklanmaz veya gönderilmez; yalnızca döküm kalır, yazılmış metin gibi.",
+    "stt": "Konuşmadan metne: {model}.",
+    "sttNone": "Henüz konuşma tanıma modeli yok.",
+    "tts": "Metinden konuşmaya: {model}.",
+    "ttsNone": "Metin okuma modeli yok: yanıtlar sistemin yerel sesleriyle okunur.",
+    "getModels": "Ses modellerini indir",
+    "engine": "Yanıtları şununla oku",
+    "engineAuto": "GPU varsa ses modeli, yoksa sistem sesleri",
+    "engineModel": "Ses modeli",
+    "engineSystem": "Sistemin yerel sesleri",
+    "autoSend": "Bas-konuş mesajlarını hemen gönder",
+    "autoSendHint": "Kapalı: döküm önce kontrol etmen için yazma alanına gelir.",
+    "approvals": "Araçları sesle onayla",
+    "approvalsHint": "Varsayılan olarak kapalı. Dosya silme, komutlar ve MCP araçlarına sesle yalnızca bir kez izin verilebilir; \"her zaman\" tıklama ister.",
+    "saved": "Kaydedildi."
   }
 }

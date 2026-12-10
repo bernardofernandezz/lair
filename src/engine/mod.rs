@@ -16,6 +16,8 @@ use llama_cpp_2::model::{LlamaChatMessage, LlamaModel};
 use llama_cpp_2::mtmd::{MtmdBitmap, MtmdContext, MtmdContextParams, MtmdInputText, mtmd_default_marker};
 use llama_cpp_2::sampling::LlamaSampler;
 use llama_cpp_2::token::LlamaToken;
+use llama_cpp_2::token::data::LlamaTokenData;
+use llama_cpp_2::token::data_array::LlamaTokenDataArray;
 use serde::Serialize;
 
 use crate::fit;
@@ -23,7 +25,9 @@ use crate::generation::{Done, Finish, Msg, Params, Part, Reasoning};
 use crate::gguf::{self, Meta};
 use crate::ollama_store;
 
+mod speech;
 mod text;
+pub use speech::{Audio, Speech};
 use text::{StopCut, ThinkSplit, Utf8Buf};
 
 pub(crate) const OPEN: &str = "<think>";
@@ -99,6 +103,30 @@ pub struct ModelInfo {
     pub meta: Meta,
     /// Bytes on disk, every part of a split model counted.
     pub size: u64,
+    /// A speech model: hears or speaks instead of chatting.
+    pub speech: Option<Speech>,
+    /// Its projector takes audio and no images: a model made to transcribe, or a chat model that also hears.
+    pub hears: bool,
+}
+
+impl ModelInfo {
+    /// Can hold a conversation: not an embedding or a speech model.
+    pub fn chats(&self) -> bool {
+        !self.meta.embedding && self.speech.is_none()
+    }
+
+    /// Takes images: a projector that hears, or that makes a speech model's audio, doesn't see.
+    pub fn sees(&self) -> bool {
+        self.mmproj.is_some() && !self.hears && self.speech.is_none()
+    }
+
+    /// Can transcribe ([`Speech::Stt`]) or speak ([`Speech::Tts`]).
+    pub fn does(&self, kind: Speech) -> bool {
+        match kind {
+            Speech::Stt => self.hears,
+            Speech::Tts => self.speech == Some(kind),
+        }
+    }
 }
 
 /// What the command line fixes for every model; `None` lets lair pick per model.
@@ -170,6 +198,38 @@ impl Session<'_> {
         common
     }
 
+    /// Decodes `tok` and a guess of what follows it in one batch, with logits for every position, so
+    /// each guessed token can be checked against what the model would sample there.
+    fn feed_checked(&mut self, batch: &mut LlamaBatch, tok: LlamaToken, draft: &[LlamaToken]) -> Result<()> {
+        batch.clear();
+        let start = self.cached.len();
+        for (k, t) in std::iter::once(&tok).chain(draft).enumerate() {
+            batch.add(*t, (start + k) as i32, &[0], true)?;
+        }
+        if let Err(e) = self.ctx.decode(batch) {
+            self.ctx.clear_kv_cache();
+            self.cached.clear();
+            return Err(e.into());
+        }
+        self.cached.push(tok);
+        self.cached.extend_from_slice(draft);
+        Ok(())
+    }
+
+    /// Drops what is cached after the first `keep` tokens (a rejected guess). A model whose memory can't
+    /// drop a suffix is rebuilt from the tokens kept, and false says not to guess again.
+    fn forget_after(&mut self, keep: usize, batch: &mut LlamaBatch) -> Result<bool> {
+        if self.ctx.clear_kv_cache_seq(Some(0), Some(keep as u32), None).unwrap_or(false) {
+            self.cached.truncate(keep);
+            return Ok(true);
+        }
+        let kept = self.cached[..keep].to_vec();
+        self.ctx.clear_kv_cache();
+        self.cached.clear();
+        self.feed(batch, &kept)?;
+        Ok(false)
+    }
+
     /// Decodes `toks` after what is cached, a batch at a time, keeping logits for the last one so it
     /// can be sampled from.
     fn feed(&mut self, batch: &mut LlamaBatch, toks: &[LlamaToken]) -> Result<()> {
@@ -189,6 +249,86 @@ impl Session<'_> {
             self.cached.extend_from_slice(chunk);
         }
         Ok(())
+    }
+}
+
+/// Tokens guessed at once: the first guess, the fewest, and the most (reached while guesses keep
+/// being right, as when the model copies a file).
+const DRAFT_START: usize = 4;
+const DRAFT_MIN: usize = 2;
+const DRAFT_MAX: usize = 16;
+/// Tokens that must repeat for a guess: shorter matches guess wrong too often to pay off.
+const DRAFT_MATCH: [usize; 2] = [4, 3];
+/// How far back the context is searched for a match.
+const DRAFT_WINDOW: usize = 16_384;
+
+/// Speculative decoding from the context is on unless `LAIR_SPECULATE=0`.
+fn speculation() -> bool {
+    std::env::var("LAIR_SPECULATE").map_or(true, |v| v != "0")
+}
+
+/// Whether to guess at all. Not on a recurrent or hybrid model: its memory can't drop a rejected guess, so
+/// each one would decode the whole context again. Not after images either, whose tokens aren't known.
+fn may_speculate(on: bool, vision: bool, recurrent: bool, hybrid: bool) -> bool {
+    on && !vision && !recurrent && !hybrid
+}
+
+/// A guess of the tokens after `tok`: where the context last had the same few tokens it now ends with,
+/// what followed them there. Agents copy a lot (the call format, text read from a file into an edit,
+/// a file rewritten whole), so this is often right, and checking it costs about one decode.
+fn lookup(cached: &[LlamaToken], tok: LlamaToken, room: usize) -> Vec<LlamaToken> {
+    let window = &cached[cached.len().saturating_sub(DRAFT_WINDOW)..];
+    let end = window.len() + 1;
+    let at = |i: usize| if i == window.len() { tok } else { window[i] };
+    for n in DRAFT_MATCH {
+        if end <= n {
+            continue;
+        }
+        let key: Vec<LlamaToken> = (end - n..end).map(at).collect();
+        // The latest earlier occurrence, so the guess follows the most recent use of that text.
+        if let Some(i) = (0..end - n).rev().find(|&i| (0..n).all(|k| at(i + k) == key[k])) {
+            let from = i + n;
+            let len = room.min(end - from);
+            return (from..from + len).map(at).collect();
+        }
+    }
+    Vec::new()
+}
+
+/// The sampler chain plus an optional grammar, checked last: the chain picks a token, the grammar judges
+/// only that one, and only a rejected token makes the grammar filter the whole vocabulary (llama.cpp's
+/// own common sampler does the same). Filtering ~150k candidates on every token of a long tool call, a
+/// whole file written as JSON, is what slowed constrained output down.
+struct Sampling {
+    chain: LlamaSampler,
+    grammar: Option<LlamaSampler>,
+}
+
+impl Sampling {
+    fn sample(&mut self, ctx: &LlamaContext, idx: i32) -> LlamaToken {
+        let Some(grammar) = self.grammar.as_mut() else { return self.chain.sample(ctx, idx) };
+        let mut cur = ctx.token_data_array_ith(idx);
+        cur.apply_sampler(&mut self.chain);
+        let picked = cur.selected_token().expect("the sampler chain ends in a selecting sampler");
+        let mut one = LlamaTokenDataArray::new(vec![LlamaTokenData::new(picked, 1.0, 0.0)], false);
+        grammar.apply(&mut one);
+        let tok = if one.data[0].logit() > f32::NEG_INFINITY {
+            picked
+        } else {
+            let mut cur = ctx.token_data_array_ith(idx);
+            grammar.apply(&mut cur);
+            cur.apply_sampler(&mut self.chain);
+            cur.selected_token().expect("the grammar leaves at least one token")
+        };
+        self.accept_many(&[tok]);
+        tok
+    }
+
+    fn accept_many(&mut self, tokens: &[LlamaToken]) {
+        self.chain.accept_many(tokens);
+        if let Some(g) = self.grammar.as_mut() {
+            g.accept_many(tokens);
+        }
     }
 }
 
@@ -344,6 +484,7 @@ impl Engine {
 
     /// Unloads the models that sat idle past their keep-alive.
     pub fn reap(&self) {
+        speech::reap_voice();
         lock(&self.slots).retain(|s| s.busy() || s.keep.is_none_or(|k| s.last_used.elapsed() < k));
     }
 
@@ -491,6 +632,9 @@ impl Engine {
         if info.meta.embedding {
             bail!("{model_id} is an embedding model; it doesn't chat");
         }
+        if info.speech.is_some() {
+            bail!("{model_id} is a speech model; it doesn't chat");
+        }
         let vision = msgs.iter().any(|m| !m.images.is_empty());
         let (loaded, load_us) = self.acquire(model_id)?;
         // Raw completion has no reasoning block to sort out, and a grammar leaves no room for one (a lazy one does).
@@ -579,15 +723,18 @@ impl Engine {
             let started = Instant::now();
 
             let mut chain = Vec::new();
-            if let Some(g) = &p.grammar {
-                let grammar = if p.grammar_triggers.is_empty() {
-                    LlamaSampler::grammar(model, g, "root")
-                } else {
-                    let pattern = trigger_pattern(&p.grammar_triggers, thinks && reasoning != Reasoning::Off);
-                    LlamaSampler::grammar_lazy_patterns(model, g, "root", &[pattern], &[])
-                };
-                chain.push(grammar.map_err(|e| anyhow!("unusable grammar: {e}"))?);
-            }
+            let grammar = match &p.grammar {
+                Some(g) => {
+                    let grammar = if p.grammar_triggers.is_empty() {
+                        LlamaSampler::grammar(model, g, "root")
+                    } else {
+                        let pattern = trigger_pattern(&p.grammar_triggers, thinks && reasoning != Reasoning::Off);
+                        LlamaSampler::grammar_lazy_patterns(model, g, "root", &[pattern], &[])
+                    };
+                    Some(grammar.map_err(|e| anyhow!("unusable grammar: {e}"))?)
+                }
+                None => None,
+            };
             if p.repeat_penalty > 0.0 && p.repeat_penalty != 1.0 {
                 chain.push(LlamaSampler::penalties(model.n_vocab(), 64, p.repeat_penalty, 0.0, 0.0));
             }
@@ -604,7 +751,7 @@ impl Engine {
                 chain.push(LlamaSampler::temp(p.temperature));
                 chain.push(LlamaSampler::dist(p.seed.unwrap_or(u32::MAX))); // u32::MAX is llama.cpp's "seed randomly"
             }
-            let mut sampler = LlamaSampler::chain_simple(chain);
+            let mut sampler = Sampling { chain: LlamaSampler::chain_simple(chain), grammar };
 
             let mut produced = 0;
             let mut thought = 0;
@@ -626,11 +773,38 @@ impl Engine {
             };
             // After images the logits to sample from are the context's last, not a slot of `batch`.
             let last_logits = |batch: &LlamaBatch| if batch.n_tokens() > 0 { batch.n_tokens() - 1 } else { -1 };
+            let mut logits_at = last_logits(&batch);
+            // Tokens guessed from the context and decoded after the last sampled one, still to be checked.
+            let mut drafted: std::collections::VecDeque<LlamaToken> = Default::default();
+            let mut speculate = may_speculate(speculation(), vision, model.is_recurrent(), model.is_hybrid());
+            let (mut n_drafted, mut n_accepted) = (0, 0);
+            // Guesses grow while they are taken and shrink when they are not, so text that isn't a copy
+            // costs little and text that is goes fast.
+            let mut draft_len = DRAFT_START;
+            let mut round_kept = 0;
             let finish_reason = loop {
                 if produced >= p.max_tokens || session.cached.len() >= n_ctx {
                     break Finish::Length;
                 }
-                let tok = sampler.sample(&session.ctx, last_logits(&batch));
+                let tok = sampler.sample(&session.ctx, logits_at);
+                // The model would have written the guessed token: it is already decoded, so go on from it.
+                let accepted = drafted.front() == Some(&tok);
+                if accepted {
+                    drafted.pop_front();
+                    n_accepted += 1;
+                    round_kept += 1;
+                    logits_at += 1;
+                    if drafted.is_empty() {
+                        draft_len = (draft_len * 2).min(DRAFT_MAX);
+                    }
+                } else if !drafted.is_empty() {
+                    draft_len = (round_kept + 1).max(DRAFT_MIN);
+                    let keep = session.cached.len() - drafted.len();
+                    drafted.clear();
+                    if !session.forget_after(keep, &mut batch)? {
+                        speculate = false;
+                    }
+                }
                 if vocab.is_eog(tok) {
                     break Finish::Stop;
                 }
@@ -639,7 +813,25 @@ impl Engine {
                 if stopped.get() {
                     break Finish::Stop;
                 }
-                session.feed(&mut batch, &[tok])?;
+                if accepted {
+                    continue;
+                }
+                let room = n_ctx.saturating_sub(session.cached.len() + 2);
+                let draft = if speculate && !split.thinking() {
+                    lookup(&session.cached, tok, room.min(draft_len))
+                } else {
+                    Vec::new()
+                };
+                if draft.is_empty() {
+                    session.feed(&mut batch, &[tok])?;
+                    logits_at = last_logits(&batch);
+                } else {
+                    n_drafted += draft.len();
+                    round_kept = 0;
+                    session.feed_checked(&mut batch, tok, &draft)?;
+                    drafted.extend(draft);
+                    logits_at = 0;
+                }
                 if split.thinking() {
                     thought += 1;
                     if budget.is_some_and(|b| thought >= b) {
@@ -648,6 +840,7 @@ impl Engine {
                             break Finish::Length;
                         }
                         session.feed(&mut batch, &close)?;
+                        logits_at = last_logits(&batch);
                         // A lazy grammar waits for the thought to end, and sees only what the sampler accepts.
                         sampler.accept_many(&close);
                         split.close(&mut emit);
@@ -660,6 +853,14 @@ impl Engine {
                 if !rest.is_empty() {
                     on_part(Part::Answer(&rest));
                 }
+            }
+            if std::env::var_os("LAIR_TRACE").is_some() {
+                let line = serde_json::json!({
+                    "trace": "engine", "prompt_tokens": prompt_tokens, "cached_tokens": cached_tokens,
+                    "prompt_ms": prompt_us / 1000, "gen_ms": started.elapsed().as_millis(), "tokens": produced,
+                    "drafted": n_drafted, "accepted": n_accepted,
+                });
+                eprintln!("{line}");
             }
             Ok(Done {
                 prompt_tokens,
@@ -782,30 +983,36 @@ fn scan(backend: &LlamaBackend, paths: &[PathBuf], known: &[ModelInfo]) -> Vec<M
             continue;
         }
         match probe(backend, &c.path) {
-            Ok((thinks, meta)) => {
-                catalog.push(ModelInfo { id, path: c.path, thinks, mmproj: c.mmproj, meta, size });
+            Ok((thinks, meta, speech)) => {
+                let (path, mmproj) = (c.path, c.mmproj);
+                catalog.push(ModelInfo { id, path, thinks, mmproj, meta, size, speech, hears: false });
                 from_ollama.push(c.from_ollama);
             }
             Err(e) => eprintln!("skipping {}: {e:#}", c.path.display()),
         }
     }
     assign_projectors(&mut catalog, &from_ollama, &projectors);
+    for m in &mut catalog {
+        m.hears = m.speech != Some(Speech::Tts) && m.mmproj.as_deref().is_some_and(speech::hears);
+    }
     catalog
 }
 
-/// Reads only metadata and vocabulary: what kind of model is this, and does it think? A file that
+/// Reads only metadata and vocabulary: does this model think, and is it a speech model? A file that
 /// neither chats (no chat template) nor embeds is not a model lair can use.
-fn probe(backend: &LlamaBackend, path: &Path) -> Result<(bool, Meta)> {
+fn probe(backend: &LlamaBackend, path: &Path) -> Result<(bool, Meta, Option<Speech>)> {
     let params = LlamaModelParams::default().with_vocab_only(true);
     let model = LlamaModel::load_from_file(backend, path, &params)?;
     let meta = gguf::meta_from(|key| model.meta_val_str(key).ok(), model.n_params());
-    if meta.embedding {
-        return Ok((false, meta));
+    // A TTS model has no chat template: it reads text and makes audio.
+    if meta.embedding || speech::speaks(&meta.arch) {
+        let speech = speech::speaks(&meta.arch).then_some(Speech::Tts);
+        return Ok((false, meta, speech));
     }
     let template = model.chat_template(None).context("no built-in chat template")?;
     let in_template = template.to_str().is_ok_and(|t| t.contains(OPEN));
-    let special_token = model.vocab().tokenize(OPEN.as_bytes(), false, true).len() == 1;
-    Ok((in_template || special_token, meta))
+    let has_token = |t: &str| model.vocab().tokenize(t.as_bytes(), false, true).len() == 1;
+    Ok((in_template || has_token(OPEN), meta, has_token(speech::ASR_TAG).then_some(Speech::Stt)))
 }
 
 fn render_prompt(model: &LlamaModel, msgs: &[Msg], vision: bool) -> Result<String> {
@@ -850,6 +1057,8 @@ pub(crate) mod tests {
             mmproj: mmproj.map(PathBuf::from),
             meta: Meta::default(),
             size: 100,
+            speech: None,
+            hears: false,
         };
         let mut catalog = vec![
             model("gemma", "/gguf/gemma-Q4_K_M.gguf", None),
@@ -876,11 +1085,12 @@ pub(crate) mod tests {
         static ENGINE: std::sync::OnceLock<Arc<Engine>> = std::sync::OnceLock::new();
         ENGINE
             .get_or_init(|| {
-                let paths: Vec<PathBuf> = ["LAIR_TEST_MODEL", "LAIR_TEST_EMBED_MODEL"]
-                    .iter()
-                    .filter_map(std::env::var_os)
-                    .map(Into::into)
-                    .collect();
+                let paths: Vec<PathBuf> =
+                    ["LAIR_TEST_MODEL", "LAIR_TEST_EMBED_MODEL", "LAIR_TEST_ASR_MODEL", "LAIR_TEST_TTS_MODEL"]
+                        .iter()
+                        .filter_map(std::env::var_os)
+                        .map(Into::into)
+                        .collect();
                 Arc::new(Engine::new(&paths, Tune { ctx: Some(4096), ..Default::default() }).unwrap())
             })
             .clone()
@@ -904,6 +1114,7 @@ pub(crate) mod tests {
             grammar_triggers: vec![],
             raw: false,
             think_budget: None,
+            tools: vec![],
         }
     }
 
@@ -922,7 +1133,46 @@ pub(crate) mod tests {
     }
 
     fn chat_model(engine: &Engine) -> ModelInfo {
-        engine.models().into_iter().find(|m| !m.meta.embedding).expect("LAIR_TEST_MODEL must be a chat model")
+        engine.models().into_iter().find(|m| m.chats()).expect("LAIR_TEST_MODEL must be a chat model")
+    }
+
+    #[test]
+    fn guesses_come_from_the_latest_earlier_use_of_the_same_tokens() {
+        let t = |v: &[i32]| v.iter().map(|&i| LlamaToken(i)).collect::<Vec<_>>();
+        // ... 1 2 3 4 [5 6 7] ... 1 2 3 + 4: the context last had 1 2 3 4 before 5 6 7.
+        let cached = t(&[9, 1, 2, 3, 4, 5, 6, 7, 8, 1, 2, 3]);
+        assert_eq!(lookup(&cached, LlamaToken(4), 100), t(&[5, 6, 7, 8, 1, 2, 3, 4]), "up to the end of the context");
+        assert_eq!(lookup(&cached, LlamaToken(4), 2), t(&[5, 6]), "never past the room left in the context");
+        assert!(lookup(&cached, LlamaToken(42), 100).is_empty(), "no repeat, no guess");
+        let later = t(&[1, 2, 3, 4, 50, 0, 1, 2, 3, 4, 60, 0, 1, 2, 3]);
+        assert_eq!(lookup(&later, LlamaToken(4), 1), t(&[60]), "the most recent continuation wins");
+    }
+
+    #[test]
+    fn nothing_is_guessed_where_a_wrong_guess_costs_the_whole_context() {
+        assert!(may_speculate(true, false, false, false));
+        assert!(!may_speculate(false, false, false, false), "LAIR_SPECULATE=0");
+        assert!(!may_speculate(true, true, false, false));
+        assert!(!may_speculate(true, false, true, false), "Mamba, RWKV");
+        assert!(!may_speculate(true, false, false, true), "Qwen3-Next, LFM2, Granite 4");
+    }
+
+    /// Lines alike but for a number invite guesses that are wrong at the number.
+    #[test]
+    #[ignore = "needs LAIR_TEST_MODEL=/path/to/a-hybrid-model.gguf (LFM2, Qwen3-Next…)"]
+    fn a_hybrid_model_reads_its_prompt_once_however_the_reply_goes() {
+        let _alone = REAL_MODEL.blocking_lock();
+        let engine = &*test_engine();
+        let id = chat_model(engine).id;
+        let prompt: String = (1..80).map(|i| format!("step {i}: the count is now {}\n", i * i + 7)).collect();
+        let ask = |content: String| [Msg { role: "user".into(), content, ..Default::default() }];
+        let p = Params { raw: true, max_tokens: 24, ..test_params() };
+        engine.load(&id).unwrap();
+        let (_, answer, first) = run(engine, &id, &ask(prompt.clone()), &p);
+        eprintln!("{answer:?} {first:?}");
+        assert!(first.gen_us < first.prompt_us / 2, "24 tokens took as long as reading the prompt again: {first:?}");
+        let (_, _, next) = run(engine, &id, &ask(format!("{prompt}{answer} and so on")), &p);
+        assert!(next.cached_tokens > first.prompt_tokens, "the next prompt starts over: {next:?}");
     }
 
     #[test]

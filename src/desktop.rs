@@ -1,5 +1,5 @@
-//! Desktop helpers: opening the web UI in a browser or app window, waiting for `lair serve` to bind,
-//! and managing background autostart services across Linux, macOS and Windows.
+//! Desktop helpers: the `lair app` window (native on macOS and Windows, an app-mode browser window on
+//! Linux), waiting for `lair serve` to bind, and background autostart services on Linux, macOS and Windows.
 
 use std::net::{TcpStream as StdTcpStream, ToSocketAddrs};
 use std::path::{Path, PathBuf};
@@ -25,6 +25,17 @@ fn connect_host(host: &str) -> &str {
 pub fn ui_url(host: &str, port: u16) -> String {
     let h = connect_host(host);
     if h.contains(':') { format!("http://[{h}]:{port}") } else { format!("http://{h}:{port}") }
+}
+
+/// The URL `lair app` opens: the UI, in Code mode on `folder` when one is given.
+pub fn app_url(host: &str, port: u16, folder: Option<&Path>) -> String {
+    let base = ui_url(host, port);
+    match folder
+        .and_then(|f| reqwest::Url::parse_with_params(&format!("{base}/"), [("folder", f.to_string_lossy())]).ok())
+    {
+        Some(url) => url.into(),
+        None => base,
+    }
 }
 
 /// Whether something is accepting TCP connections at `host:port` (300 ms timeout).
@@ -65,9 +76,9 @@ fn validate_url(url: &str) -> Result<()> {
     if url.chars().any(|c| c.is_control() || c.is_whitespace()) {
         bail!("cannot open {url:?}: URL must not contain whitespace or control characters");
     }
-    // `cmd /C start` interprets shell metacharacters even inside URL arguments.
-    if cfg!(windows) && url.chars().any(|c| matches!(c, '"' | '&' | '|' | '<' | '>' | '^' | '%' | '!')) {
-        bail!("cannot open {url:?}: URL contains characters that aren't safe to pass to the Windows shell");
+    // Never part of a URL as it is (it's written %22), and it could end the argument the URL is passed as.
+    if url.contains('"') {
+        bail!("cannot open {url:?}: URL must not contain quotes");
     }
     Ok(())
 }
@@ -79,7 +90,7 @@ fn spawn_detached(program: impl AsRef<std::ffi::OsStr>, args: &[&str]) -> std::i
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
-        // CREATE_NO_WINDOW prevents a brief console flash when running `cmd /C start`.
+        // CREATE_NO_WINDOW prevents a brief console flash when the program has a console.
         const CREATE_NO_WINDOW: u32 = 0x0800_0000;
         cmd.creation_flags(CREATE_NO_WINDOW);
     }
@@ -90,38 +101,23 @@ fn spawn_detached(program: impl AsRef<std::ffi::OsStr>, args: &[&str]) -> std::i
     Ok(())
 }
 
-/// Opens `url` in a Chromium `--app=` frameless window when `app_mode` is set, falling back to the
-/// OS default browser. Returns immediately without waiting for the browser to close.
-pub fn open_browser(url: &str, app_mode: bool) -> Result<()> {
+/// Opens `url` in the OS default browser, without waiting for it.
+pub fn open_browser(url: &str) -> Result<()> {
     validate_url(url)?;
-    if app_mode && try_app_window(url) {
-        return Ok(());
-    }
     open_default_browser(url)
 }
 
-#[cfg(target_os = "macos")]
-fn try_app_window(url: &str) -> bool {
-    const REL_BINS: &[&str] = &[
-        "Google Chrome.app/Contents/MacOS/Google Chrome",
-        "Chromium.app/Contents/MacOS/Chromium",
-        "Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
-        "Brave Browser.app/Contents/MacOS/Brave Browser",
-    ];
-    let flag = format!("--app={url}");
-    let mut roots = vec![PathBuf::from("/Applications")];
-    if let Some(home) = std::env::var_os("HOME") {
-        roots.push(PathBuf::from(home).join("Applications"));
+/// The `lair app` window where the OS has no webview lair links (Linux, so a headless server needs no
+/// GTK): a Chromium-family `--app=` window, else the default browser.
+#[cfg(not(any(target_os = "macos", target_os = "windows")))]
+pub fn open_app_window(url: &str) -> Result<()> {
+    validate_url(url)?;
+    if try_app_window(url) {
+        return Ok(());
     }
-    for root in roots {
-        for rel in REL_BINS {
-            let bin = root.join(rel);
-            if bin.is_file() && spawn_detached(&bin, &[&flag]).is_ok() {
-                return true;
-            }
-        }
-    }
-    false
+    open_browser(url)?;
+    eprintln!("opened lair in your browser; install Chrome, Chromium, Edge or Brave to get it in its own window");
+    Ok(())
 }
 
 #[cfg(target_os = "linux")]
@@ -138,28 +134,6 @@ fn try_app_window(url: &str) -> bool {
     ];
     let flag = format!("--app={url}");
     BINS.iter().any(|bin| spawn_detached(bin, &[&flag]).is_ok())
-}
-
-#[cfg(target_os = "windows")]
-fn try_app_window(url: &str) -> bool {
-    const REL_BINS: &[&str] = &[
-        r"Google\Chrome\Application\chrome.exe",
-        r"Microsoft\Edge\Application\msedge.exe",
-        r"BraveSoftware\Brave-Browser\Application\brave.exe",
-        r"Chromium\Application\chrome.exe",
-    ];
-    let flag = format!("--app={url}");
-    for var in ["ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA"] {
-        if let Some(root) = std::env::var_os(var) {
-            for rel in REL_BINS {
-                let bin = Path::new(&root).join(rel);
-                if bin.is_file() && spawn_detached(&bin, &[&flag]).is_ok() {
-                    return true;
-                }
-            }
-        }
-    }
-    ["chrome.exe", "msedge.exe", "brave.exe", "chromium.exe"].iter().any(|bin| spawn_detached(bin, &[&flag]).is_ok())
 }
 
 #[cfg(not(any(target_os = "macos", target_os = "linux", target_os = "windows")))]
@@ -186,14 +160,197 @@ fn open_default_browser(url: &str) -> Result<()> {
 
 #[cfg(target_os = "windows")]
 fn open_default_browser(url: &str) -> Result<()> {
-    // The empty title `""` keeps `start` from treating a quoted URL as the window title.
-    spawn_detached("cmd", &["/C", "start", "", url])
+    // Not `cmd /C start`: no shell may read the URL, whose `&` and `%` mean something there. rundll32 hands
+    // the rest of its command line to the default browser as it is.
+    spawn_detached("rundll32", &["url.dll,FileProtocolHandler", url])
         .with_context(|| format!("couldn't open a browser; visit {url} directly"))
 }
 
 #[cfg(not(any(target_os = "macos", target_os = "linux", target_os = "windows")))]
 fn open_default_browser(url: &str) -> Result<()> {
     bail!("opening a browser isn't supported on this OS; visit {url} directly")
+}
+
+/// Hides the console Windows opens for `lair app` when it's started from Explorer or a shortcut (a
+/// console no other process shares), so only the window shows. It's hidden rather than freed so the
+/// agent's commands keep a console to inherit instead of each popping up a new one.
+#[cfg(target_os = "windows")]
+pub fn hide_own_console() {
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn GetConsoleProcessList(list: *mut u32, count: u32) -> u32;
+        fn GetConsoleWindow() -> *mut std::ffi::c_void;
+    }
+    #[link(name = "user32")]
+    unsafe extern "system" {
+        fn ShowWindow(window: *mut std::ffi::c_void, cmd: i32) -> i32;
+    }
+    const SW_HIDE: i32 = 0;
+    let mut pids = [0u32; 2];
+    // SAFETY: `pids` outlives the call and its length goes with it; a null window is checked before use.
+    unsafe {
+        if GetConsoleProcessList(pids.as_mut_ptr(), pids.len() as u32) == 1 {
+            let console = GetConsoleWindow();
+            if !console.is_null() {
+                ShowWindow(console, SW_HIDE);
+            }
+        }
+    }
+}
+
+/// The `lair app` window on macOS and Windows: the OS's own webview (WKWebView, WebView2) in a native
+/// window, so nothing extra is installed or linked on Linux.
+#[cfg(any(target_os = "macos", target_os = "windows"))]
+pub mod window {
+    use std::future::Future;
+    use std::path::Path;
+
+    use anyhow::{Result, anyhow};
+    use tao::dpi::LogicalSize;
+    use tao::event::{Event, WindowEvent};
+    use tao::event_loop::{ControlFlow, EventLoopBuilder};
+    use tao::platform::run_return::EventLoopExtRunReturn;
+    use tao::window::WindowBuilder;
+    use wry::{NewWindowResponse, WebContext, WebViewBuilder};
+
+    /// The brand's `bg`, painted before the UI loads so the window never flashes white.
+    const BG: (u8, u8, u8, u8) = (0x08, 0x09, 0x0a, 0xff);
+
+    fn page(text: &str) -> String {
+        let text = text.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;");
+        format!(
+            "<!doctype html><meta charset=utf-8><body style=\"margin:0;height:100vh;display:grid;place-items:center;\
+             padding:0 24px;box-sizing:border-box;background:#08090a;color:#8a8f98;font:14px system-ui,sans-serif\">\
+             <p style=\"white-space:pre-wrap;max-width:720px\">{text}</p>"
+        )
+    }
+
+    /// Whether `to` is the local UI (or not a web page at all, like the placeholder), which stays in the
+    /// window; any other web page opens in the default browser.
+    fn stays(origin: &str, to: &str) -> bool {
+        let web = to.starts_with("http://") || to.starts_with("https://");
+        !web || to == origin || to.starts_with(&format!("{origin}/"))
+    }
+
+    fn open_outside(to: &str) {
+        if let Err(e) = super::open_browser(to) {
+            eprintln!("warning: {e:#}");
+        }
+    }
+
+    /// Shows the UI at `url` in a window on this thread (the main one, as macOS requires) until it's
+    /// closed. The window opens at once on a placeholder and loads `url` when `ready`, spawned on `rt`,
+    /// resolves; if it fails, the window shows why and the error is returned once it's closed.
+    pub fn run(
+        rt: &tokio::runtime::Handle,
+        url: &str,
+        data: &Path,
+        ready: impl Future<Output = Result<()>> + Send + 'static,
+    ) -> Result<()> {
+        let mut event_loop = EventLoopBuilder::<Result<()>>::with_user_event().build();
+        let proxy = event_loop.create_proxy();
+        rt.spawn(async move {
+            let _ = proxy.send_event(ready.await);
+        });
+        let window = WindowBuilder::new()
+            .with_title("lair")
+            .with_inner_size(LogicalSize::new(1280.0, 820.0))
+            .with_min_inner_size(LogicalSize::new(900.0, 600.0))
+            .with_background_color(BG)
+            .build(&event_loop)
+            .map_err(|e| anyhow!("couldn't open the lair window: {e}"))?;
+        // WebView2 keeps its profile next to the executable by default, which may not be writable.
+        let mut context = WebContext::new(Some(data.to_path_buf()));
+        // The first page may carry `?folder=`; every page of the UI stays.
+        let origin = url.split_once("/?").map_or(url, |(o, _)| o).to_owned();
+        let webview = WebViewBuilder::new_with_web_context(&mut context)
+            .with_background_color(BG)
+            .with_html(page("Starting lair…"))
+            .with_navigation_handler(move |to| {
+                let local = stays(&origin, &to);
+                if !local {
+                    open_outside(&to);
+                }
+                local
+            })
+            .with_new_window_req_handler(|to, _| {
+                open_outside(&to);
+                NewWindowResponse::Deny
+            })
+            .build(&window)
+            .map_err(|e| anyhow!("couldn't start the system webview: {e}"))?;
+        #[cfg(target_os = "macos")]
+        let menu = mac_menu()?;
+        let mut failed = None;
+        event_loop.run_return(|event, _, flow| {
+            *flow = ControlFlow::Wait;
+            match event {
+                // Without a menu bar, macOS sends no Cmd+C/V/X/A/Q/W to the webview.
+                #[cfg(target_os = "macos")]
+                Event::NewEvents(tao::event::StartCause::Init) => menu.init_for_nsapp(),
+                Event::UserEvent(Ok(())) => {
+                    if let Err(e) = webview.load_url(url) {
+                        eprintln!("warning: {e}");
+                    }
+                }
+                Event::UserEvent(Err(e)) => {
+                    let _ = webview.load_html(&page(&format!("lair couldn't start: {e:#}")));
+                    failed = Some(e);
+                }
+                Event::WindowEvent { event: WindowEvent::CloseRequested, .. } => *flow = ControlFlow::Exit,
+                _ => {}
+            }
+        });
+        failed.map_or(Ok(()), Err)
+    }
+
+    #[cfg(target_os = "macos")]
+    fn mac_menu() -> Result<muda::Menu> {
+        use muda::{Menu, PredefinedMenuItem as Item, Submenu};
+        let app = Submenu::with_items(
+            "lair",
+            true,
+            &[
+                &Item::about(None, None),
+                &Item::separator(),
+                &Item::hide(None),
+                &Item::hide_others(None),
+                &Item::separator(),
+                &Item::quit(None),
+            ],
+        )?;
+        let edit = Submenu::with_items(
+            "Edit",
+            true,
+            &[
+                &Item::undo(None),
+                &Item::redo(None),
+                &Item::separator(),
+                &Item::cut(None),
+                &Item::copy(None),
+                &Item::paste(None),
+                &Item::select_all(None),
+            ],
+        )?;
+        let window = Submenu::with_items(
+            "Window",
+            true,
+            &[&Item::minimize(None), &Item::fullscreen(None), &Item::close_window(None)],
+        )?;
+        Ok(Menu::with_items(&[&app, &edit, &window])?)
+    }
+
+    #[cfg(test)]
+    mod tests {
+        #[test]
+        fn only_the_local_ui_stays_in_the_window() {
+            let origin = "http://127.0.0.1:8080";
+            assert!(super::stays(origin, "http://127.0.0.1:8080"));
+            assert!(super::stays(origin, "http://127.0.0.1:8080/#settings"));
+            assert!(super::stays(origin, "about:blank"));
+            assert!(!super::stays(origin, "http://127.0.0.1:8080.evil.example/"));
+        }
+    }
 }
 
 /// Background service templates and OS installers (`systemd`, `launchd`, Windows Startup).
@@ -749,6 +906,15 @@ mod tests {
     }
 
     #[test]
+    fn app_url_carries_the_folder_encoded() {
+        assert_eq!(app_url("0.0.0.0", 8080, None), "http://127.0.0.1:8080");
+        assert_eq!(
+            app_url("127.0.0.1", 8080, Some(Path::new("/home/me/my app&co"))),
+            "http://127.0.0.1:8080/?folder=%2Fhome%2Fme%2Fmy+app%26co"
+        );
+    }
+
+    #[test]
     fn ui_url_maps_wildcards_and_brackets_ipv6() {
         assert_eq!(ui_url("0.0.0.0", 8080), "http://127.0.0.1:8080");
         assert_eq!(ui_url("::", 8080), "http://127.0.0.1:8080");
@@ -764,9 +930,11 @@ mod tests {
 
     #[test]
     fn open_browser_rejects_bad_urls_before_spawning() {
-        assert!(open_browser("file:///etc/passwd", false).is_err());
-        assert!(open_browser("javascript:alert(1)", true).is_err());
-        assert!(open_browser("http://127.0.0.1:8080/ bad", false).is_err());
+        assert!(open_browser("file:///etc/passwd").is_err());
+        assert!(open_browser("javascript:alert(1)").is_err());
+        assert!(open_browser("http://127.0.0.1:8080/ bad").is_err());
+        #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+        assert!(open_app_window("javascript:alert(1)").is_err());
     }
 
     #[test]
@@ -776,6 +944,14 @@ mod tests {
         assert!(validate_url("file:///etc/passwd").is_err());
         assert!(validate_url("http://127.0.0.1:8080/ bad").is_err());
         assert!(validate_url("http://127.0.0.1:8080/\n").is_err());
+    }
+
+    /// On every OS: the app window hands the links of cited sources to the default browser.
+    #[test]
+    fn links_with_a_query_or_percent_escapes_open() {
+        assert!(validate_url("https://example.com/?a=1&b=2").is_ok());
+        assert!(validate_url("https://pt.wikipedia.org/wiki/Intelig%C3%AAncia_(x)!").is_ok());
+        assert!(validate_url("https://example.com/\"&calc").is_err());
     }
 
     #[test]

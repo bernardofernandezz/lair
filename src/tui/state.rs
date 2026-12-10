@@ -21,7 +21,7 @@ use crate::turn::Out;
 use super::input::InputBox;
 use super::markdown::{render_markdown, render_mini_diff, truncate_display, wrap_plain};
 use super::theme::{
-    self, ACCENT, ACCENT_BRIGHT, ACCENT_SOFT, DANGER, INK, MUTED, OK, RULE, SPINNER, SUBTEXT, SURFACE_HI, WARN,
+    self, ACCENT, ACCENT_BRIGHT, ACCENT_SOFT, DANGER, INK, MUTED, OK, RAISED, SPINNER, SUBTEXT, SURFACE_HI, WARN,
 };
 
 /// Maximum autocomplete rows shown in the floating `/` or `@` popup.
@@ -29,6 +29,8 @@ pub const MAX_POPUP_ITEMS: usize = 7;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Mode {
+    /// Agent mode with only the read-only tools, asked for a plan the user approves before it runs.
+    Plan,
     /// Agent mode with inline confirmation before writes, commands, network, and MCP calls.
     Agent,
     /// Agent mode with automatic tool approval for the active session (like Claude Code's auto mode).
@@ -40,18 +42,20 @@ pub enum Mode {
 impl Mode {
     pub fn cycle(self) -> Self {
         match self {
+            Self::Plan => Self::Agent,
             Self::Agent => Self::Auto,
             Self::Auto => Self::Chat,
-            Self::Chat => Self::Agent,
+            Self::Chat => Self::Plan,
         }
     }
 
     pub fn uses_agent(self) -> bool {
-        matches!(self, Self::Agent | Self::Auto)
+        matches!(self, Self::Plan | Self::Agent | Self::Auto)
     }
 
     pub fn label(self) -> (&'static str, &'static str, ratatui::style::Color) {
         match self {
+            Self::Plan => ("◈", "plan mode · read-only", ACCENT_BRIGHT),
             Self::Auto => ("▸▸", "auto mode on", WARN),
             Self::Agent => ("▸", "agent · ask", ACCENT),
             Self::Chat => ("◇", "chat mode", ACCENT_SOFT),
@@ -60,6 +64,7 @@ impl Mode {
 
     pub fn parse(s: &str) -> Option<Self> {
         match s.trim().to_ascii_lowercase().as_str() {
+            "plan" => Some(Self::Plan),
             "auto" => Some(Self::Auto),
             "agent" | "ask" => Some(Self::Agent),
             "chat" | "off" => Some(Self::Chat),
@@ -84,7 +89,8 @@ pub static COMMANDS: &[SlashCommand] = &[
         args: "[none|low|medium|high]",
         desc: "Set reasoning effort",
     },
-    SlashCommand { name: "mode", aliases: &[], args: "[agent|auto|chat]", desc: "Switch interaction mode" },
+    SlashCommand { name: "mode", aliases: &[], args: "[plan|agent|auto|chat]", desc: "Switch interaction mode" },
+    SlashCommand { name: "approve", aliases: &[], args: "", desc: "Approve the plan and run it in agent mode" },
     SlashCommand { name: "new", aliases: &["clear", "reset"], args: "", desc: "Start a new conversation" },
     SlashCommand { name: "resume", aliases: &["history"], args: "", desc: "Browse & resume saved chats" },
     SlashCommand { name: "think", aliases: &[], args: "", desc: "Toggle expanded thinking & tool details" },
@@ -95,22 +101,56 @@ pub static COMMANDS: &[SlashCommand] = &[
     SlashCommand { name: "verify", aliases: &[], args: "[command|off]", desc: "Check agent edits with a command" },
     SlashCommand { name: "escalate", aliases: &["bigger"], args: "", desc: "Retry the last prompt on a bigger model" },
     SlashCommand { name: "best", aliases: &[], args: "[N] <prompt>|apply|discard", desc: "Best of N tries by verify" },
+    SlashCommand {
+        name: "task",
+        aliases: &["tasks"],
+        args: "[@machine] <prompt>|list|show|apply|discard",
+        desc: "Run a task in the background, then apply its diff",
+    },
     SlashCommand { name: "privacy", aliases: &[], args: "", desc: "What left this machine & what the agent did" },
+    SlashCommand { name: "cost", aliases: &[], args: "", desc: "Tokens & cost this session, cloud and local" },
+    SlashCommand {
+        name: "offline",
+        aliases: &["airplane"],
+        args: "[on|off]",
+        desc: "Airplane mode: refuse all outbound requests",
+    },
     SlashCommand { name: "machine", aliases: &[], args: "[name]", desc: "List machines or switch to one's model" },
     SlashCommand { name: "undo", aliases: &[], args: "[N]", desc: "Revert the agent's last N file edits" },
     SlashCommand { name: "timeline", aliases: &["checkpoints"], args: "", desc: "List undoable file edits" },
     SlashCommand { name: "prompt", aliases: &[], args: "", desc: "Inspect what the model last received" },
+    SlashCommand { name: "compact", aliases: &[], args: "[focus]", desc: "Summarize older turns to free context" },
     SlashCommand { name: "help", aliases: &["?"], args: "", desc: "Keyboard shortcuts & commands" },
     SlashCommand { name: "exit", aliases: &["quit", "q"], args: "", desc: "Exit lair" },
 ];
 
+/// Custom slash commands (`crate::commands`), listed after the built-in ones; set once at start.
+pub static CUSTOM: std::sync::OnceLock<Vec<SlashCommand>> = std::sync::OnceLock::new();
+
+/// Lists custom commands in the palette. Their names are leaked: it happens once per run.
+pub fn set_custom(commands: Vec<crate::commands::Command>) {
+    let leak = |s: String| -> &'static str { Box::leak(s.into_boxed_str()) };
+    let builtin = |name: &str| COMMANDS.iter().any(|c| c.name == name || c.aliases.contains(&name));
+    let list = commands
+        .into_iter()
+        .filter(|c| !builtin(&c.name))
+        .map(|c| SlashCommand {
+            name: leak(c.name),
+            aliases: &[],
+            args: leak(c.argument_hint),
+            desc: leak(c.description),
+        })
+        .collect();
+    let _ = CUSTOM.set(list);
+}
+
 pub fn filter_commands(query: &str) -> Vec<&'static SlashCommand> {
     let q = query.trim().to_ascii_lowercase();
+    let all = || COMMANDS.iter().chain(CUSTOM.get().into_iter().flatten());
     if q.is_empty() {
-        return COMMANDS.iter().collect();
+        return all().collect();
     }
-    let mut matches: Vec<(&'static SlashCommand, usize)> = COMMANDS
-        .iter()
+    let mut matches: Vec<(&'static SlashCommand, usize)> = all()
         .filter_map(|cmd| {
             if cmd.name.starts_with(&q) {
                 Some((cmd, 0))
@@ -125,6 +165,13 @@ pub fn filter_commands(query: &str) -> Vec<&'static SlashCommand> {
         .collect();
     matches.sort_by_key(|&(_, rank)| rank);
     matches.into_iter().map(|(c, _)| c).collect()
+}
+
+/// Whether `line` (without its `/`) starts with a command's name.
+pub fn is_command(line: &str) -> bool {
+    let name = line.split_whitespace().next().unwrap_or_default().to_ascii_lowercase();
+    let mut all = COMMANDS.iter().chain(CUSTOM.get().into_iter().flatten());
+    all.any(|c| c.name == name || c.aliases.contains(&name.as_str()))
 }
 
 /// Fuzzy-filters workspace file paths for `@` mentions, prioritizing filename prefix matches.
@@ -183,8 +230,18 @@ pub enum Overlay {
     Models { filter: String, selected: usize },
     History { filter: String, selected: usize, items: Vec<Conversation> },
     Status,
-    Help,
+    Help { scroll: usize },
     Prompt { scroll: usize },
+}
+
+impl Overlay {
+    /// The scroll position of an overlay that has one; drawing it keeps the value inside the text.
+    pub fn scroll(&mut self) -> Option<&mut usize> {
+        match self {
+            Overlay::Help { scroll } | Overlay::Prompt { scroll } => Some(scroll),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -226,7 +283,6 @@ pub enum Block {
     Tool {
         id: String,
         name: String,
-        label: String,
         subject: String,
         arguments: Value,
         state: ToolRunState,
@@ -240,6 +296,8 @@ pub enum Block {
     Error {
         message: String,
     },
+    /// What an agent turn changed and ran (see `crate::agent::receipt`), collapsed until `ctrl+o`.
+    Receipt(Box<crate::agent::receipt::Receipt>),
 }
 
 struct BlockCache {
@@ -251,12 +309,14 @@ struct BlockCache {
 
 pub struct CachedBlock {
     pub block: Block,
+    /// Shown expanded even while `App::expand_thinking` is off (`ctrl+o` on the latest tool call).
+    pub expanded: bool,
     cache: Option<BlockCache>,
 }
 
 impl CachedBlock {
     pub fn new(block: Block) -> Self {
-        Self { block, cache: None }
+        Self { block, expanded: false, cache: None }
     }
 
     pub fn invalidate(&mut self) {
@@ -272,6 +332,7 @@ impl CachedBlock {
 
     /// Returns cached rendered lines for `(width, expanded)`, recomputing only when dirty.
     pub fn lines(&mut self, width: usize, expanded: bool, tick: u64) -> &[Line<'static>] {
+        let expanded = expanded || self.expanded;
         let frame = self.is_animated().then_some((tick as usize) % SPINNER.len());
         let valid =
             self.cache.as_ref().is_some_and(|c| c.width == width && c.expanded == expanded && c.spinner_frame == frame);
@@ -339,6 +400,8 @@ pub struct App {
     pub system: Option<String>,
     pub workspace_short: String,
     pub git_branch: Option<String>,
+    /// Three tasks the welcome box offers for this folder ([`crate::project`]).
+    pub project_tips: Vec<String>,
     pub hw: Hardware,
     pub models_cache: Vec<ModelEntry>,
     pub loaded_ctx: u32,
@@ -352,6 +415,8 @@ pub struct App {
     pub input: InputBox,
     pub active_turn: Option<ActiveTurn>,
     pub pending_approval: Option<PendingApproval>,
+    /// Highlighted choice in the approval box: 0 allow once, 1 allow for this chat, 2 deny.
+    pub approval_selected: usize,
     pub overlay: Option<Overlay>,
     pub popup_selected: usize,
     pub workspace_files: Vec<String>,
@@ -373,6 +438,8 @@ pub struct App {
     pub force_full_redraw: bool,
     /// A `/best` run waiting for `/best apply` or `/best discard`.
     pub best: Option<super::best::Run>,
+    /// A plan-mode turn ended with a plan the user can approve (ctrl+g, `/approve`).
+    pub plan_ready: bool,
     /// This node's name, for the HUD.
     pub node_name: String,
     /// `(model, gpu_layers, layers)` of each locally loaded model, refreshed in the background.
@@ -395,6 +462,7 @@ impl App {
     ) -> Self {
         let workspace_short = theme::shorten_home(&workspace);
         let git_branch = theme::detect_git_branch(&workspace);
+        let project_tips = crate::project::detect(&workspace).suggestions.iter().map(|s| s.line()).collect();
         let loaded_ctx = models_cache.iter().find(|m| m.id == model).map_or(8192, |m| m.ctx.max(8192));
         Self {
             conv_id,
@@ -405,6 +473,7 @@ impl App {
             system,
             workspace_short,
             git_branch,
+            project_tips,
             hw,
             models_cache,
             loaded_ctx,
@@ -417,6 +486,7 @@ impl App {
             input: InputBox::default(),
             active_turn: None,
             pending_approval: None,
+            approval_selected: 0,
             overlay: None,
             popup_selected: 0,
             workspace_files: Vec::new(),
@@ -432,6 +502,7 @@ impl App {
             dirty: true,
             force_full_redraw: false,
             best: None,
+            plan_ready: false,
             node_name: String::new(),
             loaded_layers: Vec::new(),
         }
@@ -466,12 +537,23 @@ impl App {
     /// Populates the transcript from stored SQLite messages (for `/resume` or `--continue`).
     pub fn hydrate_messages(&mut self, messages: &[Message]) {
         self.blocks.clear();
+        // A receipt is shown at the end of its turn, after the steps saved after its reply.
+        let mut receipt = None;
         for m in messages {
+            if m.role == "user"
+                && let Some(r) = receipt.take()
+            {
+                self.push_block(Block::Receipt(r));
+            }
             match m.role.as_str() {
                 "user" => self.push_block(Block::User { content: m.content.clone() }),
                 "assistant" => {
                     if let Some(skill) = &m.skill {
                         self.push_notice("✦", format!("skill · {}", skill.name), ACCENT_SOFT);
+                    }
+                    receipt = m.receipt.clone().map(Box::new).or(receipt);
+                    if m.content.is_empty() && m.reasoning.is_none() {
+                        continue;
                     }
                     self.push_block(Block::Assistant {
                         thinking: m.reasoning.clone().unwrap_or_default(),
@@ -481,13 +563,12 @@ impl App {
                         stats: None,
                     });
                 }
+                "summary" => self.push_notice("◇", "older turns compacted into a summary", SUBTEXT),
                 "tool" => {
                     if let Some(t) = &m.tool {
-                        let label = if t.label.is_empty() { t.name.clone() } else { t.label.clone() };
                         self.push_block(Block::Tool {
                             id: t.id.clone(),
                             name: t.name.clone(),
-                            label,
                             subject: t.subject.clone(),
                             arguments: t.arguments.clone(),
                             state: ToolRunState::Done(t.status),
@@ -497,6 +578,9 @@ impl App {
                 }
                 _ => {}
             }
+        }
+        if let Some(r) = receipt {
+            self.push_block(Block::Receipt(r));
         }
         self.auto_follow = true;
         self.dirty = true;
@@ -522,8 +606,16 @@ impl App {
                 self.push_notice("◇", format!("auto → {id} ({why})"), ACCENT);
                 TurnEffect::None
             }
+            Out::Routed { id, why } => {
+                self.push_notice("◇", format!("→ {id} ({why})"), ACCENT);
+                TurnEffect::None
+            }
             Out::Skill(s) => {
                 self.push_notice("✦", format!("skill · {}", s.name), ACCENT_SOFT);
+                TurnEffect::None
+            }
+            Out::Compacted { covered, tokens } => {
+                self.compacted(covered, tokens);
                 TurnEffect::None
             }
             Out::Recalled { notes } => {
@@ -589,7 +681,6 @@ impl App {
                 self.push_block(Block::Tool {
                     id: id.clone(),
                     name: name.clone(),
-                    label: label.clone(),
                     subject: subject.clone(),
                     arguments: arguments.clone(),
                     state: ToolRunState::Running,
@@ -600,6 +691,7 @@ impl App {
                         return TurnEffect::AutoApprove(id);
                     }
                     self.pending_approval = Some(PendingApproval { id, name, label, subject, arguments });
+                    self.approval_selected = 0;
                 }
                 TurnEffect::None
             }
@@ -643,6 +735,11 @@ impl App {
                 }));
                 TurnEffect::TurnFinished
             }
+            Out::Receipt(r) => {
+                // Pushed after the reply, which `Done` (right after) finalizes with its stats.
+                self.push_block(Block::Receipt(Box::new(r)));
+                TurnEffect::None
+            }
             Out::Error { message } => {
                 self.active_turn = None;
                 self.pending_approval = None;
@@ -684,7 +781,10 @@ impl App {
     }
 
     fn finalize_streaming_assistant(&mut self, stats: Option<TurnStats>) {
-        if let Some(last) = self.blocks.last_mut()
+        // The reply is last, or just before the turn's receipt.
+        let from = self.blocks.len().saturating_sub(2);
+        let reply = self.blocks[from..].iter_mut().rev().find(|b| matches!(b.block, Block::Assistant { .. }));
+        if let Some(last) = reply
             && let Block::Assistant { streaming, stats: slot, .. } = &mut last.block
             && *streaming
         {
@@ -704,12 +804,31 @@ impl App {
         })
     }
 
-    /// Computes total lines across all cached blocks and extracts ONLY the visible window
+    /// Toggles the latest receipt or tool call's full output (or reply with thinking); `false` when there is none.
+    pub fn toggle_last_expanded(&mut self) -> bool {
+        let tool = self.blocks.iter().rposition(|b| matches!(b.block, Block::Tool { .. } | Block::Receipt(_)));
+        let thought = || {
+            self.blocks
+                .iter()
+                .rposition(|b| matches!(&b.block, Block::Assistant { thinking, .. } if !thinking.is_empty()))
+        };
+        let Some(b) = tool.or_else(thought).map(|i| &mut self.blocks[i]) else { return false };
+        b.expanded = !b.expanded;
+        self.dirty = true;
+        true
+    }
+
+    /// Computes total lines across `header` and all cached blocks and extracts ONLY the visible window
     /// `[scroll .. scroll + viewport_h]`, keeping per-frame work strictly O(viewport_h).
-    pub fn visible_transcript(&mut self, width: usize, viewport_h: usize) -> (Vec<Line<'static>>, usize, usize) {
+    pub fn visible_transcript(
+        &mut self,
+        width: usize,
+        viewport_h: usize,
+        header: Vec<Line<'static>>,
+    ) -> (Vec<Line<'static>>, usize, usize) {
         let expanded = self.expand_thinking;
         let tick = self.tick;
-        let mut total = 0usize;
+        let mut total = header.len();
         for b in &mut self.blocks {
             total += b.lines(width, expanded, tick).len();
         }
@@ -726,8 +845,12 @@ impl App {
         let start = self.scroll;
         let end = (start + viewport_h).min(total);
         let mut out = Vec::with_capacity(end.saturating_sub(start));
-        let mut cursor = 0usize;
+        let mut cursor = header.len();
+        out.extend(header.into_iter().skip(start).take(end.saturating_sub(start)));
         for b in &mut self.blocks {
+            if cursor >= end {
+                break;
+            }
             let blines = b.lines(width, expanded, tick);
             let blen = blines.len();
             let b_end = cursor + blen;
@@ -765,6 +888,12 @@ impl App {
         self.dirty = true;
     }
 
+    /// Older messages were summarized: says so, and the context meter shows the smaller history.
+    pub fn compacted(&mut self, covered: usize, tokens: usize) {
+        self.push_notice("◇", format!("compacted {covered} older messages into a summary"), SUBTEXT);
+        self.last_tokens = tokens;
+    }
+
     /// Context fill percentage (0..=100) for the active conversation.
     pub fn context_pct(&self) -> u8 {
         if self.loaded_ctx == 0 || self.last_tokens == 0 {
@@ -793,7 +922,7 @@ impl App {
             });
         }
         for m in &self.models_cache {
-            if m.embedding {
+            if !m.chats() {
                 continue;
             }
             if !q.is_empty()
@@ -861,7 +990,7 @@ pub struct ModelPickerRow {
 
 /// The model `/machine` switches to on `node` (`None` is this one): its loaded chat model, else its largest.
 pub fn machine_model<'a>(models: &'a [ModelEntry], node: Option<&str>) -> Option<&'a ModelEntry> {
-    models.iter().filter(|m| !m.embedding && m.node.as_deref() == node).max_by_key(|m| (m.loaded, m.params, m.size))
+    models.iter().filter(|m| m.chats() && m.node.as_deref() == node).max_by_key(|m| (m.loaded, m.params, m.size))
 }
 
 /// Encodes `text` as an OSC 52 clipboard escape sequence supported by modern terminals, tmux, and SSH.
@@ -877,10 +1006,12 @@ fn render_block(block: &Block, width: usize, expanded: bool, tick: u64) -> Vec<L
     match block {
         Block::User { content } => {
             lines.push(Line::default());
-            let first = vec![Span::styled(" ❯ ", Style::default().fg(ACCENT_BRIGHT).add_modifier(Modifier::BOLD))];
-            let cont = vec![Span::styled(" ┃ ", Style::default().fg(RULE))];
-            let style = Style::default().fg(INK).add_modifier(Modifier::BOLD);
-            lines.extend(wrap_plain(content, width, style, first, cont));
+            let bg = Style::default().bg(RAISED);
+            let first = vec![Span::styled(" ❯ ", bg.fg(ACCENT_BRIGHT).add_modifier(Modifier::BOLD))];
+            let cont = vec![Span::styled("   ", bg)];
+            for line in wrap_plain(content, width.saturating_sub(1), bg.fg(INK), first, cont) {
+                lines.push(pad_to(line, width, bg));
+            }
         }
         Block::Assistant { thinking, think_elapsed, content, streaming, stats } => {
             lines.push(Line::default());
@@ -893,7 +1024,7 @@ fn render_block(block: &Block, width: usize, expanded: bool, tick: u64) -> Vec<L
                     let spin = SPINNER[(tick as usize) % SPINNER.len()];
                     let chars = thinking.chars().count();
                     Line::from(vec![
-                        Span::raw("  "),
+                        Span::raw(" "),
                         Span::styled(format!("{spin} "), Style::default().fg(ACCENT_SOFT)),
                         Span::styled("Thinking", Style::default().fg(ACCENT_SOFT).add_modifier(Modifier::BOLD)),
                         Span::styled(format!(" · {chars} chars"), theme::muted()),
@@ -903,7 +1034,7 @@ fn render_block(block: &Block, width: usize, expanded: bool, tick: u64) -> Vec<L
                     let dur = think_elapsed.map(|d| format!(" for {}", theme::format_duration(d))).unwrap_or_default();
                     let hint = if expanded { "ctrl+t to collapse" } else { "ctrl+t to expand" };
                     Line::from(vec![
-                        Span::raw("  "),
+                        Span::raw(" "),
                         Span::styled(format!("{arrow} Thought{dur}"), Style::default().fg(ACCENT_SOFT)),
                         Span::styled(format!(" ({hint})"), theme::muted()),
                     ])
@@ -911,7 +1042,7 @@ fn render_block(block: &Block, width: usize, expanded: bool, tick: u64) -> Vec<L
                 lines.push(header);
 
                 if expanded || is_thinking_live {
-                    let pref = vec![Span::raw("  "), Span::styled("│ ", Style::default().fg(theme::ACCENT_DIM))];
+                    let pref = vec![Span::raw(" "), Span::styled("│ ", Style::default().fg(theme::ACCENT_DIM))];
                     let body = wrap_plain(thinking.trim(), width, think_style, pref.clone(), pref);
                     if expanded {
                         lines.extend(body);
@@ -920,7 +1051,7 @@ fn render_block(block: &Block, width: usize, expanded: bool, tick: u64) -> Vec<L
                         let skip = body.len().saturating_sub(3);
                         if skip > 0 {
                             lines.push(Line::from(vec![
-                                Span::raw("  "),
+                                Span::raw(" "),
                                 Span::styled("│ ", Style::default().fg(theme::ACCENT_DIM)),
                                 Span::styled(format!("… ({skip} earlier lines · ctrl+t to expand)"), theme::muted()),
                             ]));
@@ -932,6 +1063,9 @@ fn render_block(block: &Block, width: usize, expanded: bool, tick: u64) -> Vec<L
 
             // Assistant Markdown reply
             if !content.is_empty() {
+                if !thinking.is_empty() {
+                    lines.push(Line::default());
+                }
                 let mut md = render_markdown(content, width, 3);
                 // Add a crisp accent bullet on the first visible content line.
                 if let Some(first) = md.first_mut()
@@ -985,7 +1119,8 @@ fn render_block(block: &Block, width: usize, expanded: bool, tick: u64) -> Vec<L
                 lines.push(Line::from(meta));
             }
         }
-        Block::Tool { name, label, subject, arguments, state, output, .. } => {
+        Block::Tool { name, subject, arguments, state, output, .. } => {
+            lines.push(Line::default());
             let (badge, badge_color) = match state {
                 ToolRunState::Running => (SPINNER[(tick as usize) % SPINNER.len()], WARN),
                 ToolRunState::Done(ToolStatus::Ok) => ("●", OK),
@@ -993,88 +1128,129 @@ fn render_block(block: &Block, width: usize, expanded: bool, tick: u64) -> Vec<L
                 ToolRunState::Done(ToolStatus::Denied) => ("⊘", WARN),
             };
             let mut header = vec![
-                Span::raw("  "),
+                Span::raw(" "),
                 Span::styled(format!("{badge} "), Style::default().fg(badge_color)),
-                Span::styled(label.clone(), Style::default().fg(INK).add_modifier(Modifier::BOLD)),
+                Span::styled(name.clone(), Style::default().fg(INK).add_modifier(Modifier::BOLD)),
             ];
             if !subject.is_empty() {
-                let subj_max = width.saturating_sub(label.len() + 8).max(12);
-                header.push(Span::styled(
-                    format!("  {}", truncate_display(subject, subj_max)),
-                    Style::default().fg(ACCENT_BRIGHT),
-                ));
+                let room = width.saturating_sub(name.chars().count() + 5).max(8);
+                let shown = truncate_display(&subject.replace('\n', " "), room);
+                header.push(Span::styled(format!("({shown})"), theme::subtext()));
+            }
+            // Errors a language server found in the file just written (see agent::lsp).
+            match crate::agent::lsp::errors_in(output) {
+                0 => {}
+                n => header.push(Span::styled(
+                    format!(" · {n} error{}", if n == 1 { "" } else { "s" }),
+                    Style::default().fg(DANGER),
+                )),
             }
             lines.push(Line::from(header));
-
-            // Special rich previews for edit_file (mini diff) and update_plan (checklist)
-            if name == "edit_file"
-                && let (Some(find), Some(replace)) =
-                    (arguments.get("find").and_then(Value::as_str), arguments.get("replace").and_then(Value::as_str))
-            {
-                let limit = if expanded { 20 } else { 4 };
-                lines.extend(render_mini_diff(find, replace, width, 4, limit));
-            }
-
-            if !output.is_empty() {
-                if name == "update_plan" {
-                    for line in output.lines() {
-                        let (mark, style) = if line.starts_with("- [x] ") {
-                            ("✓ ", Style::default().fg(OK))
-                        } else if line.starts_with("- [ ] ") {
-                            ("○ ", theme::subtext())
-                        } else {
-                            ("  ", theme::subtext())
-                        };
-                        let text = line.strip_prefix("- [x] ").or_else(|| line.strip_prefix("- [ ] ")).unwrap_or(line);
-                        lines.push(Line::from(vec![
-                            Span::raw("    "),
-                            Span::styled(mark, style),
-                            Span::styled(truncate_display(text, width.saturating_sub(8)), style),
-                        ]));
-                    }
-                } else {
-                    let out_lines: Vec<&str> = output.lines().collect();
-                    let max_show = if expanded { 24 } else { 3 };
-                    let text_style = match state {
-                        ToolRunState::Done(ToolStatus::Error) => theme::danger(),
-                        ToolRunState::Done(ToolStatus::Denied) => theme::warn(),
-                        _ => theme::muted(),
-                    };
-                    for &l in out_lines.iter().take(max_show) {
-                        lines.push(Line::from(vec![
-                            Span::raw("    "),
-                            Span::styled("⎿ ", Style::default().fg(RULE)),
-                            Span::styled(truncate_display(l, width.saturating_sub(8)), text_style),
-                        ]));
-                    }
-                    if out_lines.len() > max_show {
-                        lines.push(Line::from(vec![
-                            Span::raw("      "),
-                            Span::styled(
-                                format!("… +{} lines (ctrl+t to toggle)", out_lines.len() - max_show),
-                                theme::muted(),
-                            ),
-                        ]));
-                    }
-                }
-            }
+            lines.extend(elbow(tool_body(name, arguments, state, output, width.saturating_sub(6), expanded)));
         }
         Block::Notice { icon, text, accent } => {
             lines.push(Line::from(vec![
-                Span::raw("  "),
+                Span::raw(" "),
                 Span::styled(format!("{icon} "), Style::default().fg(*accent)),
                 Span::styled(truncate_display(text, width.saturating_sub(6)), theme::subtext()),
             ]));
         }
+        Block::Receipt(r) => lines.extend(super::receipt::render(r, width, expanded)),
         Block::Error { message } => {
             lines.push(Line::default());
             let first =
-                vec![Span::raw("  "), Span::styled("✗ ", Style::default().fg(DANGER).add_modifier(Modifier::BOLD))];
-            let cont = vec![Span::raw("    ")];
+                vec![Span::raw(" "), Span::styled("✗ ", Style::default().fg(DANGER).add_modifier(Modifier::BOLD))];
+            let cont = vec![Span::raw("   ")];
             lines.extend(wrap_plain(message, width, Style::default().fg(DANGER).bg(SURFACE_HI), first, cont));
         }
     }
     lines
+}
+
+/// Indents a tool call's body under its header, the first line behind a `⎿`.
+fn elbow(body: Vec<Line<'static>>) -> Vec<Line<'static>> {
+    body.into_iter()
+        .enumerate()
+        .map(|(i, mut line)| {
+            let lead = if i == 0 { "   ⎿  " } else { "      " };
+            line.spans.insert(0, Span::styled(lead, Style::default().fg(MUTED)));
+            line
+        })
+        .collect()
+}
+
+/// Pads `line` to `width` columns with `fill`, so a background reads as one band.
+fn pad_to(mut line: Line<'static>, width: usize, fill: Style) -> Line<'static> {
+    let gap = width.saturating_sub(line.width());
+    if gap > 0 {
+        line.spans.push(Span::styled(" ".repeat(gap), fill));
+    }
+    line
+}
+
+/// Lines a collapsed tool call shows of its output; expanded shows up to `EXPANDED_LINES`.
+const COLLAPSED_LINES: usize = 3;
+const EXPANDED_LINES: usize = 400;
+
+/// A tool call's result summary (first lines and `+N lines`), plus a compact diff for file edits.
+fn tool_body(
+    name: &str,
+    arguments: &Value,
+    state: &ToolRunState,
+    output: &str,
+    w: usize,
+    expanded: bool,
+) -> Vec<Line<'static>> {
+    let mut body = Vec::new();
+    let max_show = if expanded { EXPANDED_LINES } else { COLLAPSED_LINES };
+    if name == "update_plan" {
+        for line in output.lines() {
+            let (mark, style) = if line.starts_with("- [x] ") {
+                ("✓ ", Style::default().fg(OK))
+            } else if line.starts_with("- [ ] ") {
+                ("○ ", theme::subtext())
+            } else {
+                ("  ", theme::subtext())
+            };
+            let text = line.strip_prefix("- [x] ").or_else(|| line.strip_prefix("- [ ] ")).unwrap_or(line);
+            body.push(Line::from(vec![
+                Span::styled(mark, style),
+                Span::styled(truncate_display(text, w.saturating_sub(2)), style),
+            ]));
+        }
+    } else if !output.is_empty() {
+        let style = match state {
+            ToolRunState::Done(ToolStatus::Error) => theme::danger(),
+            ToolRunState::Done(ToolStatus::Denied) => theme::warn(),
+            _ => theme::subtext(),
+        };
+        let out_lines: Vec<&str> = output.trim_end().lines().collect();
+        for &l in out_lines.iter().take(max_show) {
+            body.push(Line::from(Span::styled(truncate_display(l, w), style)));
+        }
+        if out_lines.len() > max_show {
+            let hint = format!("… +{} lines (ctrl+t to expand)", out_lines.len() - max_show);
+            body.push(Line::from(Span::styled(hint, theme::muted())));
+        }
+    }
+
+    let limit = if expanded { 40 } else { 4 };
+    let str_arg = |k: &str| arguments.get(k).and_then(Value::as_str);
+    let diff = match (name, str_arg("find"), str_arg("replace"), str_arg("content")) {
+        ("edit_file", Some(find), Some(replace), _) => render_mini_diff(find, replace, w, 0, limit),
+        ("write_file", _, _, Some(content)) => render_mini_diff("", content, w, 0, limit),
+        _ => Vec::new(),
+    };
+    for line in diff {
+        let fill =
+            line.spans.last().map_or_else(Style::default, |s| Style::default().bg(s.style.bg.unwrap_or_default()));
+        body.push(pad_to(line, w, fill));
+    }
+
+    if body.is_empty() && matches!(state, ToolRunState::Running) {
+        body.push(Line::from(Span::styled("running…", theme::muted())));
+    }
+    body
 }
 
 #[cfg(test)]
@@ -1113,9 +1289,12 @@ mod tests {
 
     #[test]
     fn mode_cycles_in_clean_order_and_parses() {
+        assert_eq!(Mode::Plan.cycle(), Mode::Agent);
         assert_eq!(Mode::Agent.cycle(), Mode::Auto);
         assert_eq!(Mode::Auto.cycle(), Mode::Chat);
-        assert_eq!(Mode::Chat.cycle(), Mode::Agent);
+        assert_eq!(Mode::Chat.cycle(), Mode::Plan);
+        assert_eq!(Mode::parse("plan"), Some(Mode::Plan));
+        assert!(Mode::Plan.uses_agent() && !Mode::Chat.uses_agent());
         assert_eq!(Mode::parse("auto"), Some(Mode::Auto));
         assert_eq!(Mode::parse("chat"), Some(Mode::Chat));
         assert_eq!(Mode::parse("agent"), Some(Mode::Agent));
@@ -1145,14 +1324,23 @@ mod tests {
 
         app.apply_turn_event(Out::ToolResult { id: "t1".into(), status: ToolStatus::Ok, output: "Cargo.toml".into() });
         app.apply_turn_event(Out::Answer { text: "Found Cargo.toml.".into() });
+        let receipt = crate::agent::receipt::Receipt { why: "no check ran".into(), ..Default::default() };
+        app.apply_turn_event(Out::Receipt(receipt));
         let done = app.apply_turn_event(Out::Done {
             message: 1,
             finish_reason: Finish::Stop,
             tokens: 1638,
             model: "Qwen3-8B-Q4_K_M".into(),
             tps: 52.4,
+            usage: Default::default(),
         });
         assert!(matches!(done, TurnEffect::TurnFinished));
+        let n = app.blocks.len();
+        assert!(
+            matches!(&app.blocks[n - 2].block, Block::Assistant { streaming: false, stats: Some(_), .. }),
+            "the reply before the receipt still gets its stats"
+        );
+        assert!(app.toggle_last_expanded() && app.blocks[n - 1].expanded, "ctrl+o opens the receipt");
         assert!(!app.is_busy());
         assert_eq!(app.last_assistant_reply(), Some("Found Cargo.toml."));
         assert_eq!(app.context_pct(), 5);
@@ -1188,14 +1376,14 @@ mod tests {
                 stats: None,
             });
         }
-        let (vis, total, max_scroll) = app.visible_transcript(60, 10);
+        let (vis, total, max_scroll) = app.visible_transcript(60, 10, Vec::new());
         assert_eq!(vis.len(), 10);
         assert!(total > 40);
         assert_eq!(app.scroll, max_scroll);
 
         app.scroll_up(15);
         assert!(!app.auto_follow);
-        let (vis_up, _, _) = app.visible_transcript(60, 10);
+        let (vis_up, _, _) = app.visible_transcript(60, 10, Vec::new());
         assert_eq!(vis_up.len(), 10);
         assert_ne!(vis, vis_up);
 

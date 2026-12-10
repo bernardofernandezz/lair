@@ -15,14 +15,10 @@
     "failed": "无法回答： ",
     "lost": "与 lair 的连接已断开。已生成的内容已保存；正在等待服务器恢复…",
     "gone": "lair 停止响应。请检查服务器是否正在运行，然后重新加载页面。",
-    "workspace": "本地工作区",
     "openSidebar": "打开侧边栏",
-    "models": "模型",
     "newChat": "新对话",
-    "headline": "你自己的 AI，跑在你自己的机器上。",
-    "agentHint": "让模型使用工具：工作区文件、shell、网页和你的对话。有风险的操作会先征求你的同意。",
-    "agent": "智能体",
     "chose": "Auto 选择了 {model}：{why}。",
+    "compacted": "较早的对话轮次已压缩为摘要。",
     "recalled": "从 {source} 回忆",
     "undone": "已撤销智能体对 {paths} 的修改。",
     "undoFailed": "撤销中断： ",
@@ -42,21 +38,118 @@
       "metal": "Metal",
       "cpu": "CPU"
     },
-    "starters": {
-      "review": {
-        "label": "审查工作区中的文件",
-        "prompt": "列出工作区中的文件，并审查最新的一份，找出缺陷或可改进之处。"
+    "hardwareSummary": "硬件概览",
+    "greeting": {
+      "morning": "早上好",
+      "afternoon": "下午好",
+      "evening": "晚上好"
+    },
+    "suggestionsLabel": "建议",
+    "breadcrumb": "导航路径",
+    "suggestions": {
+      "summarize": {
+        "label": "总结文档",
+        "hint": "附上 PDF 或文本文件，获取要点。",
+        "prompt": "用五个要点总结附件文档，然后列出需要决定的事项。"
+      },
+      "recall": {
+        "label": "继续以前的对话",
+        "hint": "输入 @ 引用之前的对话。",
+        "prompt": "总结我们在 @ 中决定的内容 "
       },
       "compare": {
-        "label": "在这块 GPU 上比较模型",
+        "label": "比较本机模型",
+        "hint": "哪个已安装模型适合编程，哪个适合快速回答。",
         "prompt": "这台机器上安装的模型中，哪个更适合写代码，哪个更适合快速回答？为什么？"
-      },
-      "mention": {
-        "label": "用 @ 搜索过往对话",
-        "prompt": "总结我们在 @ 中决定的内容 "
       }
     },
-    "hardwareSummary": "硬件概览"
+    "routed": "{model}：{why}。"
+  },
+  "code": {
+    "workspace": "工作区",
+    "copyPath": "复制路径",
+    "copied": "路径已复制",
+    "changes": "更改",
+    "clean": "没有未提交的更改",
+    "edits": "智能体的编辑",
+    "noEdits": "智能体在此对话中修改的文件会显示在这里，可随时撤销。",
+    "show": "显示工作区",
+    "hide": "隐藏工作区",
+    "newThread": "新对话",
+    "empty": "我们要在 {folder} 里构建什么？",
+    "emptyNoFolder": "我们要构建什么？",
+    "placeholder": "请求修改、修复或解释，或输入 @ 引用对话...",
+    "working": "工作中",
+    "workedFor": "工作了 {time}",
+    "seconds": "{s} 秒",
+    "minutes": "{m} 分 {s} 秒",
+    "suggestions": {
+      "map": {
+        "label": "梳理这个项目",
+        "hint": "了解目录、入口和主要模块。",
+        "prompt": "阅读工作区中的文件，解释这个项目的结构：入口、主要模块以及它们如何连接。"
+      },
+      "review": {
+        "label": "审查更改",
+        "hint": "检查未提交的修改中的错误和风险代码。",
+        "prompt": "查看自上次提交以来工作区中更改的文件，审查其中的错误、风险代码和缺失的测试。"
+      },
+      "tests": {
+        "label": "运行测试",
+        "hint": "找到项目的测试方式，运行并修复失败项。",
+        "prompt": "找出这个项目如何运行测试，运行它们，并修复失败的部分。"
+      }
+    },
+    "diffstat": {
+      "other": "{n} 个文件中新增 {added} 行，删除 {removed} 行"
+    },
+    "steps": {
+      "other": "{n} 步"
+    },
+    "openFolder": "打开文件夹",
+    "changeFolder": "更换文件夹",
+    "tasks": {
+      "review": {
+        "label": "审查改动",
+        "hint": "自上次提交以来有 {arg} 个文件改动。",
+        "prompt": "审查自上次提交以来改动的 {arg} 个文件，找出 bug、有风险的代码和缺失的测试。"
+      },
+      "tests": {
+        "label": "运行 {arg}",
+        "hint": "运行测试并修复失败项。",
+        "prompt": "运行 {arg}，修复失败的地方直到通过。"
+      },
+      "testsFind": {
+        "label": "运行测试",
+        "hint": "找出项目的测试方式，运行并修复失败项。",
+        "prompt": "找出这个项目如何运行测试，运行它们并修复失败的地方。"
+      },
+      "todos": {
+        "label": "处理一个 TODO",
+        "hint": "第一个在 {arg}。",
+        "prompt": "查看 {arg} 处的 TODO 或 FIXME 注释，完成它要求的事并删除该注释。"
+      },
+      "readme": {
+        "label": "编写 README",
+        "hint": "这个项目还没有。",
+        "prompt": "阅读项目并编写 README.md：它做什么，如何安装、运行和测试。"
+      },
+      "lint": {
+        "label": "修复 lint 警告",
+        "hint": "运行 {arg} 并清理它报告的问题。",
+        "prompt": "运行 {arg} 并修复它报告的问题。"
+      },
+      "map": {
+        "label": "梳理这个项目",
+        "hint": "了解文件夹、入口和主要模块。",
+        "prompt": "阅读工作区中的文件，解释这个项目的结构：入口、主要模块以及它们如何关联。"
+      },
+      "improve": {
+        "label": "提出改进建议",
+        "hint": "接下来值得做的三项具体改动。",
+        "prompt": "阅读这个项目，提出三项最有价值的改进，并列出每项涉及的文件。"
+      }
+    }
   },
   "composer": {
     "remove": "移除 {name}",
@@ -66,6 +159,7 @@
     "tooMany": "每条消息最多 {n} 个附件。",
     "drop": "拖放文件以添加附件",
     "cite": "引用对话",
+    "commands": "命令",
     "placeholder": "随便问，拖入文件，或输入 @ 引用一段对话...",
     "message": "消息",
     "attach": "添加附件",
@@ -83,7 +177,9 @@
     "reasoning": "推理",
     "more": "管理并下载模型…",
     "used": "已使用 {used} / {size} 个上下文 token",
-    "autoHint": "lair 逐条消息挑选：当下最快的最大的模型，无论是在本机还是你的其他机器上"
+    "compact": "压缩上下文：总结较早的对话轮次",
+    "autoHint": "lair 逐条消息挑选：当下最快的最大的模型，无论是在本机还是你的其他机器上",
+    "onCloud": "{node} · 云端"
   },
   "gate": {
     "ask": "需要访问令牌",
@@ -114,7 +210,13 @@
     "escalate": "更大的模型",
     "escalateHint": "在本机或对等节点上，用可用的最大模型重试上一条提问",
     "privacy": "哪些内容离开了本机；打开隐私",
-    "undoHintOne": "撤销此修改"
+    "undoHintOne": "撤销此修改",
+    "costHint": "本次会话云端模型花费 {cloud}。{tokens} 个本地 token 若在 {ref} 上运行需 {local}。",
+    "context": "上下文 {pct}%",
+    "sandbox": "工具运行前会先询问；沙箱：{mode}",
+    "ask": "智能体 · 询问",
+    "chat": "聊天",
+    "offline": "离线"
   },
   "modelTags": {
     "thinks": "会思考",
@@ -290,7 +392,8 @@
       "web": "网页（搜索、页面）",
       "peers": "你的 tailnet 机器",
       "update": "更新检查",
-      "skills": "Skills 下载"
+      "skills": "Skills 下载",
+      "cloud": "云端模型"
     },
     "requests": {
       "other": "{n} 个请求"
@@ -398,7 +501,13 @@
     "flags2": " 了解其余内容。",
     "language": "语言",
     "languageSystem": "跟随系统",
-    "languageHint": "立即生效，并保存在此浏览器中。"
+    "languageHint": "立即生效，并保存在此浏览器中。",
+    "offline": "飞行模式",
+    "offlineHint": "拒绝 lair 发往本机之外的所有请求：云端模型、网页搜索、Hugging Face、技能下载、更新。你自己的 tailnet 和局域网机器仍可访问。",
+    "offlineGaps": "除非沙箱为严格模式，MCP 服务器和智能体的命令会自行访问网络。",
+    "offlineOn": "飞行模式已开启：没有任何内容离开本机。",
+    "offlineOff": "飞行模式已关闭。",
+    "sent": "已发送 {size}"
   },
   "sidebar": {
     "rename": "重命名 {title}",
@@ -406,7 +515,6 @@
     "chats": "对话",
     "newChat": "新对话",
     "search": "搜索对话",
-    "older": "更早",
     "newTitle": "新标题",
     "untitled": "未命名",
     "confirmDelete": "确认删除 {title}",
@@ -426,7 +534,24 @@
       "vulkan": "Vulkan",
       "metal": "Metal",
       "cpu": "CPU"
-    }
+    },
+    "mode": "模式",
+    "chat": "聊天",
+    "code": "代码",
+    "chatHint": "与模型对话，不使用工具",
+    "newThread": "新对话",
+    "places": "管理",
+    "results": "结果",
+    "groups": {
+      "today": "今天",
+      "yesterday": "昨天",
+      "week": "过去 7 天",
+      "older": "更早"
+    },
+    "emptyCode": "你的编程对话会显示在这里。",
+    "inMemory": "{model} 已在内存中",
+    "noModel": "内存中没有模型",
+    "codeHint": "让模型使用工具：工作区文件、shell、网页和你的对话。有风险的操作会先征求你的同意。"
   },
   "skillEditor": {
     "edit": "编辑“{name}”",
@@ -492,7 +617,11 @@
     "undo": {
       "other": "撤销此修改及其后的 {n} 处修改"
     },
-    "undoOne": "撤销此修改"
+    "undoOne": "撤销此修改",
+    "lspErrors": {
+      "other": "{n} 个错误"
+    },
+    "lspTitle": "语言服务器在此文件中发现的错误"
   },
   "tools": {
     "list_dir": "列出文件夹",
@@ -509,7 +638,8 @@
     "list_skills": "列出 Skills",
     "save_skill": "保存 Skill",
     "update_plan": "计划",
-    "verify": "验证"
+    "verify": "验证",
+    "diagnostics": "诊断"
   },
   "turns": {
     "attached": "文档已附加到消息",
@@ -523,5 +653,162 @@
     "copy": "复制",
     "copied": "已复制",
     "code": "代码"
+  },
+  "cloud": {
+    "title": "云端模型",
+    "intro": "在你添加提供商之前保持关闭。其模型显示为 model@provider，会用你自己的密钥接收你的提示和工具结果；每个请求都会显示在出站计量中。默认仍是本地：auto 从不选择云端模型。",
+    "none": "尚未添加云端提供商。",
+    "kind": "提供商",
+    "kinds": {
+      "anthropic": "Anthropic",
+      "openai": "OpenAI 兼容（OpenAI、OpenRouter、Groq、Together、vLLM…）",
+      "gemini": "Google Gemini"
+    },
+    "name": "名称",
+    "nameHint": "其模型命名为 model@名称。留空则使用提供商名称。",
+    "base": "基础 URL",
+    "baseHint": "留空则使用提供商自己的。任何 OpenAI 兼容的 /v1 都可以。",
+    "key": "API 密钥",
+    "keyHint": "只发送给此提供商，不会再次显示。留空则使用 {env}，除非设置了基础 URL。",
+    "keySet": "密钥已保存",
+    "keyEnv": "密钥来自 {env}",
+    "models": "模型",
+    "modelsHint": "模型 ID，以逗号分隔。留空则提供 Anthropic 当前的模型。",
+    "add": "添加提供商",
+    "added": "提供商已保存。",
+    "remove": "移除",
+    "removed": "提供商已移除。",
+    "router": "路由",
+    "routerOff": "关闭：每一步都用聊天的模型",
+    "routerHybrid": "混合：困难步骤用前沿模型",
+    "routerHint": "混合模式把智能体的困难步骤（第一步及失败后的步骤）发给前沿模型，常规步骤交给聊天的模型。飞行模式会关闭它。",
+    "frontier": "前沿模型",
+    "routerSaved": "路由已保存。",
+    "save": "保存"
+  },
+  "diff": {
+    "same": "没有改动。",
+    "keep": "保留",
+    "reject": "撤销此块",
+    "kept": "已保留",
+    "rejected": "已撤销",
+    "showAll": "显示完整 diff",
+    "fold": "收起",
+    "binary": "二进制或过大的文件：不显示 diff。",
+    "binaryShort": "二进制",
+    "fromCall": "根据工具调用重建：lair 此后已重启，因此无法在此撤销这项改动。",
+    "changes": "改动的文件",
+    "none": "此会话改动的文件会连同 diff 显示在这里。",
+    "revert": "还原文件",
+    "confirmRevert": "将 {path} 恢复到此会话改动之前的样子？"
+  },
+  "folder": {
+    "title": "打开文件夹",
+    "browse": "选择文件夹…",
+    "type": "或输入完整路径",
+    "typeNoDialog": "输入文件夹的完整路径",
+    "placeholder": "/home/you/project",
+    "open": "打开",
+    "recent": "最近",
+    "projects": "项目"
+  },
+  "receipt": {
+    "title": "凭据",
+    "verified": "已验证",
+    "failing": "失败",
+    "unverified": "未验证",
+    "files": "文件:{n}",
+    "checks": "检查:{n}",
+    "exit": "退出码 {code}",
+    "noExit": "无退出码",
+    "after": "在 {path} 之后",
+    "byLair": "由 lair 运行",
+    "lsp": "仍未解决的语言服务器错误:{n}",
+    "answered": "已联系,有响应",
+    "noAnswer": "已联系,无响应",
+    "untouched": "从未联系",
+    "unrun": "编辑后从未运行:{paths}",
+    "ranOn": "运行模型:{models}",
+    "local": "本地",
+    "cloud": "云端",
+    "claim": "证据不支持:“{said}”,{but}",
+    "created": "新建",
+    "deleted": "已删除",
+    "noDiff": "lair 已不再保存此文件的更改(此后已重启)。"
+  },
+  "tasks": {
+    "mode": "智能体模式",
+    "plan": "规划",
+    "agent": "智能体",
+    "auto": "自动",
+    "planHint": "只读：智能体先查看项目，再提出计划供你批准",
+    "agentHint": "修改文件或运行命令前先询问",
+    "autoHint": "不询问，直接运行所有工具",
+    "approve": "批准计划",
+    "approveHint": "切换到智能体并执行计划",
+    "planReady": "计划已就绪。",
+    "background": "在后台运行",
+    "backgroundHint": "在项目的独立副本中作为后台任务运行；以 @机器 开头可在那台机器上运行",
+    "started": "任务已在后台启动。",
+    "tasks": "任务",
+    "none": "还没有任务。在输入框写一个任务，然后选择在后台运行。",
+    "on": "在 {machine} 上",
+    "apply": "应用",
+    "discard": "丢弃",
+    "acceptRemote": "接受我其他机器发来的任务",
+    "acceptRemoteHint": "你信任的机器可以在这里运行智能体任务，每个任务都在带命令沙箱的临时文件夹中运行。只有这台机器能开启此项。",
+    "acceptSaved": "已保存。",
+    "status": {
+      "running": "运行中",
+      "done": "完成",
+      "failed": "失败",
+      "applied": "已应用",
+      "interrupted": "已中断"
+    },
+    "hudPlan": "智能体 · 规划",
+    "hudAuto": "智能体 · 自动"
+  },
+  "voice": {
+    "mic": "说话（或按住空格键）",
+    "micStop": "停止并转写",
+    "handsFree": "语音模式",
+    "handsFreeOff": "关闭语音模式",
+    "idle": "语音模式已开启",
+    "listening": "正在听…",
+    "transcribing": "正在转写…",
+    "thinking": "正在思考…",
+    "speaking": "正在说话——开口即可打断",
+    "asking": "请说“是”“否”或“总是”",
+    "askApproval": "{what}？请说“是”“否”或“总是”。",
+    "askAgain": "抱歉，是还是否？",
+    "notAlways": "此工具的“总是”需要点击确认。是还是否？",
+    "useCard": "请在屏幕上回答。",
+    "onScreen": "需要你在屏幕上批准。",
+    "heardNothing": "没听清。",
+    "noVoice": "系统没有这种语言的本地语音；请在“设置 → 语音”中下载语音合成模型。",
+    "insecure": "麦克风需要安全页面：请在本机打开 lair，或通过 tailscale serve --https 打开。",
+    "denied": "麦克风权限被拒绝。请在系统设置中允许后重试。",
+    "missing": "未找到麦克风。",
+    "failed": "麦克风无法启动。",
+    "noModel": "语音功能需要本机有语音识别模型。",
+    "get": "下载语音模型",
+    "getting": "正在下载语音模型；进度见“设置 → 模型”。",
+    "dismiss": "关闭",
+    "title": "语音",
+    "hint": "语音转文字、文字转语音都在本机完成。音频从不保存或发送；只保留转写文本，和输入的文字一样。",
+    "stt": "语音转文字：{model}。",
+    "sttNone": "还没有语音识别模型。",
+    "tts": "文字转语音：{model}。",
+    "ttsNone": "没有语音合成模型：回答使用系统本地语音。",
+    "getModels": "下载语音模型",
+    "engine": "朗读回答使用",
+    "engineAuto": "有 GPU 时用语音模型，否则用系统语音",
+    "engineModel": "语音模型",
+    "engineSystem": "系统本地语音",
+    "autoSend": "按住说话的消息立即发送",
+    "autoSendHint": "关闭时：转写结果放入输入框，供你先检查。",
+    "approvals": "用语音批准工具调用",
+    "approvalsHint": "默认关闭。删除文件、命令和 MCP 工具通过语音只能允许一次；“总是”需要点击。",
+    "saved": "已保存。"
   }
 }

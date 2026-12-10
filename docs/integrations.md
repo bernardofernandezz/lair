@@ -79,6 +79,61 @@ If you set `LAIR_TOKEN`, replace `apiKey: local` with your token (or `${{ secret
 
 ---
 
+## Zed, JetBrains and other ACP editors: `lair acp`
+
+`lair acp` runs lair as the editor's agent over the [Agent Client Protocol](https://agentclientprotocol.com)
+on stdin and stdout. This is the whole agent, not only the model: lair's tools, sandbox, approvals, hooks, repo
+map and memory. The editor shows answers, thinking and each tool call (edits as diffs) as they happen, and asks
+you before anything changes. Each editor thread is a lair conversation working in the editor's project folder,
+so it also shows up in `lair app`.
+
+In Zed, open **Agent Settings → External Agents → Add Custom Agent**, or put this in `settings.json`:
+
+```json
+{
+  "agent_servers": {
+    "lair": {
+      "type": "custom",
+      "command": "lair",
+      "args": ["acp"],
+      "env": {}
+    }
+  }
+}
+```
+
+Choose the model by adding its name to `args` (`["acp", "qwen3"]`, `["acp", "auto"]`,
+`["acp", "claude-sonnet-5-5@anthropic"]` for a [cloud provider](providers.md) you added). With no name, lair uses
+the first local chat model. The other `lair chat` flags work too, for example `"--sandbox", "strict"` or
+`"--verify", "cargo check"`.
+
+Three session modes come with it. Zed shows them in the thread's mode picker, and `default_mode` in the entry
+above sets the one a thread starts in:
+
+| Mode | What it does |
+| --- | --- |
+| `agent` (default) | Uses tools and asks before changing files, running commands or going online: **Allow**, **Allow for this chat** or **Deny**. |
+| `auto` | Uses tools without asking. Commands still run in the sandbox, and file tools stay inside the project. |
+| `chat` | Answers without tools. |
+
+PreToolUse hooks decide before the editor is asked. A hook that blocks a call blocks it, and a hook that approves
+one runs it without a prompt. **Stop** in the editor cancels the turn, along with the command it was running, and
+whatever it produced so far is saved.
+
+Other ACP clients start it the same way: the command `lair`, the argument `acp`. That covers JetBrains AI
+Assistant's custom agents, Neovim's CodeCompanion and avante.nvim, and Emacs agent-shell.
+
+What it doesn't do yet:
+
+- Load an earlier thread back into the editor (`session/load`). Earlier threads stay in `lair app` and
+  `lair chat --resume`.
+- Use MCP servers the editor passes in. lair starts the servers in its own `mcp.json`.
+- Read unsaved editor buffers. lair's file tools read and write the files on disk, so checkpoints and the
+  sandbox still apply. Save before you ask.
+- Accept images in prompts.
+
+---
+
 ## Zed
 
 Open `~/.config/zed/settings.json` (`zed: open settings`) and configure either the Ollama provider or an OpenAI-compatible provider.

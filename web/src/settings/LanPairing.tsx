@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import type { Api, Pairing } from "../api";
+import { ask } from "../ask";
 import { fmt, messages } from "../i18n";
 
 const T = messages("pairing");
@@ -50,8 +51,8 @@ export function LanPairing({ api, say, onPaired }: { api: Api; say: (text: strin
       setBusy(false);
     }
   };
-  const forget = (name: string) => {
-    if (!confirm(fmt(T.confirmForget, { name }))) return;
+  const forget = async (name: string) => {
+    if (!(await ask(fmt(T.confirmForget, { name }), T.forget))) return;
     api.forgetPair(name).then(() => (say(fmt(T.forgot, { name })), refresh(), onPaired()), fail);
   };
 
