@@ -1147,4 +1147,23 @@ mod tests {
         assert!(Cli::try_parse_from(["lair", "tui", "--auto", "--no-agent"]).is_err());
         assert!(Cli::try_parse_from(["lair", "tui", "-c", "--resume", "abc"]).is_err());
     }
+
+    /// The landing page says the same in 13 languages, where nobody notices one that went stale.
+    #[test]
+    fn the_website_agrees_with_the_agent() {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("site/src/i18n");
+        let mut languages = 0;
+        for file in std::fs::read_dir(dir).unwrap().map(|e| e.unwrap().path()) {
+            let text = std::fs::read_to_string(&file).unwrap();
+            // `index.ts`, `locales.ts` and the README hold no page text.
+            let Some(steps) = text.lines().find(|l| l.contains("\"update_plan")) else { continue };
+            languages += 1;
+            assert!(steps.contains(&agent::MAX_STEPS.to_string()), "{}: {steps}", file.display());
+            assert!(!text.contains("PWA"), "{}: the web app is no longer installable", file.display());
+            // The network is only blocked in strict mode, so a claim about the sandbox has to name it.
+            let sandbox = text.lines().find(|l| l.contains("sandbox-exec")).unwrap();
+            assert!(sandbox.contains("<code>strict</code>"), "{}: {sandbox}", file.display());
+        }
+        assert_eq!(languages, 13);
+    }
 }
