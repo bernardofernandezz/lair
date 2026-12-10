@@ -248,10 +248,11 @@ pub async fn tree(http: &reqwest::Client, repo: &str, token: Option<&str>) -> Re
 
 /// The models among a repo's files: a split one is one model, listed only if all its parts are there.
 /// Two files with the same name in different folders would land on the same path: the first is kept.
+/// Calibration data and prediction heads are left out: small, they would be picked as the model that fits.
 pub fn group(remotes: Vec<Remote>) -> Vec<Listed> {
     let mut out: Vec<Listed> = Vec::new();
     let mut sets: HashMap<(String, u32), Vec<(u32, Remote)>> = HashMap::new();
-    for r in remotes {
+    for r in remotes.into_iter().filter(|r| !gguf::is_side_file(r.name())) {
         match shard_of(r.name()) {
             Some((base, index, total)) => {
                 let dir = r.path.rsplit_once('/').map_or("", |(d, _)| d);
@@ -392,10 +393,17 @@ fn low_quant(name: &str) -> bool {
         .any(|q| n.contains(&format!("-{q}")) || n.contains(&format!(".{q}")))
 }
 
+/// The size below which a repo's file is not its model but something that comes with it (an adapter, a
+/// draft head) under a name lair doesn't know: even a 1-bit quant is over a twentieth of the largest file.
+fn least_model(files: &[File]) -> u64 {
+    files.iter().filter(|f| !f.mmproj).map(|f| f.size).max().unwrap_or(0) / 20
+}
+
 /// The best-quality file that runs fully on this machine, else the smallest that runs at all. On a CPU,
 /// Q4_K_M wins when it fits: bigger quants cost speed there more than they add quality.
 pub fn recommend<'a>(files: &'a [File], hw: &Hardware) -> Option<&'a File> {
-    let usable = || files.iter().filter(|f| !f.mmproj && !full_precision(&f.name));
+    let least = least_model(files);
+    let usable = || files.iter().filter(|f| !f.mmproj && !full_precision(&f.name) && f.size >= least);
     let fits = || usable().filter(|f| f.fit == Fit::Fits);
     let q4 = (hw.vram == 0).then(|| fits().find(|f| f.name.to_ascii_uppercase().contains("Q4_K_M"))).flatten();
     q4.or_else(|| fits().max_by_key(|f| f.size))
@@ -825,6 +833,12 @@ pub async fn suggested(lair: &Lair) -> Vec<Pick> {
     rank(judged.collect(), &hardware(), token.is_some())
 }
 
+/// The files of at most `max` bytes, leaving out what is too small next to the rest to be the model.
+fn capped(files: Vec<File>, max: u64) -> Vec<File> {
+    let least = least_model(&files);
+    files.into_iter().filter(|f| f.mmproj || (least..=max).contains(&f.size)).collect()
+}
+
 /// The model a first run downloads into `models`: the best for this machine no bigger than `max`
 /// bytes, and the reasons, to tell the user.
 pub async fn first_model(
@@ -836,13 +850,8 @@ pub async fn first_model(
     let hw = hardware();
     let found = surveyed(http, token, None).await;
     let lists: HashMap<String, Vec<Listed>> = found.iter().map(|(c, l)| (c.id.clone(), l.clone())).collect();
-    let judged = found
-        .into_iter()
-        .map(|(c, listed)| {
-            let files = judge(&listed, &hw, &[], None, |_, _| None);
-            (c, files.into_iter().filter(|f| f.mmproj || f.size <= max).collect())
-        })
-        .collect();
+    let judged =
+        found.into_iter().map(|(c, listed)| (c, capped(judge(&listed, &hw, &[], None, |_, _| None), max))).collect();
     let best = rank(judged, &hw, token.is_some()).into_iter().find(|p| p.best).context("nothing suitable found")?;
     let file = best.pick.context("the best pick has a file")?;
     Ok((Plan::new(&best.repo, &lists[&best.repo], &file.name, models), best.why))
@@ -1012,6 +1021,30 @@ mod tests {
         let names: Vec<&str> = plan.files.iter().map(|f| f.path.as_str()).collect();
         assert_eq!(names, ["m.gguf", "mmproj-f16.gguf"]);
         assert_eq!(plan.dir, models.join("o__r"));
+    }
+
+    #[test]
+    fn files_that_are_not_models_are_never_picked() {
+        // ggml-org/Qwen4-35B-A3B-GGUF-old: on a first run capped at 6 GB, only its side files fit.
+        let listed = group(vec![
+            remote("Qwen4-35B-A3B-Q4_K_M.gguf", 36 * GB),
+            remote("imatrix-Qwen4-35B-A3B.gguf", GB / 2),
+            remote("mmproj-Qwen4-35B-A3B-BF16.gguf", GB),
+            remote("mtp-Qwen4-35B-A3B-Q8_0.gguf", 2 * GB),
+        ]);
+        let names: Vec<&str> = listed.iter().map(|l| l.name.as_str()).collect();
+        assert_eq!(names, ["Qwen4-35B-A3B-Q4_K_M.gguf", "mmproj-Qwen4-35B-A3B-BF16.gguf"]);
+        let hw = machine(12 * GB, 32 * GB);
+        // An adapter under a name lair doesn't know is told by its size.
+        let mut files = judge(&listed, &hw, &[], None, |_, _| None);
+        files.push(file("Qwen4-35B-A3B-LoRA.gguf", GB / 5, &hw));
+        assert!(recommend(&files, &machine(0, 4 * GB)).is_none());
+        let repo = cand("ggml-org/Qwen4-35B-A3B-GGUF-old", 35_000_000_000, 9.0);
+        let picks = rank(vec![(repo, capped(files, 6 * GB))], &hw, false);
+        assert!(picks.iter().all(|p| !p.best && p.pick.is_none()), "nothing in it fits the cap");
+        // The smallest quant of a repo with full-precision files is still a model.
+        let quants = vec![file("m-IQ1_S.gguf", 17 * GB / 10, &hw), file("m-BF16.gguf", 16 * GB, &hw)];
+        assert_eq!(capped(quants, 6 * GB).len(), 1);
     }
 
     #[test]
