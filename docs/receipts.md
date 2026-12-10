@@ -10,7 +10,7 @@ A receipt holds:
 - **Language-server errors** still open in the files the turn touched ([lsp.md](lsp.md)).
 - **Servers** started in the background, and whether anything contacted them and got an answer.
 - **Never run**: code files changed since anything last ran.
-- **Models** that ran a step (hybrid routing can mix local and cloud) and what the cloud steps cost.
+- **Models** that ran a step (hybrid routing can mix local and cloud) and what the cloud steps cost. When a model keeps writing after a tool call, lair stops it there and estimates that step's tokens.
 - **Claims not backed**: sentences of the answer that say the tests pass, it works or the server runs, when the evidence shows otherwise. lair matches common English phrasings; answers in other languages aren't checked.
 
 ## What counts as a check

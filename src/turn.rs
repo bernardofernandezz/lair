@@ -14,7 +14,7 @@ use crate::agent::tools::{self, Ctx};
 use crate::agent::{self, CallSplit, Piece};
 use crate::attach::{self, Content};
 use crate::fit::{chars, elide, trim};
-use crate::generation::{Event, Finish, Msg, Params, Reasoning, ToolDef, with_system};
+use crate::generation::{Done, Event, Finish, Msg, Params, Reasoning, ToolDef, with_system};
 use crate::lair::Lair;
 use crate::store::{Message, Named, Ref, Settings, ToolStatus, ToolStep};
 
@@ -22,6 +22,8 @@ use crate::store::{Message, Named, Ref, Settings, ToolStatus, ToolStep};
 const MEMORY_CHARS: usize = 3000;
 /// Characters of a referenced conversation copied into the prompt (its most recent part).
 const REF_CHARS: usize = 4500;
+/// Longest the token counts of a generation that ended on a tool call are waited for.
+const COUNT_WAIT: Duration = Duration::from_secs(5);
 /// Times one turn runs the verify command; past it, the last answer stands.
 const MAX_VERIFY: usize = 3;
 /// What the model reads after a failed verify, below the command's output.
@@ -968,7 +970,7 @@ impl Step<'_> {
         let (mut text, mut reasoning) = (String::new(), String::new());
         let mut call = None;
         let mut finish = Finish::Stop;
-        let mut gone = false;
+        let (mut gone, mut counted) = (false, false);
         let mut held = self.hold;
         let mut stopping = self.lair.stopping.subscribe();
         loop {
@@ -995,12 +997,8 @@ impl Step<'_> {
                 },
                 Event::Done(done) => {
                     finish = done.finish_reason;
-                    self.tokens = done.prompt_tokens + done.completion_tokens;
-                    self.tps = done.tps();
-                    let cloud = self.lair.models.cloud.locate(&self.model).is_some();
-                    let (input, cached, output) = (done.prompt_tokens, done.cached_tokens, done.completion_tokens);
-                    let usd = crate::cost::cloud_usd(&self.model, input, cached, output);
-                    self.receipt.generated(&self.model, cloud, input, output, usd);
+                    self.count(&done);
+                    counted = true;
                     split.as_mut().and_then(CallSplit::finish).into_iter().collect()
                 }
                 Event::Failed { message } => {
@@ -1035,6 +1033,9 @@ impl Step<'_> {
                 break;
             }
         }
+        if let Some((raw, _)) = call.as_ref().filter(|_| !gone && !counted) {
+            self.count_call(&mut rx, prompt_chars, reasoning.len() + text.len() + raw.len()).await;
+        }
         let reasoning = (!reasoning.is_empty()).then_some(reasoning);
         if gone {
             self.save(text, reasoning)?;
@@ -1056,6 +1057,38 @@ impl Step<'_> {
             eprintln!("{line}");
         }
         Ok(Generated { text, reasoning, call, finish })
+    }
+
+    /// Counts a generation's tokens: the context used, the speed, and the turn's usage and cost.
+    fn count(&mut self, done: &Done) {
+        self.tokens = done.prompt_tokens + done.completion_tokens;
+        self.tps = done.tps();
+        let cloud = self.lair.models.cloud.locate(&self.model).is_some();
+        let (input, cached, output) = (done.prompt_tokens, done.cached_tokens, done.completion_tokens);
+        let usd = crate::cost::cloud_usd(&self.model, input, cached, output);
+        self.receipt.generated(&self.model, cloud, input, output, usd);
+    }
+
+    /// Counts a generation that ended on a tool call. A model normally stops there, so its token counts come
+    /// right behind the call. One that goes on writing is stopped when the caller drops `rx`, as its counts
+    /// would come only at the end: they are estimated then, at about 4 characters per token.
+    async fn count_call(&mut self, rx: &mut mpsc::UnboundedReceiver<Event>, prompt: usize, written: usize) {
+        let next = async {
+            loop {
+                match rx.recv().await {
+                    Some(Event::Answer { text }) if text.trim().is_empty() => {}
+                    Some(Event::Done(done)) => return Some(done),
+                    _ => return None,
+                }
+            }
+        };
+        let mut stopping = self.lair.stopping.subscribe();
+        let done = tokio::select! {
+            done = tokio::time::timeout(COUNT_WAIT, next) => done.ok().flatten(),
+            _ = stopping.wait_for(|s| *s) => None,
+        };
+        let estimate = || Done { prompt_tokens: prompt / 4, completion_tokens: written / 4, ..Default::default() };
+        self.count(&done.unwrap_or_else(estimate));
     }
 
     /// Asks for approval when needed, runs the tool and saves the step. Returns what the model reads back.
@@ -1780,6 +1813,21 @@ mod tests {
         );
         s.lair.checkpoints.undo(&s.conv).unwrap().expect("the write can be undone");
         assert_eq!(std::fs::read_to_string(s.file("a.py")).unwrap(), "precious = 1\n");
+    }
+
+    #[tokio::test]
+    async fn the_turns_usage_counts_every_generation() {
+        let list = || calls("list_dir", json!({ "path": "." }));
+        let s =
+            Scripted::new(&[list(), calls("run_command", json!({ "command": "echo hi" })), json!("Two files.")]).await;
+        let events = s.turn(json!({ "content": "what is here?" })).await;
+        // Two calls, the answer, and the DONE that confirms it.
+        let usage =
+            events.iter().find_map(|e| if let Out::Done { usage, .. } = e { Some(*usage) } else { None }).unwrap();
+        assert_eq!((usage.input_tokens, usage.output_tokens), (4000, 400));
+        let each = crate::cost::cloud_usd(SCRIPTED, 1000, 0, 100).unwrap();
+        assert!((usage.cost_usd.unwrap() - 4.0 * each).abs() < 1e-9, "{:?}", usage.cost_usd);
+        assert_eq!(receipt(&events).models.len(), 1);
     }
 
     #[tokio::test]
