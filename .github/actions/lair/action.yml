@@ -18,7 +18,7 @@ inputs:
     description: "Model to download first with `lair pull` (e.g. `Qwen/Qwen3-4B-GGUF:Q4_K_M`); empty downloads nothing"
     default: ""
   provider:
-    description: "Cloud provider to add (`anthropic`, `openai` or `gemini`); its key comes from the job's env (ANTHROPIC_API_KEY, …)"
+    description: "Cloud provider to add: `anthropic`, or `openai` / `gemini` with `model: <name>@<provider>`; its key comes from the job's env (ANTHROPIC_API_KEY, …)"
     default: ""
   allowed-associations:
     description: "Comment authors allowed to start a task, by their association with the repository"
@@ -88,13 +88,25 @@ runs:
       shell: bash
       env:
         PROVIDER: ${{ inputs.provider }}
+        MODEL: ${{ inputs.model }}
       run: |
+        # lair lists Anthropic's current models itself, so part of a name will do there; the other providers
+        # offer only what is named here.
+        case "$PROVIDER $MODEL" in
+          "anthropic claude-"*@anthropic | openai\ ?*@openai | gemini\ ?*@gemini)
+            models=$(jq -nc --arg m "${MODEL%@*}" '[$m]') ;;
+          *) models='[]' ;;
+        esac
+        if [ "$PROVIDER" != anthropic ] && [ "$models" = '[]' ]; then
+          echo "::error::provider $PROVIDER needs a model: set \`model\` to <name>@$PROVIDER"
+          exit 1
+        fi
         # Providers live in lair's settings; a short-lived local server is the way to write them.
         lair serve --port 18181 --default-model '' >"$RUNNER_TEMP/lair-serve.log" 2>&1 &
         pid=$!
         for _ in $(seq 60); do curl -fs http://127.0.0.1:18181/lair/v1/status >/dev/null && break; sleep 1; done
-        curl -fsS -X PATCH http://127.0.0.1:18181/lair/v1/settings -H 'content-type: application/json' \
-          -d "{\"providers\": [{\"kind\": \"$PROVIDER\"}]}"
+        jq -nc --arg kind "$PROVIDER" --argjson models "$models" '{providers: [{kind: $kind, models: $models}]}' |
+          curl -fsS -X PATCH http://127.0.0.1:18181/lair/v1/settings -H 'content-type: application/json' -d @-
         kill "$pid"
 
     - name: Review the pull request
@@ -105,10 +117,11 @@ runs:
         PR: ${{ github.event.pull_request.number }}
         MODEL: ${{ inputs.model }}
       run: |
-        lair review --pr "$PR" --json ${MODEL:+--model "$MODEL"} > "$RUNNER_TEMP/review.json"
+        lair review --pr "$PR" --json ${MODEL:+"$MODEL"} > "$RUNNER_TEMP/review.json"
         jq -r '"### lair review\n\n" + (if (.findings | length) == 0 then .answer else (.findings | map(
             "- **\(.severity)** `\(.file)\(if .line then ":\(.line)" else "" end)` \(.title)"
-            + (if .detail != "" then ": \(.detail)" else "" end)) | join("\n")) end)' \
+            + (if .detail != "" then ": \(.detail)" else "" end)) | join("\n")) end)
+          + (if .truncated then "\n\n<sub>The diff was too long to show the model in full, so parts of it may not have been read.</sub>" else "" end)' \
           "$RUNNER_TEMP/review.json" > "$RUNNER_TEMP/review.md"
         gh pr review "$PR" --comment --body-file "$RUNNER_TEMP/review.md"
 
@@ -130,24 +143,48 @@ runs:
           gh issue comment "$NUMBER" --body "Tell lair what to do after \`/lair\`, e.g. \`/lair fix the failing test\`."
           exit 0
         fi
+        # A comment runs with this repository's secrets and write token even on a fork's pull request, and the
+        # agent runs the branch's tests: a stranger's code must not get them. If gh can't tell, it counts as a fork.
+        if [ "$ON_PR" = true ] &&
+          [ "$(gh pr view "$NUMBER" --json isCrossRepository --jq .isCrossRepository || true)" != false ]; then
+          gh issue comment "$NUMBER" --body "lair doesn't run tasks on pull requests from forks: the fork's code would run with this repository's secrets. Push the branch to this repository to use \`/lair\` on it."
+          exit 0
+        fi
         # On a pull request the work goes on top of its branch, and the new PR targets that branch.
         if [ "$ON_PR" = true ]; then gh pr checkout "$NUMBER"; fi
         base=$(git branch --show-current)
-        lair chat ${MODEL:+"$MODEL"} -p "$task" > "$RUNNER_TEMP/answer.md"
+        # lair exits 1 when its final check fails or the turn breaks off: what it did is still worth showing.
+        status=0
+        lair chat ${MODEL:+"$MODEL"} -p "$task" > "$RUNNER_TEMP/answer.md" || status=$?
+        note=
+        if [ "$status" != 0 ]; then
+          note="**lair could not confirm this work:** its checks failed or it stopped early. "
+          grep -q '[^[:space:]]' "$RUNNER_TEMP/answer.md" || echo "lair stopped before it answered." > "$RUNNER_TEMP/answer.md"
+        fi
         if git diff --quiet HEAD && [ -z "$(git ls-files --others --exclude-standard)" ]; then
-          { cat "$RUNNER_TEMP/answer.md"; printf '\n\n<sub>lair changed no files · [run](%s)</sub>\n' "$RUN_URL"; } \
+          { cat "$RUNNER_TEMP/answer.md"; printf '\n\n%s<sub>lair changed no files · [run](%s)</sub>\n' "$note" "$RUN_URL"; } \
             > "$RUNNER_TEMP/comment.md"
           gh issue comment "$NUMBER" --body-file "$RUNNER_TEMP/comment.md"
-          exit 0
+          exit "$status"
         fi
         branch="lair/$NUMBER-$GITHUB_RUN_ID"
+        title="lair: $(printf '%s' "$task" | head -n1 | cut -c1-60)"
         git switch -c "$branch"
         git add -A
         git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
-          commit -q -m "lair: $(printf '%s' "$task" | head -n1 | cut -c1-60)" -m "Asked in #$NUMBER."
-        git push -q origin "$branch"
-        { cat "$RUNNER_TEMP/answer.md"; printf '\n\nAsked in #%s · [run](%s)\n' "$NUMBER" "$RUN_URL"; } > "$RUNNER_TEMP/body.md"
-        url=$(gh pr create --base "$base" --head "$branch" --title "lair: $(printf '%s' "$task" | head -n1 | cut -c1-60)" \
-          --body-file "$RUNNER_TEMP/body.md")
+          commit -q -m "$title" -m "Asked in #$NUMBER."
+        if ! git push -q origin "$branch"; then
+          gh issue comment "$NUMBER" --body "lair did the task but could not push its branch: see the [run]($RUN_URL). ${note}"
+          exit 1
+        fi
+        { cat "$RUNNER_TEMP/answer.md"; printf '\n\n%sAsked in #%s · [run](%s)\n' "$note" "$NUMBER" "$RUN_URL"; } > "$RUNNER_TEMP/body.md"
+        open_pr() { gh pr create --base "$base" --head "$branch" --title "$title" --body-file "$RUNNER_TEMP/body.md" "$@"; }
+        # Unconfirmed work opens as a draft, where the repository's plan has drafts; the body says so either way.
+        if [ "$status" = 0 ]; then url=$(open_pr) || url=; else url=$(open_pr --draft || open_pr) || url=; fi
+        if [ -z "$url" ]; then
+          gh issue comment "$NUMBER" --body "lair pushed its work to the branch \`$branch\` but could not open a pull request: see the [run]($RUN_URL). ${note}"
+          exit 1
+        fi
         echo "pr-url=$url" >> "$GITHUB_OUTPUT"
-        gh issue comment "$NUMBER" --body "lair opened $url"
+        gh issue comment "$NUMBER" --body "lair opened $url${note:+. $note}"
+        exit "$status"
