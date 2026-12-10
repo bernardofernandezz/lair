@@ -12,7 +12,7 @@ What lair ships today, what comes next, and what it intentionally leaves out. Pl
 
 ## Next (v1.1)
 
-- **Local voice chat:** Talk to any downloaded model hands-free, with spoken answers, barge-in, and agent tasks approved by voice. Speech-to-text (Qwen3-ASR) and text-to-speech (Qwen3-TTS) run in-process through llama.cpp's mtmd, with no new native dependencies and no audio leaving the machine. Also adds OpenAI-compatible `/v1/audio/transcriptions` and `/v1/audio/speech`. Plan: [docs/voice-plan.md](docs/voice-plan.md).
+- **Local voice chat:** Talk to any downloaded model hands-free, with spoken answers, barge-in, and agent tasks approved by voice. Speech-to-text (Qwen3-ASR) and text-to-speech (Qwen3-TTS) run in-process through llama.cpp's mtmd, with no new native dependencies and no audio leaving the machine. Also adds OpenAI-compatible `/v1/audio/transcriptions` and `/v1/audio/speech`.
 - **Signed macOS and Windows releases:** Notarized macOS binaries and Authenticode-signed Windows binaries so Gatekeeper and SmartScreen don't get in the way on first run.
 - **Official package manager repos:** Turn on the Winget (`microsoft/winget-pkgs`) and AUR (`lair-bin`) submissions `packages.yml` already automates, and get lair into nixpkgs, alongside the Homebrew tap and Scoop bucket.
 - **Deeper GPU and CPU backend tuning:** Better VRAM accounting when Vulkan drivers don't expose `VK_EXT_memory_budget`, physical-core topology detection for default `--threads` (especially Apple Silicon, ARM, and hybrid CPUs), and tighter MoE/architecture speed estimates.
@@ -33,5 +33,5 @@ What lair ships today, what comes next, and what it intentionally leaves out. Pl
 ## How to help
 
 - Read [CONTRIBUTING.md](CONTRIBUTING.md) for the build setup, coding style, and test workflow.
-- Browse [`good first issue`](https://github.com/bernardofernandezz/lair/labels/good%20first%20issue) or [docs/good-first-issues.md](docs/good-first-issues.md) for concrete, self-contained tasks pulled directly from the codebase.
+- Browse [`good first issue`](https://github.com/bernardofernandezz/lair/labels/good%20first%20issue) for concrete, self-contained tasks.
 - Start a thread in [GitHub Discussions](https://github.com/bernardofernandezz/lair/discussions) to propose larger changes or share how you run lair.

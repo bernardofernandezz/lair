@@ -256,7 +256,7 @@ web/                 React UI (chat, sidebar, agent cards, model manager, skills
 
 - See what shipped and what is next in [ROADMAP.md](ROADMAP.md).
 - Share setups, ask questions, or propose ideas in [GitHub Discussions](https://github.com/bernardofernandezz/lair/discussions).
-- Want to contribute? Read [CONTRIBUTING.md](CONTRIBUTING.md) and browse [docs/good-first-issues.md](docs/good-first-issues.md).
+- Want to contribute? Read [CONTRIBUTING.md](CONTRIBUTING.md) and browse the [`good first issue`](https://github.com/bernardofernandezz/lair/labels/good%20first%20issue) label.
 - Maintainers cutting releases: see [docs/releasing.md](docs/releasing.md).
 - All community spaces follow our [Code of Conduct](CODE_OF_CONDUCT.md).
 - Licensed under [MIT](LICENSE).
