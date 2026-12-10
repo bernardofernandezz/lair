@@ -275,7 +275,7 @@ pub static SPECS: &[Spec] = &[
         usage: r#"finds the pieces of the project's source code most related to a question or a name, by words and meaning, each with file:line. {"query": "where old messages are trimmed"}"#,
         needs_approval: false,
         ready: |c| if c.memory() { Ok(()) } else { Err(crate::memory::OFF) },
-        run: |c, a| Box::pin(async move { crate::memory::search_code(c.lair, req(a, "query")?, 5).await }),
+        run: |c, a| Box::pin(async move { crate::memory::search_code(c.lair, c.workspace, req(a, "query")?, 5).await }),
     },
     Spec {
         name: "read_conversation",
@@ -385,14 +385,15 @@ needs with them, then call update_plan once with the steps you will take, each c
 how you will check it). Answer with the plan as a numbered list, and any question you need answered first. The \
 user approves the plan before you carry it out.\n";
 
-/// Whether the model is offered `s`: these settings let it work, and in plan mode it only looks.
-pub fn offered(s: &Spec, config: &Config, plan: bool) -> bool {
-    s.ready(config).is_ok() && (!plan || READ_ONLY.contains(&s.name))
+/// Whether the model is offered `s`: these settings let it work, in plan mode it only looks, and search_code
+/// needs the turn's folder `indexed` (see `memory::covers`).
+pub fn offered(s: &Spec, config: &Config, plan: bool, indexed: bool) -> bool {
+    s.ready(config).is_ok() && (!plan || READ_ONLY.contains(&s.name)) && (indexed || s.name != "search_code")
 }
 
 /// The instructions that turn a chat model into an agent, offering the tools these settings let work
-/// (only the read-only ones in plan mode).
-pub fn system_prompt(config: &Config, plan: bool) -> String {
+/// (only the read-only ones in plan mode), in a folder that memory has `indexed` or not.
+pub fn system_prompt(config: &Config, plan: bool, indexed: bool) -> String {
     let mut out = format!(
         "{}{WORKFLOW}Paths are relative to the working folder (workspace).\n\
          When you use information from a web search, cite the source with its number in brackets right \
@@ -402,7 +403,7 @@ pub fn system_prompt(config: &Config, plan: bool) -> String {
     if plan {
         out.insert_str(out.len() - "Tools:\n".len(), PLAN);
     }
-    for s in SPECS.iter().filter(|s| offered(s, config, plan)) {
+    for s in SPECS.iter().filter(|s| offered(s, config, plan, indexed)) {
         out.push_str(&format!("- {}: {}\n", s.name, s.usage));
     }
     out
@@ -1412,6 +1413,26 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn search_code_is_only_for_the_folder_memory_indexes() {
+        let lair = crate::server::tests::state(None).lair.clone();
+        std::fs::write(lair.workspace.join("lib.rs"), "fn trim_history() {}\n").unwrap();
+        crate::memory::sync(&lair).unwrap();
+        let opened = workspace("opened");
+        let offers = |ws: &Path| {
+            system_prompt(&Config::default(), false, crate::memory::covers(&lair, ws)).contains("- search_code:")
+        };
+        assert!(offers(&lair.workspace) && offers(&lair.workspace.join(".")) && !offers(&opened));
+        // A call written in another format can still name it.
+        let mut sources = 0;
+        let mut ctx = Ctx { lair: &lair, sources: &mut sources, workspace: &opened };
+        let args = json!({ "query": "trim_history" });
+        let err = spec("search_code").unwrap().run(&mut ctx, &args).await.unwrap_err().to_string();
+        assert!(err.contains("search_files") && !err.contains("lib.rs"), "{err}");
+        let mut ctx = Ctx { lair: &lair, sources: &mut sources, workspace: &lair.workspace };
+        assert!(spec("search_code").unwrap().run(&mut ctx, &args).await.unwrap().starts_with("lib.rs:1"));
+    }
+
+    #[tokio::test]
     async fn control_characters_from_json_escapes_are_written_as_the_escapes() {
         let t = workspace("escapes");
         // What `{"content": "re.compile(r'\bcat\b')  # \u0000"}` decodes to.
@@ -1522,12 +1543,12 @@ mod tests {
 
     #[test]
     fn only_tools_the_settings_let_work_are_offered() {
-        let offered = |c: &Config| system_prompt(c, false).contains("- web_search:");
+        let offered = |c: &Config| system_prompt(c, false, true).contains("- web_search:");
         assert!(!offered(&Config::default()), "no SearXNG, no web search");
         assert!(offered(&Config { searxng: Some("http://s".into()), ..Default::default() }));
-        let memory = |c: &Config| system_prompt(c, false).contains("- search_memory:");
+        let memory = |c: &Config| system_prompt(c, false, true).contains("- search_memory:");
         assert!(memory(&Config::default()) && !memory(&Config { memory: Some(false), ..Default::default() }));
-        let plan = system_prompt(&Config::default(), true);
+        let plan = system_prompt(&Config::default(), true, true);
         assert!(plan.contains("# Plan mode") && plan.contains("- read_file:") && plan.contains("- update_plan:"));
         for writes in ["write_file", "edit_file", "delete_file", "run_command", "stop_process", "save_skill"] {
             assert!(!plan.contains(&format!("- {writes}:")), "plan mode offers no {writes}");

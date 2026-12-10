@@ -319,9 +319,10 @@ async fn run_inner(lair: &Lair, conv: &str, mut input: Input, out: &mpsc::Unboun
     let plan = c.agent && input.plan;
     // MCP tools may change anything; plan mode offers none of them.
     let mcp = if c.agent && !plan { lair.mcp.get().await } else { Default::default() };
+    let indexed = crate::memory::covers(lair, &workspace);
     if c.agent {
         let config = lair.config();
-        let mut system = tools::system_prompt(&config, plan);
+        let mut system = tools::system_prompt(&config, plan, indexed);
         for t in mcp.tools() {
             system.push_str(&format!("- {}: {}\n", t.name, t.usage));
         }
@@ -336,10 +337,11 @@ async fn run_inner(lair: &Lair, conv: &str, mut input: Input, out: &mpsc::Unboun
     if c.agent {
         // Free text until the model opens a Hermes call, then only a well-formed call to an offered tool.
         let config = lair.config();
-        let builtin = tools::SPECS.iter().filter(|s| tools::offered(s, &config, plan)).map(|s| s.name);
+        let builtin = tools::SPECS.iter().filter(|s| tools::offered(s, &config, plan, indexed)).map(|s| s.name);
         params.grammar = Some(agent::call_grammar(builtin.chain(mcp.tools().iter().map(|t| t.name.as_str())))?);
         params.grammar_triggers = vec![agent::OPEN.into()];
-        let builtin = tools::SPECS.iter().filter(|s| tools::offered(s, &config, plan)).map(|s| (s.name, s.usage));
+        let builtin =
+            tools::SPECS.iter().filter(|s| tools::offered(s, &config, plan, indexed)).map(|s| (s.name, s.usage));
         let mcp_tools = mcp.tools().iter().map(|t| (t.name.as_str(), t.usage.as_str()));
         params.tools = builtin
             .chain(mcp_tools)
