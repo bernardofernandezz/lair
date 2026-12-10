@@ -105,12 +105,27 @@ pub struct ModelInfo {
     pub size: u64,
     /// A speech model: hears or speaks instead of chatting.
     pub speech: Option<Speech>,
+    /// Its projector takes audio and no images: a model made to transcribe, or a chat model that also hears.
+    pub hears: bool,
 }
 
 impl ModelInfo {
     /// Can hold a conversation: not an embedding or a speech model.
     pub fn chats(&self) -> bool {
         !self.meta.embedding && self.speech.is_none()
+    }
+
+    /// Takes images: a projector that hears, or that makes a speech model's audio, doesn't see.
+    pub fn sees(&self) -> bool {
+        self.mmproj.is_some() && !self.hears && self.speech.is_none()
+    }
+
+    /// Can transcribe ([`Speech::Stt`]) or speak ([`Speech::Tts`]).
+    pub fn does(&self, kind: Speech) -> bool {
+        match kind {
+            Speech::Stt => self.hears,
+            Speech::Tts => self.speech == Some(kind),
+        }
     }
 }
 
@@ -252,6 +267,12 @@ fn speculation() -> bool {
     std::env::var("LAIR_SPECULATE").map_or(true, |v| v != "0")
 }
 
+/// Whether to guess at all. Not on a recurrent or hybrid model: its memory can't drop a rejected guess, so
+/// each one would decode the whole context again. Not after images either, whose tokens aren't known.
+fn may_speculate(on: bool, vision: bool, recurrent: bool, hybrid: bool) -> bool {
+    on && !vision && !recurrent && !hybrid
+}
+
 /// A guess of the tokens after `tok`: where the context last had the same few tokens it now ends with,
 /// what followed them there. Agents copy a lot (the call format, text read from a file into an edit,
 /// a file rewritten whole), so this is often right, and checking it costs about one decode.
@@ -267,12 +288,6 @@ fn lookup(cached: &[LlamaToken], tok: LlamaToken, room: usize) -> Vec<LlamaToken
         // The latest earlier occurrence, so the guess follows the most recent use of that text.
         if let Some(i) = (0..end - n).rev().find(|&i| (0..n).all(|k| at(i + k) == key[k])) {
             let from = i + n;
-/// Whether to guess at all. Not on a recurrent or hybrid model: its memory can't drop a rejected guess, so
-/// each one would decode the whole context again. Not after images either, whose tokens aren't known.
-fn may_speculate(on: bool, vision: bool, recurrent: bool, hybrid: bool) -> bool {
-    on && !vision && !recurrent && !hybrid
-}
-
             let len = room.min(end - from);
             return (from..from + len).map(at).collect();
         }
@@ -966,8 +981,9 @@ fn scan(backend: &LlamaBackend, paths: &[PathBuf], known: &[ModelInfo]) -> Vec<M
             continue;
         }
         match probe(backend, &c.path) {
-            Ok((thinks, meta)) => {
-                catalog.push(ModelInfo { id, path: c.path, thinks, mmproj: c.mmproj, meta, size, speech: None });
+            Ok((thinks, meta, speech)) => {
+                let (path, mmproj) = (c.path, c.mmproj);
+                catalog.push(ModelInfo { id, path, thinks, mmproj, meta, size, speech, hears: false });
                 from_ollama.push(c.from_ollama);
             }
             Err(e) => eprintln!("skipping {}: {e:#}", c.path.display()),
@@ -975,25 +991,26 @@ fn scan(backend: &LlamaBackend, paths: &[PathBuf], known: &[ModelInfo]) -> Vec<M
     }
     assign_projectors(&mut catalog, &from_ollama, &projectors);
     for m in &mut catalog {
-        m.speech = speech::speech_of(&m.meta.arch, m.mmproj.as_deref());
+        m.hears = m.speech != Some(Speech::Tts) && m.mmproj.as_deref().is_some_and(speech::hears);
     }
     catalog
 }
 
-/// Reads only metadata and vocabulary: what kind of model is this, and does it think? A file that
+/// Reads only metadata and vocabulary: does this model think, and is it a speech model? A file that
 /// neither chats (no chat template) nor embeds is not a model lair can use.
-fn probe(backend: &LlamaBackend, path: &Path) -> Result<(bool, Meta)> {
+fn probe(backend: &LlamaBackend, path: &Path) -> Result<(bool, Meta, Option<Speech>)> {
     let params = LlamaModelParams::default().with_vocab_only(true);
     let model = LlamaModel::load_from_file(backend, path, &params)?;
     let meta = gguf::meta_from(|key| model.meta_val_str(key).ok(), model.n_params());
     // A TTS model has no chat template: it reads text and makes audio.
     if meta.embedding || speech::speaks(&meta.arch) {
-        return Ok((false, meta));
+        let speech = speech::speaks(&meta.arch).then_some(Speech::Tts);
+        return Ok((false, meta, speech));
     }
     let template = model.chat_template(None).context("no built-in chat template")?;
     let in_template = template.to_str().is_ok_and(|t| t.contains(OPEN));
-    let special_token = model.vocab().tokenize(OPEN.as_bytes(), false, true).len() == 1;
-    Ok((in_template || special_token, meta))
+    let has_token = |t: &str| model.vocab().tokenize(t.as_bytes(), false, true).len() == 1;
+    Ok((in_template || has_token(OPEN), meta, has_token(speech::ASR_TAG).then_some(Speech::Stt)))
 }
 
 fn render_prompt(model: &LlamaModel, msgs: &[Msg], vision: bool) -> Result<String> {
@@ -1039,6 +1056,7 @@ pub(crate) mod tests {
             meta: Meta::default(),
             size: 100,
             speech: None,
+            hears: false,
         };
         let mut catalog = vec![
             model("gemma", "/gguf/gemma-Q4_K_M.gguf", None),
@@ -1129,24 +1147,6 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn thinking_stops_where_asked_and_leaves_room_for_the_answer() {
-        assert_eq!(think_budget(Reasoning::Off, Some(100), 4096), None);
-        assert_eq!(think_budget(Reasoning::Light, None, 4096), Some(LIGHT_BUDGET));
-        assert_eq!(think_budget(Reasoning::Medium, None, 4096), Some(MEDIUM_BUDGET));
-        assert_eq!(think_budget(Reasoning::Deep, None, 4096), Some(3072), "deep is bounded by max_tokens only");
-        assert_eq!(think_budget(Reasoning::Deep, Some(100), 4096), Some(100), "an asked budget wins");
-        assert_eq!(think_budget(Reasoning::Light, Some(1000), 4096), Some(1000));
-        assert_eq!(think_budget(Reasoning::Medium, None, 1000), Some(750));
-        assert_eq!(think_budget(Reasoning::Deep, Some(9000), 1000), Some(750));
-        assert_eq!(think_budget(Reasoning::Deep, None, usize::MAX), Some(usize::MAX / 4 * 3), "no overflow");
-    }
-
-    #[test]
-    fn the_answer_keeps_its_room_but_never_most_of_the_context() {
-        assert_eq!(reserve(false, 512, 4096), 512);
-        assert_eq!(reserve(false, 100_000, 4096), 1024);
-        assert_eq!(reserve(false, 0, 4096), 1);
-    #[test]
     fn nothing_is_guessed_where_a_wrong_guess_costs_the_whole_context() {
         assert!(may_speculate(true, false, false, false));
         assert!(!may_speculate(false, false, false, false), "LAIR_SPECULATE=0");
@@ -1173,6 +1173,24 @@ pub(crate) mod tests {
         assert!(next.cached_tokens > first.prompt_tokens, "the next prompt starts over: {next:?}");
     }
 
+    #[test]
+    fn thinking_stops_where_asked_and_leaves_room_for_the_answer() {
+        assert_eq!(think_budget(Reasoning::Off, Some(100), 4096), None);
+        assert_eq!(think_budget(Reasoning::Light, None, 4096), Some(LIGHT_BUDGET));
+        assert_eq!(think_budget(Reasoning::Medium, None, 4096), Some(MEDIUM_BUDGET));
+        assert_eq!(think_budget(Reasoning::Deep, None, 4096), Some(3072), "deep is bounded by max_tokens only");
+        assert_eq!(think_budget(Reasoning::Deep, Some(100), 4096), Some(100), "an asked budget wins");
+        assert_eq!(think_budget(Reasoning::Light, Some(1000), 4096), Some(1000));
+        assert_eq!(think_budget(Reasoning::Medium, None, 1000), Some(750));
+        assert_eq!(think_budget(Reasoning::Deep, Some(9000), 1000), Some(750));
+        assert_eq!(think_budget(Reasoning::Deep, None, usize::MAX), Some(usize::MAX / 4 * 3), "no overflow");
+    }
+
+    #[test]
+    fn the_answer_keeps_its_room_but_never_most_of_the_context() {
+        assert_eq!(reserve(false, 512, 4096), 512);
+        assert_eq!(reserve(false, 100_000, 4096), 1024);
+        assert_eq!(reserve(false, 0, 4096), 1);
         assert_eq!(reserve(true, 512, 4096), 1, "a raw prompt keeps its old room");
     }
 

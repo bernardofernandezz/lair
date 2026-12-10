@@ -653,7 +653,7 @@ async fn audio_routes_refuse_what_they_cant_use_before_any_model_runs() {
 
 fn v_has(s: &AppState, kind: &str) -> bool {
     let kind = if kind == "stt" { crate::engine::Speech::Stt } else { crate::engine::Speech::Tts };
-    s.lair.models.speech_model(kind).is_some()
+    s.lair.models.speech_model(kind, None).is_some()
 }
 
 #[tokio::test]

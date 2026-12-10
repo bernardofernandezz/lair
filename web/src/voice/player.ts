@@ -80,6 +80,17 @@ export class Player {
   }
 }
 
+/** What the speech model answers, or null when it can't speak and `fallback` lets the system's voice say
+ *  the sentence instead: a machine short of memory shouldn't leave voice mode silent. */
+export async function orLocal<T>(speech: Promise<T>, fallback: boolean, stop: AbortSignal): Promise<T | null> {
+  try {
+    return await speech;
+  } catch (e) {
+    if (!fallback || stop.aborted) throw e;
+    return null;
+  }
+}
+
 /** Mono float samples from a stream of little-endian bytes that may split a sample between reads. */
 export async function* samples(body: ReadableStream<Uint8Array>): AsyncGenerator<Float32Array<ArrayBuffer>> {
   const reader = body.getReader();

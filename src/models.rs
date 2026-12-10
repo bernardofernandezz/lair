@@ -11,7 +11,7 @@ use tokio::sync::mpsc;
 
 use serde::{Deserialize, Serialize};
 
-use crate::engine::{CTX_FLOOR, Engine, LoadedInfo};
+use crate::engine::{CTX_FLOOR, Engine, LoadedInfo, ModelInfo, Speech};
 use crate::generation::{Event, Msg, Params, Part};
 use crate::peers::Peers;
 use crate::speed::{Bench, Cand, Prediction};
@@ -53,7 +53,7 @@ pub struct ModelEntry {
     pub embedding: bool,
     /// A speech model (`stt` hears, `tts` speaks) instead of a chat model.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub speech: Option<crate::engine::Speech>,
+    pub speech: Option<Speech>,
     /// Tokens per second: measured here, or estimated from other models measured here; 0 when unknown.
     #[serde(default)]
     pub tps: f32,
@@ -83,6 +83,13 @@ pub fn bigger<'a>(models: &'a [ModelEntry], current: &str) -> Option<&'a ModelEn
 }
 
 /// A generation shorter than this says little about speed.
+/// The model that does `kind`: the one `named`, if it does, else the biggest (the better one), a model
+/// made for it before a chat model that also hears.
+fn speech_pick<'a>(models: &'a [ModelInfo], kind: Speech, named: Option<&str>) -> Option<&'a ModelInfo> {
+    let does = || models.iter().filter(|m| m.does(kind));
+    does().find(|m| Some(m.id.as_str()) == named).or_else(|| does().max_by_key(|m| (m.speech.is_some(), m.size)))
+}
+
 const WORTH_TIMING: usize = 32;
 
 pub struct Models {
@@ -176,8 +183,7 @@ impl Models {
                     cloud: false,
                     thinks: m.thinks,
                     loaded: loaded.iter().any(|l| l.id == m.id),
-                    // A speech model's projector hears, it doesn't see.
-                    vision: m.mmproj.is_some() && m.speech.is_none(),
+                    vision: m.sees(),
                     size: m.size,
                     ctx: self.engine.ctx_of(&m.id),
                     family: m.meta.arch,
@@ -202,7 +208,7 @@ impl Models {
 
     /// Runs here and sees images; remote models never get images, their paths would be ours.
     pub fn sees_images(&self, id: &str) -> bool {
-        self.engine.models().iter().any(|m| m.id == id && m.mmproj.is_some() && m.speech.is_none())
+        self.engine.models().iter().any(|m| m.id == id && m.sees())
     }
 
     fn is_local(&self, id: &str) -> bool {
@@ -317,10 +323,9 @@ impl Models {
         self.engine.models().into_iter().find(|m| m.meta.embedding).map(|m| m.id)
     }
 
-    /// The local speech model that does `kind`, the biggest when there are several (the better one).
-    pub fn speech_model(&self, kind: crate::engine::Speech) -> Option<String> {
-        let models = self.engine.models().into_iter().filter(|m| m.speech == Some(kind));
-        models.max_by_key(|m| m.size).map(|m| m.id)
+    /// The local model that does `kind`; see [`speech_pick`].
+    pub fn speech_model(&self, kind: Speech, named: Option<&str>) -> Option<String> {
+        speech_pick(&self.engine.models(), kind, named).map(|m| m.id.clone())
     }
 
     /// The words in `clip`, heard on this machine.
@@ -422,5 +427,37 @@ impl Models {
         let samples: std::collections::BTreeMap<_, _> =
             keys.into_iter().filter_map(|k| Some((k.clone(), *bench.samples.get(&k)?))).collect();
         (!samples.is_empty()).then_some(Bench { samples })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_chat_model_that_hears_still_chats_and_transcribes_only_without_a_dedicated_one() {
+        let model = |id: &str, size, hears, speech| ModelInfo {
+            id: id.into(),
+            path: PathBuf::from(id),
+            thinks: false,
+            mmproj: Some(PathBuf::from("mmproj.gguf")),
+            meta: Default::default(),
+            size,
+            speech,
+            hears,
+        };
+        let ultravox = model("ultravox-8b", 8, true, None);
+        let asr = model("qwen3-asr-0.6b", 1, true, Some(Speech::Stt));
+        let eyes = model("qwen3-vl", 9, false, None);
+        assert!(ultravox.chats() && !asr.chats() && eyes.chats());
+        assert!(!ultravox.sees() && !asr.sees() && eyes.sees(), "hearing isn't seeing");
+
+        let pick = |models: &[ModelInfo], named| speech_pick(models, Speech::Stt, named).map(|m| m.id.clone());
+        let all = [ultravox.clone(), asr, eyes.clone()];
+        assert_eq!(pick(&all, None).as_deref(), Some("qwen3-asr-0.6b"), "made for it, however small");
+        assert_eq!(pick(&all, Some("ultravox-8b")).as_deref(), Some("ultravox-8b"), "unless another is named");
+        assert_eq!(pick(&all, Some("qwen3-vl")).as_deref(), Some("qwen3-asr-0.6b"), "which can hear");
+        assert_eq!(pick(&[ultravox, eyes], None).as_deref(), Some("ultravox-8b"));
+        assert!(speech_pick(&all, Speech::Tts, None).is_none());
     }
 }

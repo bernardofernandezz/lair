@@ -41,11 +41,7 @@ pub fn openai() -> Router<Arc<AppState>> {
 /// The speech model of `kind` to use: the one named, if it is one, else the installed one. OpenAI
 /// clients name `whisper-1` or `tts-1`, which mean "the one you have".
 fn pick(s: &AppState, kind: Speech, named: Option<&str>) -> ApiResult<String> {
-    let models = s.lair.models.local();
-    if let Some(m) = named.and_then(|n| models.iter().find(|m| m.id == n && m.speech == Some(kind))) {
-        return Ok(m.id.clone());
-    }
-    s.lair.models.speech_model(kind).ok_or_else(|| {
+    s.lair.models.speech_model(kind, named).ok_or_else(|| {
         let what = if kind == Speech::Stt { "speech-to-text" } else { "text-to-speech" };
         ApiError(StatusCode::CONFLICT, format!("no {what} model is installed; download one in Settings → Voice"))
     })
@@ -56,8 +52,8 @@ fn pick(s: &AppState, kind: Speech, named: Option<&str>) -> ApiResult<String> {
 async fn status(State(s): S) -> Json<Value> {
     let hw = crate::hw::hardware();
     Json(json!({
-        "stt": s.lair.models.speech_model(Speech::Stt),
-        "tts": s.lair.models.speech_model(Speech::Tts),
+        "stt": s.lair.models.speech_model(Speech::Stt, None),
+        "tts": s.lair.models.speech_model(Speech::Tts, None),
         "gpu": !hw.gpus.is_empty(),
         "suggested": {
             "stt": { "repo": voice::STT_REPO, "file": voice::STT_FILE },
@@ -177,6 +173,10 @@ fn f32_bytes(pcm: &[f32]) -> Bytes {
     Bytes::from(pcm.iter().flat_map(|x| x.to_le_bytes()).collect::<Vec<u8>>())
 }
 
+fn no_audio() -> ApiError {
+    ApiError(StatusCode::INTERNAL_SERVER_ERROR, "the speech model made no audio".into())
+}
+
 /// Streams `audio/pcm` (mono f32 little-endian) as it is made; the `x-sample-rate` header says the rate.
 /// Closing the connection stops the model.
 async fn speech(State(s): S, Json(r): Json<SpeechRequest>) -> ApiResult<Response> {
@@ -185,7 +185,7 @@ async fn speech(State(s): S, Json(r): Json<SpeechRequest>) -> ApiResult<Response
     let (rate, first) = match rx.recv().await {
         Some(Ok(chunk)) => chunk,
         Some(Err(e)) => return Err(ApiError(StatusCode::INTERNAL_SERVER_ERROR, e)),
-        None => return Err(ApiError(StatusCode::INTERNAL_SERVER_ERROR, "the speech model made no audio".into())),
+        None => return Err(no_audio()),
     };
     // A failure after the first chunk can only end the stream early: the status is already sent.
     let rest =
@@ -215,6 +215,9 @@ async fn openai_speech(State(s): S, Json(r): Json<SpeechRequest>) -> ApiResult<R
         let (r, p) = chunk.map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, e))?;
         rate = r;
         pcm.extend(p);
+    }
+    if pcm.is_empty() {
+        return Err(no_audio());
     }
     Ok(if format == "wav" {
         ([(header::CONTENT_TYPE, "audio/wav")], voice::wav(&pcm, rate)).into_response()

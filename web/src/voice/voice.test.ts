@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { concat, downsample, Endpointer, pcmBytes, RATE, rms } from "./audio";
 import { approval, parseDecision } from "./decide";
 import { step, type Phase } from "./loop";
+import { orLocal } from "./player";
 import { Chunker, speakable } from "./speak";
 
 const tone = (seconds: number, level: number) => {
@@ -82,6 +83,17 @@ test("spoken answers to an approval are read in Portuguese, English and more, an
   expect(parseDecision("yes no")).toBeNull();
   expect(parseDecision("what does it do?")).toBeNull();
   expect(parseDecision("")).toBeNull();
+});
+
+test("a speech model that fails leaves the sentence to the system's voice in auto mode only", async () => {
+  const on = new AbortController().signal;
+  const failed = () => Promise.reject(new Error("out of memory"));
+  expect(await orLocal(Promise.resolve("audio"), true, on)).toBe("audio");
+  expect(await orLocal(failed(), true, on)).toBe(null);
+  await expect(orLocal(failed(), false, on)).rejects.toThrow("out of memory");
+  const off = new AbortController();
+  off.abort();
+  await expect(orLocal(failed(), true, off.signal)).rejects.toThrow(); // interrupted: say nothing
 });
 
 test("voice never grants always for a risky tool, and silence never approves", () => {

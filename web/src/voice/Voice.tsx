@@ -7,7 +7,7 @@ import { concat, Endpointer, pcmBytes, rms } from "./audio";
 import { Mic, MicError } from "./capture";
 import { approval, parseDecision, risky } from "./decide";
 import { step, type Phase, type VoiceEvent } from "./loop";
-import { Player, samples } from "./player";
+import { orLocal, Player, samples } from "./player";
 import { Chunker, speakable } from "./speak";
 
 const T = messages("voice");
@@ -132,9 +132,9 @@ export function Voice(props: Props) {
         const text = queue.current.shift()!;
         dispatch({ type: "speak" });
         const { api, lang } = live.current;
-        if (modelVoice()) {
-          const { rate, body } = await api.speech(text, lang, stop);
-          for await (const chunk of samples(body)) if (!stop.aborted) player.current.play(chunk, rate);
+        const made = modelVoice() ? await orLocal(api.speech(text, lang, stop), loadPrefs().engine === "auto", stop) : null;
+        if (made) {
+          for await (const chunk of samples(made.body)) if (!stop.aborted) player.current.play(chunk, made.rate);
         } else if (!(await player.current.sayLocal(text, lang))) {
           setError(T.noVoice);
           queue.current = [];
