@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import type { Api, AuditEntry, Config, MemoryStatus, SandboxMode, Settings, Status } from "../api";
+import { ask } from "../ask";
 import { convPath, modelName } from "../api";
 import { BrandMark } from "../Brand";
 import { isEffort, MODES, num } from "../models";
@@ -316,7 +317,7 @@ function MemoryCard({ api, st, save, say }: { api: Api; st: Settings; save: Save
               </button>
             )}
             {m.pieces > 0 && (
-              <button type="button" className="ghost" onClick={() => confirm(T.memoryConfirm) && run(api.clearMemory, T.memoryCleared)}>
+              <button type="button" className="ghost" onClick={async () => (await ask(T.memoryConfirm, T.memoryClear)) && run(api.clearMemory, T.memoryCleared)}>
                 {T.memoryClear}
               </button>
             )}

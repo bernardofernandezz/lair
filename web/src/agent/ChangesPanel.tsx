@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { Change } from "../api";
 import { diff } from "./diff";
+import { ask } from "../ask";
 import { DiffView, Stat } from "./DiffView";
 import { Modal } from "./Modal";
 import { fmt, messages, num } from "../i18n";
@@ -18,8 +19,8 @@ export function ChangesPanel({ files, busy, onRevert }: Props) {
   const [open, setOpen] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const shown = files.find((f) => f.path === open);
-  const revert = (path: string) => {
-    if (!confirm(fmt(T.confirmRevert, { path }))) return;
+  const revert = async (path: string) => {
+    if (!(await ask(fmt(T.confirmRevert, { path }), T.revert))) return;
     setError(null);
     onRevert(path).then(() => setOpen(null), (e) => setError((e as Error).message));
   };

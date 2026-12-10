@@ -76,9 +76,9 @@ fn validate_url(url: &str) -> Result<()> {
     if url.chars().any(|c| c.is_control() || c.is_whitespace()) {
         bail!("cannot open {url:?}: URL must not contain whitespace or control characters");
     }
-    // `cmd /C start` interprets shell metacharacters even inside URL arguments.
-    if cfg!(windows) && url.chars().any(|c| matches!(c, '"' | '&' | '|' | '<' | '>' | '^' | '%' | '!')) {
-        bail!("cannot open {url:?}: URL contains characters that aren't safe to pass to the Windows shell");
+    // Never part of a URL as it is (it's written %22), and it could end the argument the URL is passed as.
+    if url.contains('"') {
+        bail!("cannot open {url:?}: URL must not contain quotes");
     }
     Ok(())
 }
@@ -90,7 +90,7 @@ fn spawn_detached(program: impl AsRef<std::ffi::OsStr>, args: &[&str]) -> std::i
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
-        // CREATE_NO_WINDOW prevents a brief console flash when running `cmd /C start`.
+        // CREATE_NO_WINDOW prevents a brief console flash when the program has a console.
         const CREATE_NO_WINDOW: u32 = 0x0800_0000;
         cmd.creation_flags(CREATE_NO_WINDOW);
     }
@@ -160,8 +160,9 @@ fn open_default_browser(url: &str) -> Result<()> {
 
 #[cfg(target_os = "windows")]
 fn open_default_browser(url: &str) -> Result<()> {
-    // The empty title `""` keeps `start` from treating a quoted URL as the window title.
-    spawn_detached("cmd", &["/C", "start", "", url])
+    // Not `cmd /C start`: no shell may read the URL, whose `&` and `%` mean something there. rundll32 hands
+    // the rest of its command line to the default browser as it is.
+    spawn_detached("rundll32", &["url.dll,FileProtocolHandler", url])
         .with_context(|| format!("couldn't open a browser; visit {url} directly"))
 }
 
@@ -943,6 +944,14 @@ mod tests {
         assert!(validate_url("file:///etc/passwd").is_err());
         assert!(validate_url("http://127.0.0.1:8080/ bad").is_err());
         assert!(validate_url("http://127.0.0.1:8080/\n").is_err());
+    }
+
+    /// On every OS: the app window hands the links of cited sources to the default browser.
+    #[test]
+    fn links_with_a_query_or_percent_escapes_open() {
+        assert!(validate_url("https://example.com/?a=1&b=2").is_ok());
+        assert!(validate_url("https://pt.wikipedia.org/wiki/Intelig%C3%AAncia_(x)!").is_ok());
+        assert!(validate_url("https://example.com/\"&calc").is_err());
     }
 
     #[test]
