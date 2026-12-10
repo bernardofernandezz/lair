@@ -40,6 +40,15 @@ describe("diff", () => {
     expect(hunks).toHaveLength(10);
     expect(stat(hunks)).toEqual({ added: 10, removed: 10 });
   });
+
+  test("a rewrite of a big file is one valid hunk, found without comparing every pair of lines", () => {
+    const text = (word: string) => Array.from({ length: 10000 }, (_, i) => `${word} ${i}`).join("\n");
+    const [a, b] = [`same\n${text("old")}`, `same\n${text("new")}`];
+    const [h, ...rest] = diff(a, b);
+    expect(rest).toEqual([]);
+    expect([before(h) === a, after(h) === b]).toEqual([true, true]);
+    expect(stat([h])).toEqual({ added: 10000, removed: 10000 });
+  });
 });
 
 describe("parsePatch", () => {

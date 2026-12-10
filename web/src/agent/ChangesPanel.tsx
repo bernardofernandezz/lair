@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import type { Change } from "../api";
 import { diff } from "./diff";
 import { DiffView, Stat } from "./DiffView";
@@ -18,6 +18,8 @@ export function ChangesPanel({ files, busy, onRevert }: Props) {
   const [open, setOpen] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const shown = files.find((f) => f.path === open);
+  // The chat renders on every streamed token, and a diff of a big rewrite takes longer than one.
+  const hunks = useMemo(() => new Map(files.filter((f) => !f.binary).map((f) => [f, diff(f.before, f.after)])), [files]);
   const revert = (path: string) => {
     if (!confirm(fmt(T.confirmRevert, { path }))) return;
     setError(null);
@@ -37,7 +39,7 @@ export function ChangesPanel({ files, busy, onRevert }: Props) {
             <li key={f.path}>
               <button type="button" className="ws-file" title={f.path} onClick={() => setOpen(f.path)}>
                 <code>{f.path}</code>
-                {f.binary ? <span className="hint">{T.binaryShort}</span> : <Stat hunks={diff(f.before, f.after)} />}
+                {f.binary ? <span className="hint">{T.binaryShort}</span> : <Stat hunks={hunks.get(f)!} />}
               </button>
             </li>
           ))}
@@ -50,7 +52,7 @@ export function ChangesPanel({ files, busy, onRevert }: Props) {
       )}
       {shown && (
         <Modal title={shown.path} onClose={() => setOpen(null)}>
-          {shown.binary ? <p className="hint">{T.binary}</p> : <DiffView hunks={diff(shown.before, shown.after)} />}
+          {shown.binary ? <p className="hint">{T.binary}</p> : <DiffView hunks={hunks.get(shown)!} />}
           <div className="tool-actions">
             <button type="button" className="ghost" disabled={busy} onClick={() => revert(shown.path)}>
               ↶ {T.revert}
