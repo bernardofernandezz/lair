@@ -1,6 +1,7 @@
 import { useState } from "react";
-import type { Config, Provider, ProviderKind, Settings } from "../api";
+import type { Provider, ProviderKind, Settings } from "../api";
 import { fmt, messages } from "../i18n";
+import type { Save } from "./SettingsPanel";
 
 const T = messages("cloud");
 
@@ -8,7 +9,7 @@ const KINDS: ProviderKind[] = ["anthropic", "openai", "gemini"];
 /** Where a provider's key comes from when none is saved, as the server reads it. */
 const ENV: Record<ProviderKind, string> = { anthropic: "ANTHROPIC_API_KEY", openai: "OPENAI_API_KEY", gemini: "GEMINI_API_KEY" };
 
-type Props = { st: Settings; save: (change: Config, what: string) => Promise<void> };
+type Props = { st: Settings; save: Save };
 
 /** Cloud providers with the user's own key, and hybrid routing. Off until a provider is added. */
 export function CloudModels({ st, save }: Props) {
@@ -57,7 +58,7 @@ export function CloudModels({ st, save }: Props) {
           };
           const form = e.currentTarget;
           // Saved providers go back as they came (a saved key as `true`), so the server keeps their keys.
-          save({ providers: [...providers, added] }, T.added).then(() => form.reset());
+          save({ providers: [...providers, added] }, T.added).then((ok) => ok && form.reset());
         }}
       >
         <label htmlFor="cloud-kind">{T.kind}</label>
