@@ -7,7 +7,54 @@ export type Hunk = { oldStart: number; newStart: number; lines: Line[] };
 /** Lines as the server splits them: joining with `\n` gives the text back exactly. */
 const split = (text: string) => text.split("\n");
 
-/** The shortest edit script from `a` to `b` (Myers, O((N+M)·D)), after trimming what both share at the ends. */
+/** Edits past which a diff stops looking for what stayed: time and memory grow with their square, and a
+ *  rewrite that large reads no better with a few common lines found in it. */
+const MAX_EDITS = 2000;
+
+/** The shortest edit script from `A` to `B` (Myers, O((N+M)·D)); null past MAX_EDITS. */
+function shortest(A: string[], B: string[]): Line[] | null {
+  const n = A.length;
+  const m = B.length;
+  const max = Math.min(n + m, MAX_EDITS);
+  const v = new Int32Array(2 * max + 3);
+  // Each step's vector as it was before the step: only the diagonals it can read, `k` at `k + d + 1`.
+  const trace: Int32Array[] = [];
+  let found = false;
+  outer: for (let d = 0; d <= max; d++) {
+    trace.push(v.slice(max - d, max + d + 3));
+    for (let k = -d; k <= d; k += 2) {
+      const i = max + 1 + k;
+      let x = k === -d || (k !== d && v[i - 1] < v[i + 1]) ? v[i + 1] : v[i - 1] + 1;
+      let y = x - k;
+      while (x < n && y < m && A[x] === B[y]) x++, y++;
+      v[i] = x;
+      if (x >= n && y >= m) {
+        found = true;
+        break outer;
+      }
+    }
+  }
+  if (!found) return null;
+  // Walk the trace back from the end to recover the edits.
+  const out: Line[] = [];
+  let x = n;
+  let y = m;
+  for (let d = trace.length - 1; d >= 0 && (x > 0 || y > 0); d--) {
+    const at = (k: number) => trace[d][k + d + 1];
+    const k = x - y;
+    const prevK = k === -d || (k !== d && at(k - 1) < at(k + 1)) ? k + 1 : k - 1;
+    const px = at(prevK);
+    const py = px - prevK;
+    while (x > px && y > py) out.push({ kind: " ", text: A[--x] }), y--;
+    if (d > 0) {
+      if (x === px) out.push({ kind: "+", text: B[--y] });
+      else out.push({ kind: "-", text: A[--x] });
+    }
+  }
+  return out.reverse();
+}
+
+/** The edit script from `a` to `b`, after trimming what both share at the ends. */
 function script(a: string[], b: string[]): Line[] {
   let pre = 0;
   while (pre < a.length && pre < b.length && a[pre] === b[pre]) pre++;
@@ -15,40 +62,10 @@ function script(a: string[], b: string[]): Line[] {
   while (post < a.length - pre && post < b.length - pre && a[a.length - 1 - post] === b[b.length - 1 - post]) post++;
   const A = a.slice(pre, a.length - post);
   const B = b.slice(pre, b.length - post);
-  const n = A.length;
-  const m = B.length;
-  const max = n + m;
-  const v = new Int32Array(2 * max + 2);
-  const trace: Int32Array[] = [];
-  outer: for (let d = 0; d <= max; d++) {
-    trace.push(v.slice());
-    for (let k = -d; k <= d; k += 2) {
-      let x = k === -d || (k !== d && v[max + k - 1] < v[max + k + 1]) ? v[max + k + 1] : v[max + k - 1] + 1;
-      let y = x - k;
-      while (x < n && y < m && A[x] === B[y]) x++, y++;
-      v[max + k] = x;
-      if (x >= n && y >= m) break outer;
-    }
-  }
-  // Walk the trace back from the end to recover the edits.
-  const mid: Line[] = [];
-  let x = n;
-  let y = m;
-  for (let d = trace.length - 1; d >= 0 && (x > 0 || y > 0); d--) {
-    const tv = trace[d];
-    const k = x - y;
-    const prevK = k === -d || (k !== d && tv[max + k - 1] < tv[max + k + 1]) ? k + 1 : k - 1;
-    const px = tv[max + prevK];
-    const py = px - prevK;
-    while (x > px && y > py) mid.push({ kind: " ", text: A[--x] }), y--;
-    if (d > 0) {
-      if (x === px) mid.push({ kind: "+", text: B[--y] });
-      else mid.push({ kind: "-", text: A[--x] });
-    }
-  }
-  mid.reverse();
-  const same = (s: string[]) => s.map((text): Line => ({ kind: " ", text }));
-  const all = [...same(a.slice(0, pre)), ...mid, ...same(a.slice(a.length - post))];
+  const as = (kind: Line["kind"], s: string[]) => s.map((text): Line => ({ kind, text }));
+  // With one side empty there is nothing in common to look for.
+  const mid = (A.length && B.length && shortest(A, B)) || [...as("-", A), ...as("+", B)];
+  const all = [...as(" ", a.slice(0, pre)), ...mid, ...as(" ", a.slice(a.length - post))];
   let o = 0;
   let w = 0;
   for (const l of all) {

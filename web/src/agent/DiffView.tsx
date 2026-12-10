@@ -35,6 +35,8 @@ export function DiffView({ hunks, onReject }: Props) {
   const [all, setAll] = useState(total <= FOLD);
   const [done, setDone] = useState<Record<string, "kept" | "rejected" | "busy">>({});
   const [error, setError] = useState<string | null>(null);
+  // Read again, the file may hold a hunk that was taken back: only the keeps still stand.
+  useEffect(() => setDone((d) => Object.fromEntries(Object.entries(d).filter(([, s]) => s === "kept"))), [hunks]);
   if (hunks.length === 0) return <p className="hint diff-note">{T.same}</p>;
   let budget = all ? Infinity : FOLD;
   return (
@@ -43,7 +45,8 @@ export function DiffView({ hunks, onReject }: Props) {
         if (budget <= 0) return null;
         const lines = h.lines.slice(0, budget);
         budget -= lines.length;
-        const key = `${h.oldStart}:${h.newStart}:${h.lines.length}`;
+        // Not its new line numbers: taking back a hunk above moves them, and this one is still the same.
+        const key = `${h.oldStart}:${h.lines.map((l) => l.kind + l.text).join("\n")}`;
         const state = done[key];
         const mark = (s: "kept" | "rejected" | "busy" | undefined) => setDone((d) => ({ ...d, [key]: s! }));
         return (
@@ -149,7 +152,7 @@ export function FileDiff({ step }: { step: ToolStep }) {
   if (change.binary) return <p className="hint diff-note">{T.binary}</p>;
   return (
     <>
-      <DiffView key={version} hunks={change.hunks} onReject={change.live && ctx ? (h) => ctx.reject(step.id, h) : undefined} />
+      <DiffView hunks={change.hunks} onReject={change.live && ctx ? (h) => ctx.reject(step.id, h) : undefined} />
       {!change.live && <p className="hint diff-note">{T.fromCall}</p>}
     </>
   );

@@ -938,6 +938,15 @@ code {
   overflow-y: auto;
 }
 
+/* With a conversation open the hero's two boxes step aside: the log and the composer lay out in the panel itself. */
+.stage {
+  display: contents;
+}
+
+.composer-slot {
+  width: 100%;
+}
+
 .hero-inner {
   container-type: inline-size;
   display: flex;
@@ -4064,9 +4073,42 @@ button.context-meter:focus-visible {
 
 /* Agent mode switch, plan approval and background tasks */
 
+.agent-mode {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.agent-mode::before {
+  width: calc((100% - 6px) / 3);
+}
+
 .agent-mode button {
   padding: 4px 9px;
   font-size: 12px;
+}
+
+/* A phone has no room for all of Code mode's tools beside send: the mode and the model get a row of their own. */
+@media (max-width: 640px) {
+  .tools {
+    flex-wrap: wrap;
+  }
+
+  .agent-mode,
+  .agent-mode ~ .picker {
+    order: -1;
+  }
+
+  .agent-mode {
+    flex: 1 1 60%;
+  }
+
+  .agent-mode ~ .picker {
+    flex: 0 1 38%;
+  }
+
+  /* Above that row, not over it. */
+  .agent-mode ~ .voice .voice-line {
+    bottom: calc(100% + 58px);
+  }
 }
 
 .agent-mode[data-mode="plan"] button[aria-checked="true"] {

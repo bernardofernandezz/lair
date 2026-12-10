@@ -27,8 +27,8 @@ type Props = {
 
 const TABS = (["general", "models", "tailnet", "skills", "privacy", "system"] as Tab[]).map((id) => ({ id, label: T.tabs[id] }));
 
-/** Saves `change` on top of everything else the UI saved, then says `what` was saved. */
-type Save = (change: Config, what: string) => Promise<void>;
+/** Saves `change` on top of everything else the UI saved, then says `what` was saved; false when it was refused. */
+export type Save = (change: Config, what: string) => Promise<boolean>;
 
 export function SettingsPanel({ api, open, onClose, tab: openOn, onModelsChanged }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -56,8 +56,10 @@ export function SettingsPanel({ api, open, onClose, tab: openOn, onModelsChanged
       await api.saveSettings(change);
       setNotice({ ok: true, text: what });
       refresh();
+      return true;
     } catch (e) {
       setNotice({ ok: false, text: (e as Error).message });
+      return false;
     }
   };
 
@@ -202,23 +204,26 @@ function General({ st, save }: { st: Settings; save: Save }) {
   return (
     <form
       className="set-grid"
-      onSubmit={(e) => {
+      onSubmit={async (e) => {
         e.preventDefault();
-        const reasoning = text(e.currentTarget, "reasoning");
-        const sandbox = text(e.currentTarget, "sandbox");
+        const form = e.currentTarget;
+        const reasoning = text(form, "reasoning");
+        const sandbox = text(form, "sandbox");
+        const verify = text(form, "verify");
         // An empty token field means "leave it as it is": the saved one is never shown to be edited.
-        const hfToken = text(e.currentTarget, "hfToken") || undefined;
-        save(
+        const hfToken = text(form, "hfToken") || undefined;
+        const saved = await save(
           {
-            searxng: text(e.currentTarget, "searxng"),
+            searxng: text(form, "searxng"),
             reasoning: reasoning && isEffort(reasoning) ? reasoning : undefined,
-            sandbox: sandbox && isSandboxMode(sandbox) ? sandbox : undefined,
-            verify: text(e.currentTarget, "verify"),
+            // Only this machine may change these two: named unchanged, they would refuse the whole form elsewhere.
+            sandbox: sandbox && isSandboxMode(sandbox) && sandbox !== sb.mode ? sandbox : undefined,
+            verify: verify === shown(st, "verify") ? undefined : verify,
             hfToken,
           },
           T.generalSaved,
         );
-        e.currentTarget.querySelector<HTMLInputElement>("#set-hf-token")!.value = "";
+        if (saved) form.querySelector<HTMLInputElement>("#set-hf-token")!.value = "";
       }}
     >
       <LanguagePick />
