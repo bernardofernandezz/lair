@@ -267,6 +267,12 @@ fn lookup(cached: &[LlamaToken], tok: LlamaToken, room: usize) -> Vec<LlamaToken
         // The latest earlier occurrence, so the guess follows the most recent use of that text.
         if let Some(i) = (0..end - n).rev().find(|&i| (0..n).all(|k| at(i + k) == key[k])) {
             let from = i + n;
+/// Whether to guess at all. Not on a recurrent or hybrid model: its memory can't drop a rejected guess, so
+/// each one would decode the whole context again. Not after images either, whose tokens aren't known.
+fn may_speculate(on: bool, vision: bool, recurrent: bool, hybrid: bool) -> bool {
+    on && !vision && !recurrent && !hybrid
+}
+
             let len = room.min(end - from);
             return (from..from + len).map(at).collect();
         }
@@ -755,7 +761,7 @@ impl Engine {
             let mut logits_at = last_logits(&batch);
             // Tokens guessed from the context and decoded after the last sampled one, still to be checked.
             let mut drafted: std::collections::VecDeque<LlamaToken> = Default::default();
-            let mut speculate = speculation() && !vision;
+            let mut speculate = may_speculate(speculation(), vision, model.is_recurrent(), model.is_hybrid());
             let (mut n_drafted, mut n_accepted) = (0, 0);
             // Guesses grow while they are taken and shrink when they are not, so text that isn't a copy
             // costs little and text that is goes fast.
@@ -1140,6 +1146,33 @@ pub(crate) mod tests {
         assert_eq!(reserve(false, 512, 4096), 512);
         assert_eq!(reserve(false, 100_000, 4096), 1024);
         assert_eq!(reserve(false, 0, 4096), 1);
+    #[test]
+    fn nothing_is_guessed_where_a_wrong_guess_costs_the_whole_context() {
+        assert!(may_speculate(true, false, false, false));
+        assert!(!may_speculate(false, false, false, false), "LAIR_SPECULATE=0");
+        assert!(!may_speculate(true, true, false, false));
+        assert!(!may_speculate(true, false, true, false), "Mamba, RWKV");
+        assert!(!may_speculate(true, false, false, true), "Qwen3-Next, LFM2, Granite 4");
+    }
+
+    /// Lines alike but for a number invite guesses that are wrong at the number.
+    #[test]
+    #[ignore = "needs LAIR_TEST_MODEL=/path/to/a-hybrid-model.gguf (LFM2, Qwen3-Next…)"]
+    fn a_hybrid_model_reads_its_prompt_once_however_the_reply_goes() {
+        let _alone = REAL_MODEL.blocking_lock();
+        let engine = &*test_engine();
+        let id = chat_model(engine).id;
+        let prompt: String = (1..80).map(|i| format!("step {i}: the count is now {}\n", i * i + 7)).collect();
+        let ask = |content: String| [Msg { role: "user".into(), content, ..Default::default() }];
+        let p = Params { raw: true, max_tokens: 24, ..test_params() };
+        engine.load(&id).unwrap();
+        let (_, answer, first) = run(engine, &id, &ask(prompt.clone()), &p);
+        eprintln!("{answer:?} {first:?}");
+        assert!(first.gen_us < first.prompt_us / 2, "24 tokens took as long as reading the prompt again: {first:?}");
+        let (_, _, next) = run(engine, &id, &ask(format!("{prompt}{answer} and so on")), &p);
+        assert!(next.cached_tokens > first.prompt_tokens, "the next prompt starts over: {next:?}");
+    }
+
         assert_eq!(reserve(true, 512, 4096), 1, "a raw prompt keeps its old room");
     }
 
