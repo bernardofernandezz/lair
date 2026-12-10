@@ -252,6 +252,7 @@ impl Agent {
     ) -> Result<&'static str, (i64, String)> {
         let content = prompt_text(params["prompt"].as_array().map(Vec::as_slice).unwrap_or_default());
         let input = turn::Input {
+            plan: false,
             content,
             refs: Vec::new(),
             model: Some(self.model.clone()),

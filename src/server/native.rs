@@ -83,6 +83,7 @@ pub fn routes(state: &Arc<AppState>) -> Router<Arc<AppState>> {
         .layer(DefaultBodyLimit::max(attach::MAX_UPLOAD + 64 * 1024))
         .merge(settings::routes())
         .merge(super::pair::routes())
+        .merge(super::tasks::routes())
 }
 
 async fn list(State(s): S) -> ApiResult<Json<Vec<Conversation>>> {
@@ -564,6 +565,7 @@ async fn node(State(s): S) -> Json<NodeInfo> {
         version: env!("CARGO_PKG_VERSION").into(),
         models: s.lair.models.local(),
         active: s.lair.models.active(),
+        tasks: crate::remote::refusal(&s.lair).is_none(),
     })
 }
 

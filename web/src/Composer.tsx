@@ -5,6 +5,7 @@ import { fmt, messages } from "./i18n";
 import { num } from "./models";
 
 const T = messages("composer");
+const K = messages("tasks");
 
 const MAX_FILES = 8;
 
@@ -32,9 +33,11 @@ type Props = {
   onStop: () => void;
   /** Every keystroke, so the basalt core can listen. */
   onType?: () => void;
+  /** Runs the draft as a background task instead of sending it; Code mode only. */
+  onBackground?: (text: string) => void;
 };
 
-export function Composer({ api, conversations, current, busy, seed, tools, placeholder, vision, fileTypes: types, onSend, onStop, onType }: Props) {
+export function Composer({ api, conversations, current, busy, seed, tools, placeholder, vision, fileTypes: types, onSend, onStop, onType, onBackground }: Props) {
   const [draft, setDraft] = useState("");
   const [refs, setRefs] = useState<Ref[]>([]);
   const [files, setFiles] = useState<Pending[]>([]);
@@ -304,6 +307,23 @@ export function Composer({ api, conversations, current, busy, seed, tools, place
         </button>
         <span className="tools-gap" />
         {tools}
+        {onBackground && (
+          <button
+            type="button"
+            className="attach"
+            disabled={!draft.trim()}
+            aria-label={K.background}
+            title={K.backgroundHint}
+            onClick={() => {
+              onBackground(draft.trim());
+              setDraft("");
+            }}
+          >
+            <svg viewBox="0 0 24 24" aria-hidden>
+              <path d="M5 7h10M5 12h7M5 17h5M17 11v8M14 16l3 3 3-3" />
+            </svg>
+          </button>
+        )}
         {busy ? (
           <button type="button" className="send is-stop" onClick={onStop} aria-label={T.stop} title={T.stop}>
             <svg viewBox="0 0 24 24" aria-hidden>

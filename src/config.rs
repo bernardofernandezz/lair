@@ -63,6 +63,9 @@ pub struct Config {
     /// The model hybrid routing sends hard steps to, usually a cloud one (`model@provider`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub frontier: Option<String>,
+    /// Runs agent tasks the user's other machines send (see [`crate::remote`]); unset means off.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub accept_remote_tasks: Option<bool>,
     /// Airplane mode: lair makes no outbound request; unset means off.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub offline: Option<bool>,
@@ -128,6 +131,10 @@ impl Config {
 
     pub fn trust_tailnet(&self) -> bool {
         self.trust_tailnet.unwrap_or(true)
+    }
+
+    pub fn accept_remote_tasks(&self) -> bool {
+        self.accept_remote_tasks.unwrap_or(false)
     }
 
     pub fn memory(&self) -> bool {

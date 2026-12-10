@@ -51,6 +51,7 @@ pub async fn run(
         agent: Some(agent),
         attachments: Vec::new(),
         system,
+        plan: false,
         workspace: None,
     };
     tokio::spawn(turn::run(lair.clone(), conv.clone(), input, tx));

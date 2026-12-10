@@ -731,5 +731,37 @@
     "created": "新建",
     "deleted": "已删除",
     "noDiff": "lair 已不再保存此文件的更改(此后已重启)。"
+  },
+  "tasks": {
+    "mode": "智能体模式",
+    "plan": "规划",
+    "agent": "智能体",
+    "auto": "自动",
+    "planHint": "只读：智能体先查看项目，再提出计划供你批准",
+    "agentHint": "修改文件或运行命令前先询问",
+    "autoHint": "不询问，直接运行所有工具",
+    "approve": "批准计划",
+    "approveHint": "切换到智能体并执行计划",
+    "planReady": "计划已就绪。",
+    "background": "在后台运行",
+    "backgroundHint": "在项目的独立副本中作为后台任务运行；以 @机器 开头可在那台机器上运行",
+    "started": "任务已在后台启动。",
+    "tasks": "任务",
+    "none": "还没有任务。在输入框写一个任务，然后选择在后台运行。",
+    "on": "在 {machine} 上",
+    "apply": "应用",
+    "discard": "丢弃",
+    "acceptRemote": "接受我其他机器发来的任务",
+    "acceptRemoteHint": "你信任的机器可以在这里运行智能体任务，每个任务都在带命令沙箱的临时文件夹中运行。只有这台机器能开启此项。",
+    "acceptSaved": "已保存。",
+    "status": {
+      "running": "运行中",
+      "done": "完成",
+      "failed": "失败",
+      "applied": "已应用",
+      "interrupted": "已中断"
+    },
+    "hudPlan": "智能体 · 规划",
+    "hudAuto": "智能体 · 自动"
   }
 }

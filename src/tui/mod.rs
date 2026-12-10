@@ -9,6 +9,7 @@ pub mod input;
 pub mod markdown;
 mod receipt;
 pub mod state;
+mod tasks;
 pub mod theme;
 pub mod ui;
 
@@ -75,6 +76,8 @@ enum BgEvent {
     PeersUpdated,
     ModelsRescanned,
     Best(best::Event),
+    /// A `/task` started, on the server or here, or didn't.
+    TaskStarted(Result<(crate::tasks::Task, bool), String>),
     Hardware(crate::hw::Hardware, Vec<crate::engine::LoadedInfo>),
     /// A `!command` the user ran finished.
     Shell {
@@ -479,6 +482,7 @@ fn handle_bg_event(bg: BgEvent, app: &mut App, lair: &Lair) {
             app.set_toast("Models rescanned", ACCENT);
         }
         BgEvent::Best(ev) => best::handle(ev, app),
+        BgEvent::TaskStarted(result) => tasks::started(result, app),
         BgEvent::Compacted(Ok(Some(done))) => app.compacted(done.covered, done.tokens),
         BgEvent::Compacted(Ok(None)) => app.set_toast("Nothing older than the latest turn to compact", WARN),
         BgEvent::Compacted(Err(e)) => app.push_block(state::Block::Error { message: format!("compact failed: {e}") }),
@@ -520,6 +524,11 @@ fn process_turn_event(out: Out, app: &mut App, lair: &Arc<Lair>, turn_rx: &mut O
             *turn_rx = None;
             app.models_cache = lair.models.list();
             app.warm = WarmStatus::Ready;
+            let failed = matches!(app.blocks.last().map(|b| &b.block), Some(state::Block::Error { .. }));
+            if app.mode == Mode::Plan && !failed {
+                app.plan_ready = true;
+                app.push_notice("◈", "plan ready — ctrl+g or /approve runs it in agent mode", ACCENT);
+            }
         }
     }
 }
@@ -643,6 +652,10 @@ fn handle_key(
             app.mode = app.mode.cycle();
             let (icon, label, color) = app.mode.label();
             app.set_toast(format!("{icon} {label}"), color);
+            return;
+        }
+        (KeyCode::Char('g'), true, false, _) => {
+            approve_plan(app, lair, turn_rx);
             return;
         }
         (KeyCode::Char('e') | KeyCode::Char('E'), false, true, _) => {
@@ -1077,12 +1090,28 @@ fn handle_overlay_key(
     }
 }
 
+/// What the model reads when the user approves its plan: the plan itself is the turn before.
+const APPROVED: &str = "The plan is approved. Carry it out now, step by step, marking each step done with update_plan.";
+
+/// Switches to agent mode and runs the plan the last plan-mode turn made.
+fn approve_plan(app: &mut App, lair: &Arc<Lair>, turn_rx: &mut Option<mpsc::UnboundedReceiver<Out>>) {
+    if !app.plan_ready || app.is_busy() {
+        return app.set_toast("No plan to approve: ask for one in plan mode (shift+tab)", WARN);
+    }
+    app.plan_ready = false;
+    app.mode = Mode::Agent;
+    let (icon, label, color) = app.mode.label();
+    app.set_toast(format!("{icon} plan approved · {label}"), color);
+    submit_prompt(APPROVED.into(), app, lair, turn_rx);
+}
+
 fn submit_prompt(prompt: String, app: &mut App, lair: &Arc<Lair>, turn_rx: &mut Option<mpsc::UnboundedReceiver<Out>>) {
     if app.is_busy() {
         app.set_toast("Wait for the current reply or press Esc to stop it", WARN);
         return;
     }
     let Some(conv_id) = ensure_conv(app, lair) else { return };
+    app.plan_ready = false;
     app.begin_turn(prompt.clone());
     let (tx, rx) = mpsc::unbounded_channel();
     *turn_rx = Some(rx);
@@ -1094,6 +1123,7 @@ fn submit_prompt(prompt: String, app: &mut App, lair: &Arc<Lair>, turn_rx: &mut 
         agent: Some(app.mode.uses_agent()),
         attachments: Vec::new(),
         system: app.system.clone(),
+        plan: app.mode == Mode::Plan,
         workspace: None,
     };
     tokio::spawn(turn::run(lair.clone(), conv_id, input, tx));
@@ -1156,6 +1186,7 @@ fn start_new_conversation(app: &mut App, _lair: &Arc<Lair>, turn_rx: &mut Option
     *turn_rx = None;
     app.active_turn = None;
     app.pending_approval = None;
+    app.plan_ready = false;
     app.conv_id = None;
     app.conv_title.clear();
     app.blocks.clear();
@@ -1257,12 +1288,13 @@ fn execute_slash(
             } else if let Some(m) = Mode::parse(arg) {
                 app.mode = m;
             } else {
-                app.set_toast("Usage: /mode agent | auto | chat", WARN);
+                app.set_toast("Usage: /mode plan | agent | auto | chat", WARN);
                 return;
             }
             let (icon, label, color) = app.mode.label();
             app.set_toast(format!("{icon} {label}"), color);
         }
+        "approve" => approve_plan(app, lair, turn_rx),
         "resume" | "history" => {
             let items = lair.store.list().unwrap_or_default();
             app.overlay = Some(Overlay::History { filter: arg.to_owned(), selected: 0, items });
@@ -1348,6 +1380,7 @@ fn execute_slash(
             }
         }
         "best" => best::command(arg, app, lair, bg_tx),
+        "task" | "tasks" => tasks::command(arg, app, lair, bg_tx),
         "cost" => {
             let s = crate::cost::summary();
             if s.models.is_empty() {

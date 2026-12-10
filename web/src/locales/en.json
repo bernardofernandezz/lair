@@ -746,5 +746,37 @@
     "created": "new",
     "deleted": "deleted",
     "noDiff": "lair no longer holds this file's change (it restarted since)."
+  },
+  "tasks": {
+    "mode": "Agent mode",
+    "plan": "Plan",
+    "agent": "Agent",
+    "auto": "Auto",
+    "planHint": "Read-only: the agent looks around and proposes a plan for you to approve",
+    "agentHint": "Asks before it changes files or runs commands",
+    "autoHint": "Runs every tool without asking",
+    "approve": "Approve plan",
+    "approveHint": "Switch to Agent and carry out the plan",
+    "planReady": "The plan is ready.",
+    "background": "Run in background",
+    "backgroundHint": "Run this as a background task in its own copy of the project; start it with @machine to run it there",
+    "started": "Task started in the background.",
+    "tasks": "Tasks",
+    "none": "No tasks yet. Write one in the composer and choose Run in background.",
+    "on": "on {machine}",
+    "apply": "Apply",
+    "discard": "Discard",
+    "acceptRemote": "Accept tasks from my other machines",
+    "acceptRemoteHint": "Your trusted machines can run agent tasks here, each in a temporary folder with the command sandbox. Only this machine can turn this on.",
+    "acceptSaved": "Saved.",
+    "status": {
+      "running": "running",
+      "done": "done",
+      "failed": "failed",
+      "applied": "applied",
+      "interrupted": "interrupted"
+    },
+    "hudPlan": "agent · plan",
+    "hudAuto": "agent · auto"
   }
 }

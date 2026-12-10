@@ -761,5 +761,37 @@
     "created": "nuevo",
     "deleted": "eliminado",
     "noDiff": "lair ya no guarda el cambio de este archivo (se reinició desde entonces)."
+  },
+  "tasks": {
+    "mode": "Modo del agente",
+    "plan": "Planear",
+    "agent": "Agente",
+    "auto": "Auto",
+    "planHint": "Solo lectura: el agente explora y propone un plan para que lo apruebes",
+    "agentHint": "Pregunta antes de cambiar archivos o ejecutar comandos",
+    "autoHint": "Ejecuta cada herramienta sin preguntar",
+    "approve": "Aprobar plan",
+    "approveHint": "Cambiar a Agente y llevar a cabo el plan",
+    "planReady": "El plan está listo.",
+    "background": "Ejecutar en segundo plano",
+    "backgroundHint": "Ejecutarlo como tarea en segundo plano en su propia copia del proyecto; empieza con @equipo para ejecutarla allí",
+    "started": "Tarea iniciada en segundo plano.",
+    "tasks": "Tareas",
+    "none": "Aún no hay tareas. Escribe una en el cuadro y elige Ejecutar en segundo plano.",
+    "on": "en {machine}",
+    "apply": "Aplicar",
+    "discard": "Descartar",
+    "acceptRemote": "Aceptar tareas de mis otros equipos",
+    "acceptRemoteHint": "Tus equipos de confianza pueden ejecutar tareas del agente aquí, cada una en una carpeta temporal con el sandbox de comandos. Solo este equipo puede activarlo.",
+    "acceptSaved": "Guardado.",
+    "status": {
+      "running": "en curso",
+      "done": "lista",
+      "failed": "falló",
+      "applied": "aplicada",
+      "interrupted": "interrumpida"
+    },
+    "hudPlan": "agente · planear",
+    "hudAuto": "agente · auto"
   }
 }

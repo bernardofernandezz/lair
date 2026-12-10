@@ -51,6 +51,15 @@ pub(crate) fn state(token: Option<&str>) -> Arc<AppState> {
     Arc::new(AppState { lair: Arc::new(lair), token: token.map(str::to_owned), addr: "127.0.0.1:0".into(), lan: false })
 }
 
+/// Serves `s` on a free port of this machine, for tests that need two servers talking.
+pub(crate) async fn listen(s: Arc<AppState>) -> SocketAddr {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let app = router(s).into_make_service_with_connect_info::<SocketAddr>();
+    tokio::spawn(async move { axum::serve(listener, app).await });
+    addr
+}
+
 /// One request through the whole router; returns status, headers, and JSON (or raw text).
 async fn call_raw(
     s: &Arc<AppState>,

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { after, before, diff, stat } from "./diff";
+import { after, before, diff, parsePatch, stat } from "./diff";
 
 const render = (a: string | null, b: string | null, c = 1) =>
   diff(a, b, c).map((h) => `@${h.oldStart},${h.newStart}\n` + h.lines.map((l) => l.kind + l.text).join("\n"));
@@ -39,5 +39,45 @@ describe("diff", () => {
     const hunks = diff(a.join("\n"), b.join("\n"));
     expect(hunks).toHaveLength(10);
     expect(stat(hunks)).toEqual({ added: 10, removed: 10 });
+  });
+});
+
+describe("parsePatch", () => {
+  test("reads each file of a git diff, new files, line numbers and content that looks like a header", () => {
+    const patch = [
+      "diff --git a/src/a.txt b/src/a.txt",
+      "index 1..2 100644",
+      "--- a/src/a.txt",
+      "+++ b/src/a.txt",
+      "@@ -2,3 +2,3 @@ fn x()",
+      " keep",
+      "--- old dashes",
+      "+new",
+      " end",
+      "\\ No newline at end of file",
+      "diff --git a/new.txt b/new.txt",
+      "new file mode 100644",
+      "--- /dev/null",
+      "+++ b/new.txt",
+      "@@ -0,0 +1 @@",
+      "+hello",
+      "diff --git a/logo.png b/logo.png",
+      "Binary files differ",
+      "",
+    ].join("\n");
+    const files = parsePatch(patch);
+    expect(files.map((f) => f.path)).toEqual(["src/a.txt", "new.txt", "logo.png"]);
+    const [h] = files[0].hunks;
+    expect([h.oldStart, h.newStart]).toEqual([1, 1]);
+    expect(h.lines).toEqual([
+      { kind: " ", text: "keep", old: 2, new: 2 },
+      { kind: "-", text: "-- old dashes", old: 3 },
+      { kind: "+", text: "new", new: 3 },
+      { kind: " ", text: "end", old: 4, new: 4 },
+    ]);
+    expect(files[1].hunks[0]).toEqual({ oldStart: 0, newStart: 0, lines: [{ kind: "+", text: "hello", new: 1 }] });
+    expect(stat(files[1].hunks)).toEqual({ added: 1, removed: 0 });
+    expect(files[2].hunks).toEqual([]);
+    expect(parsePatch("")).toEqual([]);
   });
 });

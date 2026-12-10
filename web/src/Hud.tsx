@@ -2,8 +2,10 @@ import { useEffect, useState } from "react";
 import type { Api, Cost, ModelInfo, Status } from "./api";
 import { fmt, messages } from "./i18n";
 import { displayName, speedLabel } from "./models";
+import type { AgentMode } from "./agent/ModeSwitch";
 
 const T = messages("hud");
+const K = messages("tasks");
 
 /** How often the shell asks the server; the server reads its hardware at most every 2 s anyway. */
 const POLL_MS = 5000;
@@ -35,6 +37,8 @@ type Props = {
   busy: boolean;
   /** Code mode: tools ask before they run, inside the sandbox. */
   agent: boolean;
+  /** How the agent works in Code mode: plan, agent (asks) or auto. */
+  agentMode?: AgentMode;
   /** Share of the context window the last reply used, 0–100; 0 before one. */
   context: number;
   /** Absent when there is nothing to retry. */
@@ -44,7 +48,7 @@ type Props = {
 
 /** The status line under the composer: model@machine, memory, GPU layers, speed, context used, peers, approval
  *  mode, cost and offline state when known, and the egress meter. Parts that say least drop first on narrow screens. */
-export function Hud({ st, model, tps, busy, agent, context, onEscalate, onPrivacy }: Props) {
+export function Hud({ st, model, tps, busy, agent, agentMode, context, onEscalate, onPrivacy }: Props) {
   if (!st) return null;
   const peer = model?.node;
   // Memory and layers are this machine's, so only shown when the model runs here.
@@ -66,7 +70,7 @@ export function Hud({ st, model, tps, busy, agent, context, onEscalate, onPrivac
         </span>
       )}
       <span className="hud-seg is-low" title={agent && st.sandbox ? fmt(T.sandbox, { mode: st.sandbox }) : undefined}>
-        {agent ? T.ask : T.chat}
+        {!agent ? T.chat : agentMode === "plan" ? K.hudPlan : agentMode === "auto" ? K.hudAuto : T.ask}
       </span>
       {st.cost && st.cost.cloud_tokens > 0 && (
         <span className="hud-seg" title={costHint(st.cost)}>

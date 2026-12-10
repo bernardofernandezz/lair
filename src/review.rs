@@ -57,6 +57,7 @@ pub async fn run(lair: Arc<Lair>, model: String, base: Option<String>, pr: Optio
 
     let conv = lair.store.create(Settings { model: Some(model.clone()), agent: Some(true), ..Default::default() })?.id;
     let input = turn::Input {
+        plan: false,
         content,
         refs: Vec::new(),
         model: Some(model),

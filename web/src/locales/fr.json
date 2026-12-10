@@ -761,5 +761,37 @@
     "created": "nouveau",
     "deleted": "supprimé",
     "noDiff": "lair ne connaît plus la modification de ce fichier (il a redémarré depuis)."
+  },
+  "tasks": {
+    "mode": "Mode de l’agent",
+    "plan": "Planifier",
+    "agent": "Agent",
+    "auto": "Auto",
+    "planHint": "Lecture seule : l’agent explore et propose un plan à approuver",
+    "agentHint": "Demande avant de modifier des fichiers ou de lancer des commandes",
+    "autoHint": "Lance chaque outil sans demander",
+    "approve": "Approuver le plan",
+    "approveHint": "Passer en Agent et exécuter le plan",
+    "planReady": "Le plan est prêt.",
+    "background": "Lancer en arrière-plan",
+    "backgroundHint": "Lancer comme tâche d’arrière-plan dans sa propre copie du projet ; commencez par @machine pour la lancer là-bas",
+    "started": "Tâche lancée en arrière-plan.",
+    "tasks": "Tâches",
+    "none": "Pas encore de tâche. Écrivez-en une dans la zone de saisie et choisissez Lancer en arrière-plan.",
+    "on": "sur {machine}",
+    "apply": "Appliquer",
+    "discard": "Abandonner",
+    "acceptRemote": "Accepter les tâches de mes autres machines",
+    "acceptRemoteHint": "Vos machines de confiance peuvent lancer des tâches d’agent ici, chacune dans un dossier temporaire avec le bac à sable des commandes. Seule cette machine peut l’activer.",
+    "acceptSaved": "Enregistré.",
+    "status": {
+      "running": "en cours",
+      "done": "terminée",
+      "failed": "échouée",
+      "applied": "appliquée",
+      "interrupted": "interrompue"
+    },
+    "hudPlan": "agent · planifier",
+    "hudAuto": "agent · auto"
   }
 }

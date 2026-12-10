@@ -26,6 +26,7 @@ mod ollama;
 mod openai;
 mod pair;
 mod settings;
+mod tasks;
 #[cfg(test)]
 pub(crate) mod tests;
 
@@ -362,6 +363,6 @@ fn missing(what: impl ToString) -> ApiError {
     ApiError(StatusCode::NOT_FOUND, what.to_string())
 }
 
-fn now() -> u64 {
+pub(crate) fn now() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs())
 }

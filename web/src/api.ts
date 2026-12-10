@@ -213,6 +213,8 @@ export type Config = Partial<{
   frontier: string;
   /** Airplane mode. */
   offline: boolean;
+  /** Runs agent tasks the user's other machines send; only this machine can turn it on. */
+  acceptRemoteTasks: boolean;
 }>;
 export type ProviderKind = "anthropic" | "openai" | "gemini";
 export type Provider = { name?: string; kind: ProviderKind; base?: string; key?: string | boolean; models?: string[] };
@@ -234,7 +236,22 @@ export type Settings = {
     /** Models of the cloud providers added, as `model@provider`. */
     cloud: ModelInfo[];
     sandbox: SandboxStatus;
+    acceptRemoteTasks: boolean;
   };
+};
+export type TaskStatus = "running" | "done" | "failed" | "applied" | "interrupted";
+/** A background task: an agent run in its own worktree, here or on another machine. */
+export type Task = {
+  id: string;
+  prompt: string;
+  status: TaskStatus;
+  top: string;
+  machine: string | null;
+  created: number;
+  added: number;
+  removed: number;
+  answer: string;
+  error: string | null;
 };
 /** What a compaction did: messages summarized, and the estimated tokens of the history after it. */
 export type Compacted = { covered: number; tokens: number };
@@ -377,6 +394,14 @@ export function client(token: string) {
     revert: (id: string, path: string) => send<void>("POST", `${conv(id)}/revert`, { path }),
     /** The newest `n` tool calls the agent made, newest first; `path` is null when the log is off. */
     audit: (n = 50) => get<{ path: string | null; entries: AuditEntry[] }>(`/lair/v1/audit?n=${n}`),
+    tasks: () => get<Task[]>("/lair/v1/tasks"),
+    /** A task, the last lines of its log and its changes as a unified diff. */
+    task: (id: string) => get<{ task: Task; tail: string[]; patch: string }>(`/lair/v1/tasks/${encodeURIComponent(id)}`),
+    /** Starts a task on `folder` (unset: the workspace); a prompt starting with `@machine` runs it there. */
+    startTask: (t: { prompt: string; folder?: string; model?: string; effort?: Effort }) => send<Task>("POST", "/lair/v1/tasks", t),
+    /** Applies a finished task's changes; throws, changing nothing, when they clash with the checkout. */
+    applyTask: (id: string) => send<Task>("POST", `/lair/v1/tasks/${encodeURIComponent(id)}/apply`),
+    discardTask: (id: string) => send<void>("DELETE", `/lair/v1/tasks/${encodeURIComponent(id)}`),
     /** Answers a tool call that is waiting for the user. */
     approve: (callId: string, d: { allow: boolean; always?: boolean }) =>
       send<void>("POST", `/lair/v1/approvals/${encodeURIComponent(callId)}`, d),
@@ -414,7 +439,7 @@ export function client(token: string) {
     /** Streams one turn. Aborting `signal` disconnects; the server stops and keeps what was generated. */
     async turn(
       id: string,
-      input: { content: string; refs: string[]; model: string; effort?: Effort; agent: boolean; attachments: UploadedFile[] },
+      input: { content: string; refs: string[]; model: string; effort?: Effort; agent: boolean; plan?: boolean; attachments: UploadedFile[] },
       signal: AbortSignal,
       on: (e: TurnEvent) => void,
     ): Promise<void> {
