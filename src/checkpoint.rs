@@ -84,9 +84,10 @@ impl Checkpoints {
         }
     }
 
-    /// Drops the checkpoint of a call that failed: it changed nothing worth undoing.
+    /// Drops the checkpoint of a call that failed, unless the file changed all the same (a write that left a
+    /// syntax error, or that the disk cut short): what it held is then still needed.
     pub fn forget(&self, call: &str) {
-        self.0.lock().unwrap().retain(|c| c.call != call);
+        self.0.lock().unwrap().retain(|c| c.call != call || std::fs::read(&c.path).ok() != c.before);
     }
 
     /// The conversation's checkpoints, oldest first.
@@ -218,6 +219,12 @@ mod tests {
         cps.record("c", "6", "edit_file", &ws, &args);
         cps.forget("6");
         assert_eq!(cps.list("c").iter().map(|c| c.call.as_str()).collect::<Vec<_>>(), ["1", "2"]);
+        // A call that failed after it had written the file keeps its checkpoint.
+        cps.record("c", "7", "write_file", &ws, &args);
+        std::fs::write(&file, "broken(").unwrap();
+        cps.forget("7");
+        assert_eq!(cps.undo("c").unwrap().unwrap().call, "7");
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "two");
 
         assert_eq!(cps.undo("c").unwrap().unwrap().call, "2");
         assert_eq!(std::fs::read_to_string(&file).unwrap(), "one");
