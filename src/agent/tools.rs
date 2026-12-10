@@ -556,12 +556,9 @@ impl Spec {
         let ran = (self.run)(c, args).await;
         // What a language server reported since the last step (it was still indexing then) comes with this one.
         let late = super::lsp::late(c.workspace, &c.lair.config());
-        match ran {
-            Ok(text) if late.is_empty() => Ok(shorten(text)),
-            Ok(text) => Ok(shorten(format!("{text}\n{late}"))),
-            Err(e) if late.is_empty() => Err(e),
-            Err(e) => Err(anyhow::anyhow!("{e:#}\n{late}")),
-        }
+        let fit = |text: String| shorten(if late.is_empty() { text } else { format!("{text}\n{late}") });
+        // A failure is shortened too: a failed build prints the most, and the next step needs room to fix it.
+        ran.map(fit).map_err(|e| anyhow::anyhow!(fit(format!("{e:#}"))))
     }
 }
 
@@ -836,10 +833,14 @@ async fn write_file(ws: &Path, path: &str, content: &str, append: bool) -> Resul
     checked(&target, format!("{path} written ({} lines)", content.lines().count())).await
 }
 
-/// Where `find` is in `text`: exactly, or else line by line ignoring indentation and trailing spaces,
-/// which is how weak models most often miss. Byte ranges of each match.
+/// Where `find` is in `text`: exactly (`\n` in it also matches a file's `\r\n`), or else line by line ignoring
+/// indentation and trailing spaces, which is how weak models most often miss. Byte ranges of each match.
 fn locate(text: &str, find: &str) -> Vec<std::ops::Range<usize>> {
-    let exact: Vec<_> = text.match_indices(find).map(|(i, m)| i..i + m.len()).collect();
+    let matches = |find: &str| text.match_indices(find).map(|(i, m)| i..i + m.len()).collect::<Vec<_>>();
+    let mut exact = matches(find);
+    if exact.is_empty() && find.contains('\n') {
+        exact = matches(&find.replace('\n', "\r\n"));
+    }
     if !exact.is_empty() || find.trim().is_empty() {
         return exact;
     }
@@ -941,19 +942,90 @@ fn closest(text: &str, find: &str) -> String {
     }
 }
 
+/// How many bytes the quoted string at the start of `s` takes, when it is one: closed on its line, and not an
+/// apostrophe in a word (`don't`) or a Rust lifetime. `before` is the text it follows.
+fn quoted(s: &str, before: &str) -> Option<usize> {
+    let quote = s.chars().next().filter(|c| matches!(c, '"' | '\''))?;
+    let word = before.rsplit(|c: char| !c.is_alphanumeric()).next().unwrap_or_default().to_ascii_lowercase();
+    if quote == '\'' && !matches!(word.as_str(), "" | "r" | "b" | "f" | "u" | "rb" | "br" | "fr" | "rf") {
+        return None;
+    }
+    let mut chars = s.char_indices().skip(1);
+    while let Some((i, c)) = chars.next() {
+        match c {
+            '\n' => return None,
+            '\\' => drop(chars.next()),
+            // A break with indentation after it starts a line of code, not more of a string.
+            c if c == quote => return (quote == '"' || !s[..i].contains("\\n ")).then_some(i + 1),
+            _ => {}
+        }
+    }
+    None
+}
+
+/// `s` with `\n` and `\t` typed as two characters read as the line breaks and tabs they were meant as, except
+/// inside quoted strings, where they are the code's own.
+fn unescape(s: &str) -> String {
+    let (mut out, mut rest) = (String::with_capacity(s.len()), s);
+    while let Some(c) = rest.chars().next() {
+        let len = if rest.starts_with("\"\"\"") || rest.starts_with("'''") {
+            3 // a docstring: its line breaks are real ones
+        } else if rest.starts_with("\\n") || rest.starts_with("\\t") {
+            out.push(if rest.starts_with("\\n") { '\n' } else { '\t' });
+            rest = &rest[2..];
+            continue;
+        } else {
+            quoted(rest, &out).unwrap_or(c.len_utf8())
+        };
+        out.push_str(&rest[..len]);
+        rest = &rest[len..];
+    }
+    out
+}
+
+/// `find` and `replace` as the model meant them for `text`, with `\n` line breaks, and where `find` is in it.
+fn aim(text: &str, find: &str, replace: &str) -> (String, String, Vec<std::ops::Range<usize>>) {
+    let plain = |s: &str| literal_escapes(s).replace("\r\n", "\n");
+    let (find, replace) = (plain(find), plain(replace));
+    let found = locate(text, &find);
+    if found.is_empty() {
+        // A model that escaped its line breaks twice wrote `\n` as two characters: read them as meant.
+        // Those in quotes stay, unless `find` is only in the file with them read as breaks too.
+        let all = |s: &str| s.replace("\\n", "\n").replace("\\t", "\t");
+        for read in [&unescape as &dyn Fn(&str) -> String, &all] {
+            let find = read(&find);
+            let found = locate(text, &find);
+            if found.len() == 1 {
+                // With real line breaks in the replacement, a typed `\n` there is the code's own.
+                let replace = if replace.trim().contains('\n') { replace } else { read(&replace) };
+                return (find, replace, found);
+            }
+        }
+    }
+    (find, replace, found)
+}
+
+/// Whether an edit made earlier is no longer in its file (a later change took it back), so making it again is
+/// no repeat. `args` are the call's.
+pub fn edit_undone(ws: &Path, args: &Value) -> bool {
+    let (Some(path), Some(find)) = (str_arg(args, "path"), str_arg(args, "find")) else { return false };
+    let Some(text) = jail::existing(ws, path).ok().and_then(|p| std::fs::read_to_string(p).ok()) else {
+        return true; // gone: the edit itself says so
+    };
+    let (find, replace, found) = aim(&text, find, str_arg(args, "replace").unwrap_or(""));
+    if locate(&replace, &find).is_empty() {
+        return !found.is_empty();
+    }
+    // It kept what it found, adding to it, so `find` is there either way: look for what it added. Any of it
+    // left means a later change only built on it, and doing it again would stack a copy.
+    let mut added = replace.lines().map(str::trim).filter(|l| !l.is_empty() && !find.lines().any(|f| f.trim() == *l));
+    added.clone().next().is_some() && !added.any(|l| text.contains(l))
+}
+
 async fn edit_file(ws: &Path, path: &str, find: &str, replace: &str) -> Result<String> {
-    let (find, replace) = (&*literal_escapes(find), &*literal_escapes(replace));
     let target = jail::existing(ws, path)?;
     let text = std::fs::read_to_string(&target)?;
-    let mut found = locate(&text, find);
-    // A model that escaped its line breaks twice wrote `\n` as two characters: read them as meant.
-    let unescaped = |s: &str| s.replace("\\n", "\n").replace("\\t", "\t");
-    let (find, replace) = if found.is_empty() && locate(&text, &unescaped(find)).len() == 1 {
-        found = locate(&text, &unescaped(find));
-        (unescaped(find), unescaped(replace))
-    } else {
-        (find.to_owned(), replace.to_owned())
-    };
+    let (find, replace, found) = aim(&text, find, replace);
     let (find, replace) = (find.as_str(), replace.as_str());
     match found.as_slice() {
         [] if ["\\s", "\\d", ".*", "\\("].iter().any(|r| find.contains(r)) => bail!(
@@ -964,17 +1036,24 @@ async fn edit_file(ws: &Path, path: &str, find: &str, replace: &str) -> Result<S
         [] => bail!("the text to find does not appear in {path}. {}", closest(&text, find)),
         [range] => {
             let mut new = text.clone();
-            let exact = &text[range.clone()] == find;
+            let matched = text[range.clone()].replace("\r\n", "\n");
+            let exact = matched == find;
             let lead = &text[text[..range.start].rfind('\n').map_or(0, |i| i + 1)..range.start];
             let replace = if !exact {
                 // Matched ignoring indentation: the replacement was written with the same wrong indentation.
-                reindent(replace, find, &text[range.clone()])
-            } else if lead.trim().is_empty() {
-                // `find` began after the line's indentation: lines the replacement adds start there too.
+                reindent(replace, find, &matched)
+            } else if lead.trim().is_empty() && !find.trim_matches('\n').contains('\n') {
+                // One line, found after its indentation: lines the replacement adds start there too. A longer
+                // `find` has the file's indentation on its later lines, and so does its replacement.
                 continued(replace, lead)
             } else {
                 replace.to_owned()
             };
+            // New lines end as the ones around them do.
+            let crlf = text[range.start..]
+                .find('\n')
+                .map_or(text.contains("\r\n"), |i| text[..range.start + i].ends_with('\r'));
+            let replace = if crlf { replace.replace('\n', "\r\n") } else { replace };
             new.replace_range(range.clone(), &replace);
             std::fs::write(&target, &new)?;
             let line = text[..range.start].lines().count().max(1);
@@ -1242,6 +1321,94 @@ mod tests {
         // One line matched exactly after its indentation: the line it adds is indented the same.
         edit_file(&t, "a.py", "x = 2", "x = 2\ny = 3").await.unwrap();
         assert_eq!(read_file(&t, "a.py", None, None).unwrap(), "def f():\n    x = 2\n    y = 3\n    return x * 2\n");
+    }
+
+    #[tokio::test]
+    async fn a_replacement_of_several_lines_found_exactly_is_written_as_sent() {
+        let t = workspace("several");
+        let class = "class A:\n    def f(self):\n        return 1\n\n    def g(self):\n        return 2\n";
+        write_file(&t, "a.py", class, false).await.unwrap();
+        let (find, replace) =
+            ("return 1\n\n    def g(self):\n        return 2", "return 10\n\n    def g(self):\n        return 20");
+        edit_file(&t, "a.py", find, replace).await.unwrap();
+        assert_eq!(
+            read_file(&t, "a.py", None, None).unwrap(),
+            class.replace("return 1", "return 10").replace("return 2", "return 20")
+        );
+    }
+
+    #[tokio::test]
+    async fn edits_keep_a_files_windows_line_ends() {
+        let t = workspace("crlf");
+        std::fs::write(t.join("a.txt"), "one\r\n  two\r\n  three\r\nfour").unwrap();
+        let text = || std::fs::read_to_string(t.join("a.txt")).unwrap();
+        edit_file(&t, "a.txt", "  two\n  three\n", "  2\n  3\n").await.unwrap();
+        assert_eq!(text(), "one\r\n  2\r\n  3\r\nfour", "lines found with their last break");
+        edit_file(&t, "a.txt", "2\n3", "two\nand\nthree").await.unwrap();
+        assert_eq!(text(), "one\r\n  two\r\n  and\r\n  three\r\nfour", "lines found without their indentation");
+        edit_file(&t, "a.txt", "four", "4\r\n5").await.unwrap();
+        assert_eq!(text(), "one\r\n  two\r\n  and\r\n  three\r\n4\r\n5", "the last line, and no \\r twice");
+        std::fs::write(t.join("a.txt"), "one\ntwo\n").unwrap();
+        edit_file(&t, "a.txt", "one", "1\r\n1.5").await.unwrap();
+        assert_eq!(text(), "1\n1.5\ntwo\n", "a file with plain line breaks keeps those");
+    }
+
+    #[tokio::test]
+    async fn typed_line_breaks_stay_escapes_inside_strings() {
+        let t = workspace("typed");
+        let file = "def f():\n    x = 2\n    y = 3\n";
+        for (replace, want) in [
+            ("def f():\\n    print(\"a\\nb\", 'c\\n')", "def f():\n    print(\"a\\nb\", 'c\\n')\n    y = 3\n"),
+            ("def f():\n    print(\"a\\n\")", "def f():\n    print(\"a\\n\")\n    y = 3\n"),
+            ("def f():\\n    # don't\\n    x = f'{y}\\n'", "def f():\n    # don't\n    x = f'{y}\\n'\n    y = 3\n"),
+            (
+                "def f():\\n    \"\"\"Doc.\\n\\n    More.\"\"\"",
+                "def f():\n    \"\"\"Doc.\n\n    More.\"\"\"\n    y = 3\n",
+            ),
+        ] {
+            write_file(&t, "a.txt", file, false).await.unwrap();
+            edit_file(&t, "a.txt", "def f():\\n    x = 2", replace).await.unwrap();
+            assert_eq!(read_file(&t, "a.txt", None, None).unwrap(), want);
+        }
+        // A string in `find` is the file's own too.
+        write_file(&t, "a.txt", "p(\"a\\n\")\nq()\n", false).await.unwrap();
+        edit_file(&t, "a.txt", "p(\"a\\n\")\\nq()", "r(\"\\n\")").await.unwrap();
+        assert_eq!(read_file(&t, "a.txt", None, None).unwrap(), "r(\"\\n\")\n");
+        assert_eq!(unescape("fn f<'a>(x: &'a str)\\n    -> &'a str"), "fn f<'a>(x: &'a str)\n    -> &'a str");
+    }
+
+    #[tokio::test]
+    async fn an_edit_taken_back_by_another_may_be_made_again() {
+        let t = workspace("again");
+        let edit = |find: &str, replace: &str| json!({ "path": "a.txt", "find": find, "replace": replace });
+        let make = async |e: &Value| {
+            edit_file(&t, "a.txt", str_arg(e, "find").unwrap(), str_arg(e, "replace").unwrap()).await.unwrap()
+        };
+        write_file(&t, "a.txt", "x = 10\n", false).await.unwrap();
+        let there = edit("x = 10", "x = 1");
+        make(&there).await;
+        assert!(!edit_undone(&t, &there), "the file has it");
+        make(&edit("x = 1", "x = 10")).await;
+        assert!(edit_undone(&t, &there), "and has it no longer");
+        // One that adds a line would stack copies of it.
+        let adds = edit("x = 10", "x = 10\ny = 2\nz = 3");
+        make(&adds).await;
+        assert!(!edit_undone(&t, &adds));
+        make(&edit("y = 2", "y = 4")).await;
+        assert!(!edit_undone(&t, &adds), "a change to part of it does not take it back");
+        make(&edit("\ny = 4\nz = 3", "")).await;
+        assert!(edit_undone(&t, &adds));
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_failed_commands_output_is_shortened_like_any_other() {
+        let lair = crate::server::tests::state(None).lair.clone();
+        let mut ctx = Ctx { lair: &lair, sources: &mut 0, workspace: &lair.workspace };
+        let args = json!({ "command": "seq 1 200000; echo the end; exit 1" });
+        let err = spec("run_command").unwrap().run(&mut ctx, &args).await.unwrap_err().to_string();
+        assert!(err.starts_with("[exit code 1]\n1\n") && err.ends_with("the end"), "{}", &err[..100]);
+        assert!(err.chars().count() < MAX_OUTPUT + 100, "{} characters", err.chars().count());
     }
 
     #[tokio::test]

@@ -569,8 +569,11 @@ async fn run_inner(lair: &Lair, conv: &str, mut input: Input, out: &mpsc::Unboun
         let key = call.as_ref().map(|c| format!("{}{}", tools::canonical(&c.name), c.arguments)).unwrap_or_default();
         let args = call.as_ref().map_or(Value::Null, |c| c.arguments.clone());
         let ran = std::time::Instant::now();
-        // The same edit again would apply it again (a weak model stuck on an error elsewhere stacks copies).
-        let again = call.as_ref().is_ok_and(|c| tools::canonical(&c.name) == "edit_file") && applied.contains(&key);
+        // The same edit again would apply it again (a weak model stuck on an error elsewhere stacks copies),
+        // unless another edit took it back in between.
+        let again = call.as_ref().is_ok_and(|c| tools::canonical(&c.name) == "edit_file")
+            && applied.contains(&key)
+            && !tools::edit_undone(&step.workspace, &args);
         let (name, mut output, status) = if again {
             let no = "Not done: this exact edit was already applied, so the file has it. Read the file to see what it \
                       holds now, and change what is actually wrong.";
@@ -1114,7 +1117,10 @@ impl Step<'_> {
                                     Ctx { lair: self.lair, sources: &mut self.sources, workspace: &self.workspace };
                                 spec.run(&mut ctx, &arguments).await
                             }
-                            None => self.mcp.call(&name, &arguments).await.map(tools::shorten),
+                            None => {
+                                let ran = self.mcp.call(&name, &arguments).await;
+                                ran.map(tools::shorten).map_err(|e| anyhow::anyhow!(tools::shorten(format!("{e:#}"))))
+                            }
                         };
                         if ran.is_err() {
                             self.lair.checkpoints.forget(&id);
