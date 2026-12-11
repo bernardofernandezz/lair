@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Security
+
+- Websites can't call lair any more: without a token, a request from a page of another site, or to lair at a public name (DNS rebinding), gets 403. Local apps, SDKs, your machines' names and token holders work as before.
+
+### Install anywhere
+
+- Releases carry the Windows Vulkan build as a `.zip` too, which Winget needs: it refused v1.0.1 over its `.tar.gz`.
+
 ## 1.0.1
 
 ### Install anywhere
