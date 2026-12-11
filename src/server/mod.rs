@@ -3,7 +3,7 @@ use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use axum::extract::{ConnectInfo, DefaultBodyLimit, OriginalUri, Path, Request, State};
-use axum::http::{HeaderValue, Method, StatusCode, Uri, header};
+use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, Uri, header};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
@@ -70,7 +70,8 @@ fn router(state: Arc<AppState>) -> Router {
         .layer(DefaultBodyLimit::max(API_BODY))
         .layer(cors_layer);
     let native = native::routes(&state).route_layer(auth).merge(pair::open()).fallback(no_route);
-    Router::new().nest("/v1", v1).nest("/api", ollama).nest("/lair/v1", native).fallback(web_ui).with_state(state)
+    let apis = Router::new().nest("/v1", v1).nest("/api", ollama).nest("/lair/v1", native);
+    apis.layer(middleware::from_fn_with_state(state.clone(), no_websites)).fallback(web_ui).with_state(state)
 }
 
 fn save_bench(lair: &Lair) {
@@ -146,6 +147,63 @@ async fn terminated() {
     std::future::pending().await
 }
 
+/// Whether a page of some website sent this, or may have. A browser puts the page's origin on every POST and
+/// on what crosses origins, and the page can't change it; SDKs, curl and servers send none. Not a website:
+/// lair's own UI, what runs on this machine (localhost, browser extensions, desktop apps), and another port
+/// of the machine lair was reached at.
+fn from_website(headers: &HeaderMap) -> bool {
+    // The browser's own word that the page came from this server, whatever a TLS proxy between made of `Host`.
+    if headers.get("sec-fetch-site").is_some_and(|v| v == "same-origin") {
+        return false;
+    }
+    let url = |s: &str| reqwest::Url::parse(s).ok();
+    let here = headers.get(header::HOST).and_then(|h| h.to_str().ok()).and_then(|h| url(&format!("http://{h}")));
+    let here = here.as_ref().and_then(|h| h.host_str());
+    let Some(origin) = headers.get(header::ORIGIN) else {
+        // A GET from a page of the same origin carries none, and a website can point its own name at this
+        // machine to be that (DNS rebinding): then the name is all that tells it.
+        return here.is_some_and(|name| !own_name(name));
+    };
+    // "null" doesn't parse: a sandboxed frame or a local file, which any page can make.
+    let Some(origin) = origin.to_str().ok().and_then(url) else { return true };
+    if !matches!(origin.scheme(), "http" | "https") {
+        return false; // chrome-extension://, app://, vscode-webview://… : installed, not visited
+    }
+    let page = origin.host_str().unwrap_or_default();
+    if page == "localhost" || page.ends_with(".localhost") {
+        return false;
+    }
+    if ip(page).is_some_and(|ip| ip.is_loopback() || ip.is_unspecified()) {
+        return false;
+    }
+    !(here == Some(page) && own_name(page))
+}
+
+fn ip(host: &str) -> Option<std::net::IpAddr> {
+    host.trim_matches(['[', ']']).parse::<std::net::IpAddr>().ok().map(|ip| ip.to_canonical())
+}
+
+/// Whether no website can be at `host`: an address can't be pointed elsewhere, and these names aren't sold.
+fn own_name(host: &str) -> bool {
+    const PRIVATE: &[&str] =
+        &[".localhost", ".localdomain", ".ts.net", ".local", ".lan", ".home", ".internal", ".home.arpa"];
+    ip(host).is_some() || !host.contains('.') || PRIVATE.iter().any(|s| host.ends_with(s))
+}
+
+/// Without a token, a website the user visits could ask their browser to call lair: to read chats or run
+/// the models. Runs outside `cors`, so the page can't even read the refusal. With a token there is nothing
+/// to check here, as a page doesn't know it; see [`require_token`].
+async fn no_websites(State(s): State<Arc<AppState>>, req: Request, next: Next) -> Response {
+    if s.token.is_none() && from_website(req.headers()) {
+        return Dialect::of(req.uri().path()).error(
+            StatusCode::FORBIDDEN,
+            "websites, and requests to lair at a public name, need its token: start lair with --token and send it"
+                .into(),
+        );
+    }
+    next.run(req).await
+}
+
 /// Allows browser-based local clients (Open WebUI, custom frontends) to call `/v1` and `/api` from
 /// another origin. Runs outside `require_token` because browsers never send credentials on preflight.
 async fn cors(req: Request, next: Next) -> Response {
@@ -185,8 +243,10 @@ async fn require_token(
         let cookie = cookie_value(&req, "lair_asset").unwrap_or_default();
         let ok = (!want.is_empty()
             && (constant_time_eq(bearer.as_bytes(), want) || constant_time_eq(cookie.as_bytes(), want)))
-            || s.lair.peers.pairs.trusts(bearer, from.ip())
-            || (s.lair.config().trust_tailnet() && s.lair.peers.trusts(from.ip()).await);
+            // A website open on a trusted machine is not that machine.
+            || (!from_website(req.headers())
+                && (s.lair.peers.pairs.trusts(bearer, from.ip())
+                    || (s.lair.config().trust_tailnet() && s.lair.peers.trusts(from.ip()).await)));
         if !ok {
             // Nested routers see their own part of the path; the dialect is in the whole of it.
             let path = req.extensions().get::<OriginalUri>().map_or(req.uri().path(), |u| u.path());
@@ -312,6 +372,7 @@ impl Dialect {
                     StatusCode::NOT_FOUND => "not_found_error",
                     StatusCode::BAD_REQUEST => "invalid_request_error",
                     StatusCode::UNAUTHORIZED => "authentication_error",
+                    StatusCode::FORBIDDEN => "permission_error",
                     _ => "api_error",
                 };
                 json!({ "type": "error", "error": { "type": kind, "message": message } })

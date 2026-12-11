@@ -218,6 +218,110 @@ async fn cors_opens_public_apis_and_preflights_before_auth_while_keeping_native_
     assert!(headers.get(header::ACCESS_CONTROL_ALLOW_ORIGIN).is_none());
 }
 
+/// One request from `ip` with these headers; its status, headers and body as text.
+async fn call_as(
+    s: &Arc<AppState>,
+    ip: [u8; 4],
+    (method, path): (&str, &str),
+    headers: &[(&str, &str)],
+    body: Option<Value>,
+) -> (StatusCode, header::HeaderMap, String) {
+    let mut req = Request::builder().method(method).uri(path);
+    for (name, value) in headers {
+        req = req.header(*name, *value);
+    }
+    let body = body.map_or(Body::empty(), |b| Body::from(b.to_string()));
+    let app = router(s.clone()).layer(MockConnectInfo(SocketAddr::from((ip, 9))));
+    let resp = app.oneshot(req.body(body).unwrap()).await.unwrap();
+    let (status, headers) = (resp.status(), resp.headers().clone());
+    let bytes = axum::body::to_bytes(resp.into_body(), 1 << 20).await.unwrap();
+    (status, headers, String::from_utf8_lossy(&bytes).into_owned())
+}
+
+const THIS: [u8; 4] = [127, 0, 0, 1];
+
+#[tokio::test]
+async fn a_website_cannot_call_lair_but_local_apps_and_token_holders_can() {
+    // Let in, it answers 404: there is no such model.
+    let ask = || Some(json!({ "model": "no-such-model", "messages": [{ "role": "user", "content": "hi" }] }));
+    let chat = ("POST", "/v1/chat/completions");
+    let json = ("content-type", "application/json");
+    let s = state(None);
+
+    // The last one is a website whose name was pointed at this machine, so the browser calls it same-origin.
+    let pages = [
+        ("https://evil.example", "127.0.0.1:8080"),
+        ("null", "127.0.0.1:8080"),
+        ("http://localhost.evil.example", "localhost:8080"),
+        ("http://192.168.1.1", "127.0.0.1:8080"),
+        ("http://evil.example:8080", "evil.example:8080"),
+    ];
+    for (origin, host) in pages {
+        let from = [("origin", origin), ("host", host)];
+        let typed = |kind| [from[0], from[1], ("content-type", kind)];
+        for (status, headers, _) in [
+            call_as(&s, THIS, ("OPTIONS", chat.1), &from, None).await,
+            call_as(&s, THIS, chat, &typed(json.1), ask()).await,
+            // Sent without a preflight, and the Ollama API reads it whatever its type.
+            call_as(&s, THIS, ("POST", "/api/chat"), &typed("text/plain"), ask()).await,
+            call_as(&s, THIS, ("GET", "/v1/models"), &from, None).await,
+            call_as(&s, THIS, ("POST", "/lair/v1/conversations"), &typed(json.1), Some(json!({}))).await,
+        ] {
+            assert_eq!(status, StatusCode::FORBIDDEN, "{origin}");
+            assert!(headers.get(header::ACCESS_CONTROL_ALLOW_ORIGIN).is_none(), "{origin}");
+        }
+    }
+
+    // Such a page's own GETs carry no origin at all: only the name it was reached at tells it.
+    for path in ["/lair/v1/conversations", "/v1/models", "/api/tags"] {
+        let (status, headers, _) = call_as(&s, THIS, ("GET", path), &[("host", "evil.example:8080")], None).await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "{path}");
+        assert!(headers.get(header::ACCESS_CONTROL_ALLOW_ORIGIN).is_none());
+        for host in ["127.0.0.1:8080", "[::1]:8080", "localhost:8080", "desk:8080", "desk.tail1234.ts.net"] {
+            assert_eq!(call_as(&s, THIS, ("GET", path), &[("host", host)], None).await.0, StatusCode::OK, "{host}");
+        }
+    }
+
+    let local: &[&[(&str, &str)]] = &[
+        &[], // SDKs, curl, Ollama clients
+        &[("origin", "http://localhost:3000"), ("host", "127.0.0.1:8080")],
+        &[("origin", "http://[::1]:5173"), ("host", "127.0.0.1:8080")],
+        &[("origin", "chrome-extension://abcdef"), ("host", "127.0.0.1:8080")],
+        &[("origin", "app://obsidian.md"), ("host", "127.0.0.1:8080")],
+        // lair's own UI, opened over the tailnet, on the LAN, and behind an HTTPS proxy.
+        &[("origin", "http://desk.tail1234.ts.net:8080"), ("host", "desk.tail1234.ts.net:8080")],
+        &[("origin", "http://desk:8080"), ("host", "desk:8080")],
+        &[("origin", "http://192.168.1.20:8080"), ("host", "192.168.1.20:8080")],
+        &[("origin", "https://lair.example"), ("host", "127.0.0.1:8080"), ("sec-fetch-site", "same-origin")],
+    ];
+    for headers in local {
+        assert_eq!(call_as(&s, THIS, ("OPTIONS", chat.1), headers, None).await.0, StatusCode::NO_CONTENT);
+        let (status, _, body) = call_as(&s, THIS, chat, &[headers, &[json][..]].concat(), ask()).await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{headers:?}: {body}");
+    }
+
+    // With a token any page may call: it has to present it, even from a machine let in without one.
+    let s = state(Some("tok"));
+    let secret = "a".repeat(64);
+    s.lair
+        .peers
+        .pairs
+        .add(crate::lan::Paired { name: "desk".into(), addr: "192.168.1.30:8080".into(), secret: secret.clone() })
+        .unwrap();
+    let evil = ("origin", "https://evil.example");
+    assert_eq!(call_as(&s, THIS, ("OPTIONS", chat.1), &[evil], None).await.0, StatusCode::NO_CONTENT);
+    let (status, headers, _) = call_as(&s, THIS, chat, &[evil, json, ("authorization", "Bearer tok")], ask()).await;
+    assert_eq!((status, headers[header::ACCESS_CONTROL_ALLOW_ORIGIN].as_bytes()), (StatusCode::NOT_FOUND, &b"*"[..]));
+    let paired = format!("Bearer {secret}");
+    let models = ("GET", "/v1/models");
+    let desk = [192, 168, 1, 30];
+    assert_eq!(call_as(&s, desk, models, &[("authorization", &paired)], None).await.0, StatusCode::OK);
+    assert_eq!(call_as(&s, desk, models, &[evil, ("authorization", &paired)], None).await.0, StatusCode::UNAUTHORIZED);
+    // A holder of the token may come by any name.
+    let public = [("host", "lair.example"), ("authorization", "Bearer tok")];
+    assert_eq!(call_as(&s, THIS, models, &public, None).await.0, StatusCode::OK);
+}
+
 #[tokio::test]
 async fn settings_never_give_the_hugging_face_token_back() {
     let s = state(None);
