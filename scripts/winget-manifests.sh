@@ -3,26 +3,18 @@
 #   scripts/winget-manifests.sh v1.0.0 SHA256SUMS manifests/b/bernardofernandezz/lair/1.0.0
 set -eu
 
-if [ $# -lt 3 ] || [ $# -gt 4 ]; then
-  echo "usage: $0 <tag> <SHA256SUMS> <out-dir> [vulkan|cpu]" >&2
+if [ $# -ne 3 ]; then
+  echo "usage: $0 <tag> <SHA256SUMS> <out-dir>" >&2
   exit 1
 fi
 
 tag=$1
 sums=$2
 outdir=$3
-variant=${4:-vulkan}
-
-case "$variant" in
-  vulkan | cpu) ;;
-  *)
-    echo "unknown variant '$variant' (expected vulkan or cpu)" >&2
-    exit 1
-    ;;
-esac
 
 version=${tag#v}
-asset="lair-windows-x86_64-${variant}.tar.gz"
+# Winget opens no .tar.gz.
+asset="lair-windows-x86_64-vulkan.zip"
 base="https://github.com/bernardofernandezz/lair/releases/download/${tag}"
 sha=$(awk -v f="$asset" '$2 == f || $2 == "*" f { print toupper($1) }' "$sums")
 
@@ -50,7 +42,7 @@ cat > "${outdir}/bernardofernandezz.lair.installer.yaml" <<YAML
 
 PackageIdentifier: bernardofernandezz.lair
 PackageVersion: ${version}
-InstallerType: archive
+InstallerType: zip
 NestedInstallerType: portable
 NestedInstallerFiles:
   - RelativeFilePath: lair.exe
