@@ -2,24 +2,24 @@
 class Lair < Formula
   desc "Your own AI on your own hardware: local GGUF models, web chat, agent and APIs"
   homepage "https://github.com/bernardofernandezz/lair"
-  version "1.0.0"
+  version "1.0.1"
   license "MIT"
 
   on_macos do
     on_arm do
-      url "https://github.com/bernardofernandezz/lair/releases/download/v1.0.0/lair-macos-arm64.tar.gz"
-      sha256 "a845afddee2ebc5c9772ab1700351ff86e8818ab79764bf90b8d8804d8895d20"
+      url "https://github.com/bernardofernandezz/lair/releases/download/v1.0.1/lair-macos-arm64.tar.gz"
+      sha256 "9800c8a177c75316756f5a9fc63e2e173d5b5323747d891c9fd355d11a0b1361"
     end
   end
 
   on_linux do
     on_intel do
-      url "https://github.com/bernardofernandezz/lair/releases/download/v1.0.0/lair-linux-x86_64-cpu.tar.gz"
-      sha256 "b7c885ab658e93a2df59a824009a8e7a937c7ae8a57f583a461c4d427aaf0092"
+      url "https://github.com/bernardofernandezz/lair/releases/download/v1.0.1/lair-linux-x86_64-cpu.tar.gz"
+      sha256 "1295c988ff50592c2b461bba10cf20852e2d7d510acd56b930b539c06508f661"
     end
     on_arm do
-      url "https://github.com/bernardofernandezz/lair/releases/download/v1.0.0/lair-linux-arm64-cpu.tar.gz"
-      sha256 "733fb70fefc9e717fc1733e9a2872cfa5619316f3875368e215759d53eebbcec"
+      url "https://github.com/bernardofernandezz/lair/releases/download/v1.0.1/lair-linux-arm64-cpu.tar.gz"
+      sha256 "247c3c22fd95e374c47b0792e9b9b0918610a0a92545bb824745265e38efb645"
     end
   end
 
