@@ -1,0 +1,28 @@
+{
+    "version": "1.0.1",
+    "description": "Your own AI on your own hardware: local GGUF models, web chat, agent and APIs",
+    "homepage": "https://github.com/bernardofernandezz/lair",
+    "license": "MIT",
+    "architecture": {
+        "64bit": {
+            "url": "https://github.com/bernardofernandezz/lair/releases/download/v1.0.1/lair-windows-x86_64-cpu.tar.gz",
+            "hash": "fd572bad00827c07a20a02034b6cbee77bd57e26959404c537a2099df3b49f45"
+        }
+    },
+    "bin": "lair.exe",
+    "checkver": "github",
+    "autoupdate": {
+        "architecture": {
+            "64bit": {
+                "url": "https://github.com/bernardofernandezz/lair/releases/download/v$version/lair-windows-x86_64-cpu.tar.gz"
+            }
+        },
+        "hash": {
+            "url": "$baseurl/SHA256SUMS"
+        }
+    },
+    "notes": [
+        "lair requires the Visual C++ Redistributable (https://aka.ms/vs/17/release/vc_redist.x64.exe) if VCRUNTIME140.dll, MSVCP140.dll, or VCOMP140.dll is missing.",
+        "This is the CPU-only build. For GPU acceleration (NVIDIA, AMD, or Intel), install lair instead."
+    ]
+}
