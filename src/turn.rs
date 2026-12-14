@@ -38,9 +38,10 @@ const MAX_STOP_HOOKS: usize = 3;
 const MAX_PUSHBACK: usize = 3;
 /// Lines in a fenced block that make an answer a code dump rather than an illustration.
 const DUMP_LINES: usize = 8;
-const PASTED: &str = "You put code in your reply instead of in the project. You work directly in the user's \
-workspace: create or change the files with write_file or edit_file, run them with run_command, fix what fails, \
-then reply with a short summary. If the user only asked a question and wants no files changed, answer in one \
+const PASTED: &str = "You put code in your reply instead of in the project, so lair stopped it. You work \
+directly in the user's workspace: don't show the code again; call write_file (new files) or edit_file (existing \
+ones) right now with the complete content, run it with run_command, fix what fails, then reply with a short \
+summary in the user's language. If the user only asked a question and wants no files changed, answer in one \
 short sentence.";
 const CUT: &str = "Your reply was cut off by the length limit. Continue exactly where it stopped. To write a long \
 file, write it in parts: write_file with the first part, then write_file with \"append\": true for each next part.";
@@ -376,6 +377,7 @@ async fn run_inner(lair: &Lair, conv: &str, mut input: Input, out: &mpsc::Unboun
         changed: false,
         wrote: false,
         hold: false,
+        cut_dumps: false,
         separate: false,
         workspace,
         hooks,
@@ -439,6 +441,7 @@ async fn run_inner(lair: &Lair, conv: &str, mut input: Input, out: &mpsc::Unboun
             Reasoning::Light | Reasoning::Off => ROUTINE_THINK_BUDGET,
         };
         params.think_budget = step.agent.then_some(thought);
+        step.cut_dumps = step.agent && !plan && pushed < MAX_PUSHBACK && evidence.failing.is_none();
         let Generated { text, reasoning, call, finish } = step.generate(prompt.clone(), params.clone()).await?;
         // A call written as bare JSON is still a call: the model meant to act, in another model's format.
         let (text, call) = match call {
@@ -952,6 +955,9 @@ struct Step<'a> {
     /// The model was asked to check its work: from then on, an answer is held back while it is still
     /// just [`DONE`].
     hold: bool,
+    /// Stop a reply as soon as it pastes a long code block instead of writing files: it will be pushed
+    /// back anyway, and a small model would otherwise spend the whole file's tokens before it is.
+    cut_dumps: bool,
     /// An answer was already streamed in this turn: the next one starts on a new paragraph.
     separate: bool,
     /// Where the tools work.
@@ -988,7 +994,7 @@ impl Step<'_> {
         let (mut text, mut reasoning) = (String::new(), String::new());
         let mut call = None;
         let mut finish = Finish::Stop;
-        let (mut gone, mut counted) = (false, false);
+        let (mut gone, mut counted, mut dumped) = (false, false, false);
         let mut held = self.hold;
         let mut stopping = self.lair.stopping.subscribe();
         loop {
@@ -1044,6 +1050,10 @@ impl Step<'_> {
                         held = false;
                         let sep = if std::mem::take(&mut self.separate) { "\n\n" } else { "" };
                         gone |= self.out.send(Out::Answer { text: format!("{sep}{shown}") }).is_err();
+                        if self.cut_dumps && !self.wrote && longest_block(&text) >= DUMP_LINES {
+                            dumped = true;
+                            break;
+                        }
                     }
                     // One tool per step: what the model wrote after its first call is dropped.
                     Piece::Call { raw, parsed } => {
@@ -1052,12 +1062,20 @@ impl Step<'_> {
                     }
                 }
             }
-            if gone || call.is_some() {
+            if gone || dumped || call.is_some() {
                 break;
             }
         }
         if let Some((raw, _)) = call.as_ref().filter(|_| !gone && !counted) {
             self.count_call(&mut rx, prompt_chars, reasoning.len() + text.len() + raw.len()).await;
+        } else if dumped && !gone && !counted {
+            // Dropping `rx` below stops the model; what it wrote so far is what it is charged for.
+            let estimate = Done {
+                prompt_tokens: prompt_chars / 4,
+                completion_tokens: (reasoning.len() + text.len()) / 4,
+                ..Default::default()
+            };
+            self.count(&estimate);
         }
         let reasoning = (!reasoning.is_empty()).then_some(reasoning);
         if gone {
@@ -1576,6 +1594,7 @@ mod tests {
             changed: false,
             wrote: false,
             hold: false,
+            cut_dumps: false,
             separate: false,
             workspace: ws.clone(),
             hooks: crate::hooks::Hooks::parse(&ws, hooks),
@@ -1626,6 +1645,7 @@ mod tests {
             changed: false,
             wrote: false,
             hold: false,
+            cut_dumps: false,
             separate: false,
             workspace: ws.clone(),
             hooks: crate::hooks::Hooks::parse(&ws, hooks),
@@ -1671,6 +1691,7 @@ mod tests {
             changed: false,
             wrote: false,
             hold: false,
+            cut_dumps: false,
             separate: false,
             workspace: ws.clone(),
             hooks: crate::hooks::Hooks::parse(&ws, hooks),
@@ -1716,6 +1737,7 @@ mod tests {
             changed: true,
             wrote: false,
             hold: false,
+            cut_dumps: false,
             separate: false,
             workspace: lair.workspace.clone(),
             hooks: Default::default(),
@@ -1823,6 +1845,27 @@ mod tests {
     fn receipt(events: &[Out]) -> &agent::receipt::Receipt {
         let found = events.iter().find_map(|e| if let Out::Receipt(r) = e { Some(r) } else { None });
         found.expect("a turn that acted has a receipt")
+    }
+
+    #[tokio::test]
+    async fn code_pasted_in_a_reply_is_cut_and_written_to_a_file_instead() {
+        let page = format!("Aqui está:\n```html\n{}```\nSalve como index.html.", "<p>x</p>\n".repeat(40));
+        let write = calls("write_file", json!({ "path": "index.html", "content": "<p>x</p>\n" }));
+        let s = Scripted::new(&[json!(page), write, json!("Criei index.html.")]).await;
+        let events = s.turn(json!({ "content": "crie um html de landing page" })).await;
+        assert!(s.file("index.html").is_file(), "the page went into the project");
+        let prompts = s.script.lock().unwrap().prompts.clone();
+        let pushed = prompts[1]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|m| m["content"].as_str().is_some_and(|c| c.contains("so lair stopped it")));
+        assert!(pushed, "the pasted page was pushed back");
+        let shown: String = events
+            .iter()
+            .filter_map(|e| if let Out::Answer { text } = e { Some(text.as_str()) } else { None })
+            .collect();
+        assert!(shown.contains("Criei index.html."), "{shown}");
     }
 
     #[cfg(unix)]
