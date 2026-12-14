@@ -126,7 +126,7 @@ export default {
   agent: {
     eyebrow: "工作",
     title: "先问再做的智能体",
-    lede: "智能体模式拥有工作区工具、计划、最多 20 个步骤以及你的 MCP 服务器。记忆功能可搜索每一次聊天和每一份工作区文档，全部在本机完成。",
+    lede: "智能体模式拥有工作区工具、计划、最多 100 个步骤以及你的 MCP 服务器。记忆功能可搜索每一次聊天和每一份工作区文档，全部在本机完成。",
     agent: {
       title: "智能体",
       sub: "可以随意读取。写入、执行和联网都需要你批准。",
@@ -135,7 +135,7 @@ export default {
         ["审批", "允许一次 · 本次聊天 · 拒绝"],
         ["沙箱", "Linux 上用 bwrap · macOS 上用 Seatbelt"],
         ["MCP", "mcp.json，热重载"],
-        ["步骤", "update_plan，每次回复最多 20 步"],
+        ["步骤", "update_plan，每次回复最多 100 步"],
       ],
     },
     memory: {
@@ -159,7 +159,7 @@ export default {
       ["没有隐藏流量", "界面和字体都内嵌在二进制文件中。没有 CDN，没有统计分析，不会偷偷回传。"],
       ["工作区隔离", "智能体的文件工具只接受工作区内的相对路径，并拒绝 <code>..</code> 和逃逸的符号链接。"],
       ["明确审批", "任何写入、执行、联网或调用 MCP 的操作，都会先展示确切的参数。"],
-      ["系统沙箱", "获批的命令在 bwrap 或 sandbox-exec 中运行：只能写入工作区和 <code>/tmp</code>，网络被阻断。"],
+      ["系统沙箱", "获批的命令在 bwrap 或 sandbox-exec 中运行：只能写入工作区、<code>/tmp</code> 和软件包缓存。<code>strict</code> 模式还会阻断网络。"],
       ["下载经过校验", "Hugging Face 文件会对照公布的 SHA-256 校验。安装脚本和 <code>lair update</code> 都要求 <code>SHA256SUMS</code>。"],
       ["构建来源证明", "每个版本都附带 SLSA 证明。用 <code>gh attestation verify</code> 验证。"],
     ],
@@ -182,7 +182,7 @@ export default {
     cols: [
       { title: "适配", blurb: "为运行它的机器量身调校。", items: ["CPU、内存和 GPU 探测", "Hugging Face 实时排行", "感知 MoE 的速度预估", "按模型适配显存和上下文", "多模型 LRU 池", "KV 缓存前缀复用"] },
       { title: "接口", blurb: "你的工具需要的每一种 API。", items: ["OpenAI /v1", "Ollama /api", "Anthropic /v1/messages", "任意模型的工具调用", "JSON schema 语法约束", "本地嵌入"] },
-      { title: "使用", blurb: "无论你在哪里工作。", items: ["网页聊天与 PWA", "lair app 桌面窗口", "终端里的 lair chat", "登录时自动启动", "3D 场景技能"] },
+      { title: "使用", blurb: "无论你在哪里工作。", items: ["网页聊天", "lair app 桌面窗口", "终端里的 lair chat", "登录时自动启动", "3D 场景技能"] },
     ],
   },
   cta: { top: "你的硬件。你的模型。", dim: "所有机器，一个 AI。", star: "在 GitHub 上点星" },

@@ -15,14 +15,10 @@
     "failed": "Tidak bisa menjawab: ",
     "lost": "Koneksi ke lair terputus. Yang sudah dibuat tersimpan; menunggu server kembali…",
     "gone": "lair berhenti merespons. Pastikan server berjalan lalu muat ulang halaman.",
-    "workspace": "Ruang Kerja Lokal",
     "openSidebar": "Buka bilah samping",
-    "models": "Model",
     "newChat": "Chat baru",
-    "headline": "AI milikmu, di perangkatmu sendiri.",
-    "agentHint": "Membiarkan model memakai alat: file workspace, shell, web, dan chat kamu. Tindakan berisiko meminta izin dulu.",
-    "agent": "Agen",
     "chose": "Auto memilih {model}: {why}.",
+    "compacted": "Giliran lama telah diringkas menjadi ringkasan.",
     "recalled": "Diingat dari {source}",
     "undone": "Perubahan agen di {paths} dibatalkan.",
     "undoFailed": "Pembatalan berhenti: ",
@@ -42,21 +38,118 @@
       "metal": "Metal",
       "cpu": "CPU"
     },
-    "starters": {
-      "review": {
-        "label": "Tinjau file di workspace",
-        "prompt": "Daftar file workspace lalu tinjau yang terbaru untuk bug atau perbaikan."
+    "hardwareSummary": "Ringkasan perangkat keras",
+    "greeting": {
+      "morning": "Selamat pagi",
+      "afternoon": "Selamat siang",
+      "evening": "Selamat malam"
+    },
+    "suggestionsLabel": "Saran",
+    "breadcrumb": "Jejak navigasi",
+    "suggestions": {
+      "summarize": {
+        "label": "Ringkas dokumen",
+        "hint": "Lampirkan PDF atau file teks dan dapatkan poin pentingnya.",
+        "prompt": "Ringkas dokumen terlampir dalam lima poin, lalu sebutkan apa saja yang perlu diputuskan."
+      },
+      "recall": {
+        "label": "Lanjutkan obrolan lama",
+        "hint": "Ketik @ untuk menghadirkan percakapan sebelumnya.",
+        "prompt": "Ringkas apa yang kita putuskan di @ "
       },
       "compare": {
-        "label": "Bandingkan model di GPU ini",
+        "label": "Bandingkan model di sini",
+        "hint": "Model terpasang mana yang cocok untuk coding dan mana untuk jawaban cepat.",
         "prompt": "Model mana yang terpasang di mesin ini yang terbaik untuk coding vs jawaban cepat, dan kenapa?"
-      },
-      "mention": {
-        "label": "Cari chat lama dengan @",
-        "prompt": "Ringkas apa yang kita putuskan di @ "
       }
     },
-    "hardwareSummary": "Ringkasan perangkat keras"
+    "routed": "{model}: {why}."
+  },
+  "code": {
+    "workspace": "Ruang kerja",
+    "copyPath": "Salin jalur",
+    "copied": "Jalur disalin",
+    "changes": "Perubahan",
+    "clean": "Tidak ada perubahan yang belum di-commit",
+    "edits": "Suntingan agen",
+    "noEdits": "File yang diubah agen di utas ini muncul di sini, siap dibatalkan.",
+    "show": "Tampilkan ruang kerja",
+    "hide": "Sembunyikan ruang kerja",
+    "newThread": "Utas baru",
+    "empty": "Apa yang kita bangun di {folder}?",
+    "emptyNoFolder": "Apa yang kita bangun?",
+    "placeholder": "Minta perubahan, perbaikan, atau penjelasan, atau ketik @ untuk mengutip obrolan...",
+    "working": "Bekerja",
+    "workedFor": "Bekerja selama {time}",
+    "seconds": "{s} dtk",
+    "minutes": "{m} mnt {s} dtk",
+    "suggestions": {
+      "map": {
+        "label": "Petakan proyek ini",
+        "hint": "Tur folder, titik masuk, dan modul utama.",
+        "prompt": "Baca file di ruang kerja dan jelaskan struktur proyek ini: titik masuk, modul utama, dan bagaimana semuanya terhubung."
+      },
+      "review": {
+        "label": "Tinjau perubahan",
+        "hint": "Periksa bug dan kode berisiko di suntingan yang belum di-commit.",
+        "prompt": "Lihat file yang berubah di ruang kerja sejak commit terakhir dan tinjau untuk bug, kode berisiko, dan tes yang belum ada."
+      },
+      "tests": {
+        "label": "Jalankan tes",
+        "hint": "Cari cara proyek diuji, jalankan, dan perbaiki yang gagal.",
+        "prompt": "Cari tahu cara proyek ini menjalankan tesnya, jalankan, lalu perbaiki yang gagal."
+      }
+    },
+    "diffstat": {
+      "other": "{added} baris ditambah dan {removed} dihapus di {n} file"
+    },
+    "steps": {
+      "other": "{n} langkah"
+    },
+    "openFolder": "Buka folder",
+    "changeFolder": "Ganti folder",
+    "tasks": {
+      "review": {
+        "label": "Tinjau perubahan",
+        "hint": "{arg} file berubah sejak commit terakhir.",
+        "prompt": "Tinjau {arg} file yang berubah sejak commit terakhir untuk mencari bug, kode berisiko, dan tes yang kurang."
+      },
+      "tests": {
+        "label": "Jalankan {arg}",
+        "hint": "Jalankan tes dan perbaiki yang gagal.",
+        "prompt": "Jalankan {arg}, lalu perbaiki yang gagal sampai lolos."
+      },
+      "testsFind": {
+        "label": "Jalankan tes",
+        "hint": "Cari cara proyek ini dites, jalankan, dan perbaiki yang gagal.",
+        "prompt": "Cari tahu cara proyek ini menjalankan tesnya, jalankan, dan perbaiki yang gagal."
+      },
+      "todos": {
+        "label": "Selesaikan TODO",
+        "hint": "Yang pertama ada di {arg}.",
+        "prompt": "Lihat komentar TODO atau FIXME di {arg}, kerjakan yang diminta, lalu hapus komentarnya."
+      },
+      "readme": {
+        "label": "Tulis README",
+        "hint": "Proyek ini belum punya.",
+        "prompt": "Baca proyek ini dan tulis README.md: apa fungsinya dan cara memasang, menjalankan, dan mengetesnya."
+      },
+      "lint": {
+        "label": "Perbaiki peringatan lint",
+        "hint": "Jalankan {arg} dan bereskan yang dilaporkan.",
+        "prompt": "Jalankan {arg} dan perbaiki yang dilaporkan."
+      },
+      "map": {
+        "label": "Petakan proyek ini",
+        "hint": "Tur folder, titik masuk, dan modul utama.",
+        "prompt": "Baca file di workspace dan jelaskan struktur proyek ini: titik masuk, modul utama, dan cara keduanya terhubung."
+      },
+      "improve": {
+        "label": "Sarankan perbaikan",
+        "hint": "Tiga perubahan konkret yang layak dikerjakan.",
+        "prompt": "Baca proyek ini dan sarankan tiga perbaikan paling berharga, masing-masing dengan file yang disentuhnya."
+      }
+    }
   },
   "composer": {
     "remove": "Hapus {name}",
@@ -66,6 +159,7 @@
     "tooMany": "Maksimal {n} lampiran per pesan.",
     "drop": "Jatuhkan file untuk dilampirkan",
     "cite": "Kutip chat",
+    "commands": "Perintah",
     "placeholder": "Tanya apa saja, jatuhkan file, atau ketik @ untuk mengutip chat...",
     "message": "Pesan",
     "attach": "Lampirkan file",
@@ -83,7 +177,9 @@
     "reasoning": "Penalaran",
     "more": "Kelola & unduh model…",
     "used": "{used} dari {size} token konteks terpakai",
-    "autoHint": "lair memilih per pesan: model terbesar yang cepat saat ini, di sini atau di mesin lainmu"
+    "compact": "Ringkas konteks: rangkum giliran lama",
+    "autoHint": "lair memilih per pesan: model terbesar yang cepat saat ini, di sini atau di mesin lainmu",
+    "onCloud": "{node} · cloud"
   },
   "gate": {
     "ask": "Token akses diperlukan",
@@ -114,7 +210,13 @@
     "escalate": "Model lebih besar",
     "escalateHint": "Coba ulang prompt terakhir di model terbesar yang tersedia, di sini atau di peer",
     "privacy": "Apa yang keluar dari mesin ini; buka Privasi",
-    "undoHintOne": "Mengembalikan edit ini"
+    "undoHintOne": "Mengembalikan edit ini",
+    "costHint": "{cloud} untuk model cloud di sesi ini. {tokens} token lokal akan menghabiskan {local} di {ref}.",
+    "context": "ctx {pct}%",
+    "sandbox": "Alat bertanya sebelum berjalan; sandbox: {mode}",
+    "ask": "agen · bertanya",
+    "chat": "obrolan",
+    "offline": "luring"
   },
   "modelTags": {
     "thinks": "Berpikir",
@@ -290,7 +392,8 @@
       "web": "Web (pencarian, halaman)",
       "peers": "Mesin tailnet milikmu",
       "update": "Pemeriksaan pembaruan",
-      "skills": "Unduhan skill"
+      "skills": "Unduhan skill",
+      "cloud": "Model cloud"
     },
     "requests": {
       "other": "{n} permintaan"
@@ -398,7 +501,13 @@
     "flags2": " untuk sisanya.",
     "language": "Bahasa",
     "languageSystem": "Bawaan sistem",
-    "languageHint": "Langsung berlaku dan disimpan di browser ini."
+    "languageHint": "Langsung berlaku dan disimpan di browser ini.",
+    "offline": "Mode pesawat",
+    "offlineHint": "Menolak setiap permintaan lair ke luar mesin ini: model cloud, pencarian web, Hugging Face, unduhan skill, pembaruan. Mesin tailnet dan LAN milik Anda tetap terjangkau.",
+    "offlineGaps": "Server MCP dan perintah agen menjangkau jaringan sendiri kecuali sandbox ketat.",
+    "offlineOn": "Mode pesawat aktif: tidak ada yang keluar dari mesin ini.",
+    "offlineOff": "Mode pesawat nonaktif.",
+    "sent": "{size} terkirim"
   },
   "sidebar": {
     "rename": "Ganti nama {title}",
@@ -406,7 +515,6 @@
     "chats": "Chat",
     "newChat": "Chat baru",
     "search": "Cari chat",
-    "older": "Lebih lama",
     "newTitle": "Judul baru",
     "untitled": "Tanpa judul",
     "confirmDelete": "Konfirmasi hapus {title}",
@@ -426,7 +534,24 @@
       "vulkan": "Vulkan",
       "metal": "Metal",
       "cpu": "CPU"
-    }
+    },
+    "mode": "Mode",
+    "chat": "Obrolan",
+    "code": "Kode",
+    "chatHint": "Bicara dengan model, tanpa alat",
+    "newThread": "Utas baru",
+    "places": "Kelola",
+    "results": "Hasil",
+    "groups": {
+      "today": "Hari ini",
+      "yesterday": "Kemarin",
+      "week": "7 hari terakhir",
+      "older": "Lebih lama"
+    },
+    "emptyCode": "Utas coding Anda muncul di sini.",
+    "inMemory": "{model} di memori",
+    "noModel": "Tidak ada model di memori",
+    "codeHint": "Membiarkan model memakai alat: file workspace, shell, web, dan chat kamu. Tindakan berisiko meminta izin dulu."
   },
   "skillEditor": {
     "edit": "Edit “{name}”",
@@ -492,7 +617,11 @@
     "undo": {
       "other": "Batalkan ini dan {n} edit setelahnya"
     },
-    "undoOne": "Batalkan edit ini"
+    "undoOne": "Batalkan edit ini",
+    "lspErrors": {
+      "other": "{n} galat"
+    },
+    "lspTitle": "Galat yang ditemukan server bahasa di berkas ini"
   },
   "tools": {
     "list_dir": "Daftar folder",
@@ -509,7 +638,8 @@
     "list_skills": "Daftar skill",
     "save_skill": "Simpan skill",
     "update_plan": "Rencana",
-    "verify": "Verifikasi"
+    "verify": "Verifikasi",
+    "diagnostics": "Diagnostik"
   },
   "turns": {
     "attached": "Dokumen dilampirkan ke pesan",
@@ -523,5 +653,162 @@
     "copy": "Salin",
     "copied": "Disalin",
     "code": "kode"
+  },
+  "cloud": {
+    "title": "Model cloud",
+    "intro": "Mati sampai Anda menambahkan penyedia. Modelnya tampil sebagai model@provider dan menerima prompt serta hasil alat Anda, dengan kunci Anda sendiri; setiap permintaan tampil di meteran egress. Lokal tetap jadi bawaan: auto tidak pernah memilih model cloud.",
+    "none": "Belum ada penyedia cloud.",
+    "kind": "Penyedia",
+    "kinds": {
+      "anthropic": "Anthropic",
+      "openai": "Kompatibel OpenAI (OpenAI, OpenRouter, Groq, Together, vLLM…)",
+      "gemini": "Google Gemini"
+    },
+    "name": "Nama",
+    "nameHint": "Modelnya bernama model@nama. Kosong memakai nama penyedia.",
+    "base": "URL dasar",
+    "baseHint": "Kosong memakai milik penyedia. /v1 apa pun yang kompatibel OpenAI bisa.",
+    "key": "Kunci API",
+    "keyHint": "Hanya dikirim ke penyedia ini dan tidak ditampilkan lagi. Kosong memakai {env}, kecuali Anda mengisi URL dasar.",
+    "keySet": "kunci tersimpan",
+    "keyEnv": "kunci dari {env}",
+    "models": "Model",
+    "modelsHint": "ID model, dipisahkan koma. Kosong menawarkan model Anthropic saat ini.",
+    "add": "Tambah penyedia",
+    "added": "Penyedia disimpan.",
+    "remove": "Hapus",
+    "removed": "Penyedia dihapus.",
+    "router": "Perutean",
+    "routerOff": "Mati: setiap langkah di model obrolan",
+    "routerHybrid": "Hibrida: langkah sulit di model frontier",
+    "routerHint": "Hibrida mengirim langkah sulit agen (yang pertama, dan setelah kegagalan) ke model frontier dan langkah rutin ke model obrolan. Mode pesawat mematikannya.",
+    "frontier": "Model frontier",
+    "routerSaved": "Perutean disimpan.",
+    "save": "Simpan"
+  },
+  "diff": {
+    "same": "Tidak ada perubahan.",
+    "keep": "Simpan",
+    "reject": "Batalkan bagian",
+    "kept": "Disimpan",
+    "rejected": "Dibatalkan",
+    "showAll": "Tampilkan seluruh diff",
+    "fold": "Tampilkan lebih sedikit",
+    "binary": "File biner atau terlalu besar: diff tidak ditampilkan.",
+    "binaryShort": "biner",
+    "fromCall": "Dibangun ulang dari panggilan alat: lair sudah dimulai ulang sejak itu, jadi perubahan ini tidak bisa dibatalkan di sini.",
+    "changes": "File yang berubah",
+    "none": "File yang diubah utas ini muncul di sini beserta diff-nya.",
+    "revert": "Kembalikan file",
+    "confirmRevert": "Kembalikan {path} seperti sebelum diubah utas ini?"
+  },
+  "folder": {
+    "title": "Buka folder",
+    "browse": "Pilih folder…",
+    "type": "Atau ketik path lengkapnya",
+    "typeNoDialog": "Ketik path lengkap folder",
+    "placeholder": "/home/kamu/proyek",
+    "open": "Buka",
+    "recent": "Terbaru",
+    "projects": "Proyek"
+  },
+  "receipt": {
+    "title": "Tanda bukti",
+    "verified": "Terverifikasi",
+    "failing": "Gagal",
+    "unverified": "Belum terverifikasi",
+    "files": "Berkas: {n}",
+    "checks": "Pemeriksaan: {n}",
+    "exit": "exit {code}",
+    "noExit": "tanpa kode exit",
+    "after": "setelah {path}",
+    "byLair": "dijalankan oleh lair",
+    "lsp": "Galat language server yang masih terbuka: {n}",
+    "answered": "dihubungi, menjawab",
+    "noAnswer": "dihubungi, tidak menjawab",
+    "untouched": "tidak pernah dihubungi",
+    "unrun": "Belum dijalankan sejak diubah: {paths}",
+    "ranOn": "Berjalan di {models}",
+    "local": "lokal",
+    "cloud": "cloud",
+    "claim": "Tidak didukung bukti: “{said}”, {but}",
+    "created": "baru",
+    "deleted": "dihapus",
+    "noDiff": "lair tidak lagi menyimpan perubahan berkas ini (sudah dimulai ulang sejak itu)."
+  },
+  "tasks": {
+    "mode": "Mode agen",
+    "plan": "Rencana",
+    "agent": "Agen",
+    "auto": "Otomatis",
+    "planHint": "Hanya baca: agen melihat-lihat dan mengusulkan rencana untuk Anda setujui",
+    "agentHint": "Bertanya sebelum mengubah file atau menjalankan perintah",
+    "autoHint": "Menjalankan setiap alat tanpa bertanya",
+    "approve": "Setujui rencana",
+    "approveHint": "Beralih ke Agen dan jalankan rencananya",
+    "planReady": "Rencana siap.",
+    "background": "Jalankan di latar belakang",
+    "backgroundHint": "Jalankan sebagai tugas latar belakang di salinan proyeknya sendiri; awali dengan @mesin untuk menjalankannya di sana",
+    "started": "Tugas dimulai di latar belakang.",
+    "tasks": "Tugas",
+    "none": "Belum ada tugas. Tulis satu di kotak tulis lalu pilih Jalankan di latar belakang.",
+    "on": "di {machine}",
+    "apply": "Terapkan",
+    "discard": "Buang",
+    "acceptRemote": "Terima tugas dari mesin saya yang lain",
+    "acceptRemoteHint": "Mesin tepercaya Anda dapat menjalankan tugas agen di sini, masing-masing di folder sementara dengan sandbox perintah. Hanya mesin ini yang dapat menyalakannya.",
+    "acceptSaved": "Tersimpan.",
+    "status": {
+      "running": "berjalan",
+      "done": "selesai",
+      "failed": "gagal",
+      "applied": "diterapkan",
+      "interrupted": "terputus"
+    },
+    "hudPlan": "agen · rencana",
+    "hudAuto": "agen · otomatis"
+  },
+  "voice": {
+    "mic": "Bicara (atau tahan Spasi)",
+    "micStop": "Berhenti dan transkripsikan",
+    "handsFree": "Mode suara",
+    "handsFreeOff": "Matikan mode suara",
+    "idle": "Mode suara aktif",
+    "listening": "Mendengarkan…",
+    "transcribing": "Mentranskripsi…",
+    "thinking": "Berpikir…",
+    "speaking": "Berbicara — bicara untuk menyela",
+    "asking": "Ucapkan ya, tidak, atau selalu",
+    "askApproval": "{what}? Ucapkan ya, tidak, atau selalu.",
+    "askAgain": "Maaf, ya atau tidak?",
+    "notAlways": "Selalu perlu diklik untuk alat ini. Ya atau tidak?",
+    "useCard": "Jawab di layar, ya.",
+    "onScreen": "Perlu persetujuanmu di layar.",
+    "heardNothing": "Tidak terdengar jelas.",
+    "noVoice": "Sistem ini tidak punya suara lokal untuk bahasa ini; unduh model teks-ke-suara di Pengaturan → Suara.",
+    "insecure": "Mikrofon butuh halaman aman: buka lair di mesin ini, atau lewat tailscale serve --https.",
+    "denied": "Akses mikrofon ditolak. Izinkan di pengaturan sistem, lalu coba lagi.",
+    "missing": "Mikrofon tidak ditemukan.",
+    "failed": "Mikrofon gagal dimulai.",
+    "noModel": "Suara butuh model ucapan-ke-teks di mesin ini.",
+    "get": "Unduh model suara",
+    "getting": "Mengunduh model suara; progresnya ada di Pengaturan → Model.",
+    "dismiss": "Tutup",
+    "title": "Suara",
+    "hint": "Ucapan jadi teks dan teks jadi ucapan di mesin ini. Audio tidak pernah disimpan atau dikirim; hanya transkripnya yang disimpan, seperti teks yang diketik.",
+    "stt": "Ucapan ke teks: {model}.",
+    "sttNone": "Belum ada model ucapan-ke-teks.",
+    "tts": "Teks ke ucapan: {model}.",
+    "ttsNone": "Tidak ada model teks-ke-suara: jawaban dibacakan dengan suara lokal sistem.",
+    "getModels": "Unduh model suara",
+    "engine": "Bacakan jawaban dengan",
+    "engineAuto": "Model suara jika ada GPU, selain itu suara sistem",
+    "engineModel": "Model suara",
+    "engineSystem": "Suara lokal sistem",
+    "autoSend": "Kirim pesan tekan-untuk-bicara langsung",
+    "autoSendHint": "Mati: transkrip masuk ke kolom ketik agar kamu periksa dulu.",
+    "approvals": "Setujui alat lewat suara",
+    "approvalsHint": "Mati secara bawaan. Menghapus file, perintah, dan alat MCP hanya bisa diizinkan sekali lewat suara; \"selalu\" perlu diklik.",
+    "saved": "Tersimpan."
   }
 }

@@ -57,7 +57,7 @@ export function buildTelemetry(
     }
   }
 
-  const localModelCount = models.filter((m) => m.id !== AUTO && !m.node && !m.embedding).length;
+  const localModelCount = models.filter((m) => m.id !== AUTO && !m.node && !m.embedding && !m.speech).length;
   if (localModelCount > 0) segments.push(labels.localModels(localModelCount));
 
   if (peerCount > 0) segments.push(labels.nodes(peerCount + 1));

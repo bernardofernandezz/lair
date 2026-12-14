@@ -17,7 +17,7 @@ type Props = {
   onMore?: () => void;
 };
 
-/** One chip for the model and its reasoning: "Qwen3 30B-A3B · Deep". */
+/** One chip for the model and its reasoning: "Qwen3 30B-A3B Deep". */
 export function ModelChip({ models, value, onChange, effort, onEffort, disabled, onMore }: Props) {
   const current = models.find((m) => m.id === value);
   const groups = groupByNode(models);
@@ -108,12 +108,7 @@ export function ModelChip({ models, value, onChange, effort, onEffort, disabled,
       >
         <span className="chip-label">{name}</span>
         {current?.thinks && mode && (
-          <span className="chip-mode">
-            <span className="chip-dot" aria-hidden>
-              ·
-            </span>
-            {mode.label}
-          </span>
+          <span className="chip-mode">{mode.label}</span>
         )}
         <svg viewBox="0 0 24 24" aria-hidden>
           <path d="M7 10l5 5 5-5" />
@@ -130,7 +125,7 @@ export function ModelChip({ models, value, onChange, effort, onEffort, disabled,
             {groups.map(([node, ms]) => [
               groups.length > 1 && (
                 <li key={`h-${node}`} role="presentation" className="group-head">
-                  {node ? fmt(T.on, { node }) : T.here}
+                  {node ? fmt(ms[0]?.cloud ? T.onCloud : T.on, { node }) : T.here}
                 </li>
               ),
               ...ms.map((m) => {
@@ -194,17 +189,37 @@ function ReasoningControl({ value, onChange }: { value: Effort; onChange: (e: Ef
   );
 }
 
-/** How full the context was after the last reply; hidden until a reply reports it. */
-export function ContextMeter({ used, size }: { used: number; size: number }) {
+/** How full the context was after the last reply, in percent; hidden until a reply reports it. With
+ * `onCompact`, clicking it summarizes older turns. */
+export function ContextMeter({ used, size, onCompact }: { used: number; size: number; onCompact?: () => void }) {
   if (!used || !size) return null;
   const share = Math.min(1, used / size);
-  const label = fmt(T.used, { used: thousands(used), size: thousands(size) });
-  return (
-    <span className={`context-meter${share > 0.8 ? " is-full" : ""}`} role="img" aria-label={label} title={label}>
+  const used_ = fmt(T.used, { used: thousands(used), size: thousands(size) });
+  const label = onCompact ? `${used_}. ${T.compact}` : used_;
+  const ring = (
+    <>
       <svg viewBox="0 0 20 20" aria-hidden>
         <circle cx="10" cy="10" r="8" />
         <circle cx="10" cy="10" r="8" pathLength="100" strokeDasharray={`${share * 100} 100`} />
       </svg>
+      <span className="context-pct" aria-hidden>
+        {contextPercent(used, size)}%
+      </span>
+    </>
+  );
+  const cls = `context-meter${share > 0.8 ? " is-full" : ""}`;
+  return onCompact ? (
+    <button type="button" className={cls} aria-label={label} title={label} onClick={onCompact}>
+      {ring}
+    </button>
+  ) : (
+    <span className={cls} role="img" aria-label={label} title={label}>
+      {ring}
     </span>
   );
+}
+
+/** Share of the context window in use, as a whole percent from 0 to 100. */
+export function contextPercent(used: number, size: number): number {
+  return size > 0 ? Math.min(100, Math.round((used / size) * 100)) : 0;
 }

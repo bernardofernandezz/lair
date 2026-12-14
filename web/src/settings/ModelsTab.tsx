@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Api, Download, Fit, Hardware, HubFile, HubRepo, LoadedModel, ModelInfo, Suggestion, Why } from "../api";
+import { ask } from "../ask";
 import { ModelTags } from "../ModelTags";
 import { bareName, gb, num } from "../models";
 import { fmt, messages } from "../i18n";
@@ -98,8 +99,8 @@ export function ModelsTab({ api: here, nodes, onInstalled }: { api: Api; nodes: 
       fail(e);
     }
   };
-  const remove = (m: ModelInfo) => {
-    if (!confirm(fmt(T.confirmRemove, { model: m.id }))) return;
+  const remove = async (m: ModelInfo) => {
+    if (!(await ask(fmt(T.confirmRemove, { model: m.id }), T.remove))) return;
     change(async () => fmt(T.freed, { size: gb((await api.removeModel(m.id)).freed) }));
   };
 

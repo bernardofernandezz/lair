@@ -126,7 +126,7 @@ export default {
   agent: {
     eyebrow: "İş",
     title: "Harekete geçmeden önce soran bir ajan",
-    lede: "Ajan modunda çalışma alanı araçları, bir plan, 20 adede kadar adım ve MCP sunucularınız var. Bellek her sohbeti ve çalışma alanı belgesini arar, hepsi cihazınızda.",
+    lede: "Ajan modunda çalışma alanı araçları, bir plan, 100 adede kadar adım ve MCP sunucularınız var. Bellek her sohbeti ve çalışma alanı belgesini arar, hepsi cihazınızda.",
     agent: {
       title: "Ajan",
       sub: "Serbestçe okur. Yazar, çalıştırır ve ağa yalnızca onayınızla erişir.",
@@ -135,7 +135,7 @@ export default {
         ["Onaylar", "bir kez izin ver · bu sohbet · reddet"],
         ["Sandbox", "Linux'ta bwrap · macOS'ta Seatbelt"],
         ["MCP", "mcp.json, sıcak yeniden yükleme"],
-        ["Adımlar", "update_plan, yanıt başına en fazla 20"],
+        ["Adımlar", "update_plan, yanıt başına en fazla 100"],
       ],
     },
     memory: {
@@ -159,7 +159,7 @@ export default {
       ["Gizli trafik yok", "Arayüz ve yazı tipleri ikilinin içine gömülüdür. CDN yok, analitik yok, eve telefon yok."],
       ["Çalışma alanı hapsi", "Ajanın dosya araçları yalnızca çalışma alanı içindeki göreli yolları kabul eder; <code>..</code> ve dışarı kaçan sembolik bağlantıları reddeder."],
       ["Açık onaylar", "Yazan, çalıştıran, ağa çıkan veya MCP çağıran her şey önce tam argümanları gösterir."],
-      ["İşletim sistemi sandbox'ı", "Onaylanan komutlar bwrap veya sandbox-exec içinde çalışır: yalnızca çalışma alanına ve <code>/tmp</code> dizinine yazar, ağ engellenir."],
+      ["İşletim sistemi sandbox'ı", "Onaylanan komutlar bwrap veya sandbox-exec içinde çalışır: yalnızca çalışma alanına, <code>/tmp</code> dizinine ve paket önbelleklerine yazar. <code>strict</code> modu ağı da engeller."],
       ["Doğrulanmış indirmeler", "Hugging Face dosyaları yayımlanan SHA-256 ile karşılaştırılır. Kurulumcular ve <code>lair update</code> <code>SHA256SUMS</code> ister."],
       ["Derleme kökeni", "Sürümler SLSA kanıtlarıyla gelir. <code>gh attestation verify</code> ile doğrulayın."],
     ],
@@ -182,7 +182,7 @@ export default {
     cols: [
       { title: "Uyum", blurb: "Üzerinde çalıştığı makineye göre ayarlanır.", items: ["CPU, RAM ve GPU algılama", "Canlı Hugging Face sıralaması", "MoE farkındalıklı hız tahminleri", "Model başına VRAM ve bağlam uyarlaması", "Çok modeli LRU havuzu", "KV önbelleği önek yeniden kullanımı"] },
       { title: "Konuş", blurb: "Araçlarınızın beklediği her API.", items: ["OpenAI /v1", "Ollama /api", "Anthropic /v1/messages", "Her modelde araç çağırma", "JSON schema dil bilgisi", "Yerel gömmeler"] },
-      { title: "Kullan", blurb: "Nerede çalışırsanız çalışın.", items: ["Web sohbeti ve PWA", "lair app masaüstü penceresi", "Terminalde lair chat", "Oturum açılışında otomatik başlatma", "3D sahne yeteneği"] },
+      { title: "Kullan", blurb: "Nerede çalışırsanız çalışın.", items: ["Web sohbeti", "lair app masaüstü penceresi", "Terminalde lair chat", "Oturum açılışında otomatik başlatma", "3D sahne yeteneği"] },
     ],
   },
   cta: { top: "Donanımınız. Modelleriniz.", dim: "Her makinede tek yapay zekâ.", star: "GitHub'da yıldız ver" },

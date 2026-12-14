@@ -325,7 +325,7 @@ pub async fn query_ollama(
         }
     });
     if !crate::egress::is_loopback(&url) {
-        crate::egress::request(crate::egress::Kind::Web);
+        crate::egress::request(crate::egress::Kind::Web)?;
     }
     let resp = http
         .post(&url)

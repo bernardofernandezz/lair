@@ -95,3 +95,38 @@ Release build, 2026-12-07, i7-12700T (20 threads), 15 GB RAM, WSL2 (Linux 6.18),
 | 286 ms (190–2542) | 0.4 ms / 1.6 ms (p95 up to 140) | 0.0 % | 0 | 56 MB | 3.3–7.1 GB (the mapped model; varies with the page cache) |
 
 The idle TUI redraws nothing and uses no measurable CPU: it only wakes for input, turn events, or while a spinner or toast is on screen.
+
+## Agent
+
+`scripts/agent-bench.py <lair binary> <model> [task ...] [--runs N] [--json out.json]` runs real agent tasks with `lair chat -p` in fresh temporary folders and checks the result itself; it never trusts the agent's word. The tasks:
+- **express**: build a Node/Express API, install it and start it; the bench curls both endpoints.
+- **debug**: fix a Python project with five bugs without touching its tests.
+- **jsfix**: fix a Node module against its `node:test` suite.
+- **wordfreq**: write a CLI and its unit tests from nothing; the bench runs the tool on its own sample and runs the tests.
+
+It also reports whether a failed task *said* it failed (lair's ⚠ note) and how many failed without saying so. With `LAIR_TRACE=1`, lair prints one JSON line per generation, tool call and engine pass. The bench sums them into:
+- time spent reading prompts, generating and running tools;
+- thinking vs answer size and tokens;
+- KV-cache reuse and speculative guesses kept.
+
+Measured on 2026-12-09 on an RTX 3050 8 GB with Q4_K_M models. "Before" is the agent as of the start of the speed and evidence work; "after" is commit d234910. Single runs vary a lot (the same task can take 2–4× longer when the model takes a wrong turn), so each cell is 2–3 passes; times are medians.
+
+| | Tasks held | Mean time per task | Thinking per task | express | debug | jsfix | wordfreq |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Qwen3-8B before | 10/11 | 428 s | 56k chars | 143 s | 644 s | 348 s | 315 s |
+| Qwen3-8B after | 8/8 | 196 s | 21k chars | 117 s | 257 s | 216 s | 195 s |
+| Qwen3-4B before | 3/8 | 416 s | 141k chars | 110 s | 605 s | 599 s | 352 s |
+| Qwen3-4B after | 4/8 | 206 s | 41k chars | 87 s | 190 s | 273 s | 275 s |
+
+After, on Qwen3-8B:
+- 76% of prompt tokens come from the KV cache;
+- time to first token after the first step is 60–130 ms;
+- generation runs at 35 tok/s;
+- speculation keeps 52% of its guessed tokens.
+
+Before, a failed task ended with no warning (the agent had no way to give one), and two of the Qwen3-4B failures claimed the tests passed. Of the four after runs that failed, three ended with lair's note that the check still fails, quoting its output. The fourth (an edit that failed, then an answer describing it as made) led to the rule that sends such an answer back.
+
+What these numbers say:
+- Time goes into generating tokens (95%), and most generated text is thinking. Bounding thought on routine steps and verifying copied text in one pass (speculation) halve the time per task.
+- Re-running the failing check after every edit and pointing at the failing lines cut the steps a bug hunt needs.
+- What stays bound by the model is a hard bug a 4B model doesn't understand. There lair can't make the fix, but it makes the failure honest.

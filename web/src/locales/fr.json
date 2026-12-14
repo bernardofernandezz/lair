@@ -15,14 +15,10 @@
     "failed": "Impossible de répondre : ",
     "lost": "Connexion perdue avec lair. Ce qui a été généré est conservé ; en attente du retour du serveur…",
     "gone": "lair ne répond plus. Vérifiez que le serveur tourne et rechargez la page.",
-    "workspace": "Espace de travail local",
     "openSidebar": "Ouvrir la barre latérale",
-    "models": "Modèles",
     "newChat": "Nouveau chat",
-    "headline": "Votre propre IA, sur votre propre matériel.",
-    "agentHint": "Permet au modèle d'utiliser des outils : fichiers de l'espace de travail, shell, web et vos chats. Les actions risquées demandent votre accord.",
-    "agent": "Agent",
     "chose": "Auto a choisi {model} : {why}.",
+    "compacted": "Les anciens échanges ont été compactés en un résumé.",
     "recalled": "Rappelé depuis {source}",
     "undone": "Modifications de l'agent annulées dans {paths}.",
     "undoFailed": "L'annulation s'est arrêtée : ",
@@ -48,21 +44,122 @@
       "metal": "Metal",
       "cpu": "CPU"
     },
-    "starters": {
-      "review": {
-        "label": "Relire un fichier de l'espace de travail",
-        "prompt": "Liste les fichiers de l'espace de travail et relis le plus récent pour y chercher des bugs ou des améliorations."
+    "hardwareSummary": "Résumé du matériel",
+    "greeting": {
+      "morning": "Bonjour",
+      "afternoon": "Bon après-midi",
+      "evening": "Bonsoir"
+    },
+    "suggestionsLabel": "Suggestions",
+    "breadcrumb": "Fil d'Ariane",
+    "suggestions": {
+      "summarize": {
+        "label": "Résumer un document",
+        "hint": "Joignez un PDF ou un fichier texte et obtenez l'essentiel.",
+        "prompt": "Résume le document joint en cinq points, puis liste ce qui demande une décision."
+      },
+      "recall": {
+        "label": "Reprendre une discussion",
+        "hint": "Tapez @ pour citer une conversation précédente.",
+        "prompt": "Résume ce que nous avons décidé dans @ "
       },
       "compare": {
-        "label": "Comparer les modèles sur cette GPU",
+        "label": "Comparer les modèles d'ici",
+        "hint": "Quel modèle installé convient au code, et lequel aux réponses rapides.",
         "prompt": "Quel modèle installé sur cette machine est le meilleur pour le code versus les réponses rapides, et pourquoi ?"
-      },
-      "mention": {
-        "label": "Chercher dans les chats avec @",
-        "prompt": "Résume ce que nous avons décidé dans @ "
       }
     },
-    "hardwareSummary": "Résumé du matériel"
+    "routed": "{model} : {why}."
+  },
+  "code": {
+    "workspace": "Espace de travail",
+    "copyPath": "Copier le chemin",
+    "copied": "Chemin copié",
+    "changes": "Modifications",
+    "clean": "Aucune modification non validée",
+    "edits": "Modifications de l'agent",
+    "noEdits": "Les fichiers que l'agent modifie dans ce fil apparaissent ici, prêts à être annulés.",
+    "show": "Afficher l'espace de travail",
+    "hide": "Masquer l'espace de travail",
+    "newThread": "Nouveau fil",
+    "empty": "Que construisons-nous dans {folder} ?",
+    "emptyNoFolder": "Que construisons-nous ?",
+    "placeholder": "Demandez une modification, un correctif ou une explication, ou tapez @ pour citer une discussion...",
+    "working": "En cours",
+    "workedFor": "A travaillé {time}",
+    "seconds": "{s} s",
+    "minutes": "{m} min {s} s",
+    "suggestions": {
+      "map": {
+        "label": "Cartographier ce projet",
+        "hint": "Un tour des dossiers, des points d'entrée et des modules principaux.",
+        "prompt": "Lis les fichiers de l'espace de travail et explique comment ce projet est structuré : ses points d'entrée, ses modules principaux et leurs liens."
+      },
+      "review": {
+        "label": "Relire les modifications",
+        "hint": "Cherchez les bugs et le code risqué dans les modifications non validées.",
+        "prompt": "Regarde les fichiers modifiés dans l'espace de travail depuis le dernier commit et relis-les pour trouver bugs, code risqué et tests manquants."
+      },
+      "tests": {
+        "label": "Lancer les tests",
+        "hint": "Trouvez comment le projet se teste, lancez-le et corrigez ce qui échoue.",
+        "prompt": "Trouve comment ce projet lance ses tests, lance-les et corrige ce qui échoue."
+      }
+    },
+    "diffstat": {
+      "one": "{added} lignes ajoutées et {removed} supprimées dans {n} fichier",
+      "many": "{added} lignes ajoutées et {removed} supprimées dans {n} fichiers",
+      "other": "{added} lignes ajoutées et {removed} supprimées dans {n} fichiers"
+    },
+    "steps": {
+      "one": "{n} étape",
+      "many": "{n} étapes",
+      "other": "{n} étapes"
+    },
+    "openFolder": "Ouvrir un dossier",
+    "changeFolder": "Changer de dossier",
+    "tasks": {
+      "review": {
+        "label": "Relire les changements",
+        "hint": "{arg} fichiers modifiés depuis le dernier commit.",
+        "prompt": "Relis les {arg} fichiers modifiés depuis le dernier commit pour trouver bugs, code risqué et tests manquants."
+      },
+      "tests": {
+        "label": "Lancer {arg}",
+        "hint": "Lance les tests et corrige ce qui échoue.",
+        "prompt": "Lance {arg} et corrige ce qui échoue jusqu'à ce que ça passe."
+      },
+      "testsFind": {
+        "label": "Lancer les tests",
+        "hint": "Trouve comment le projet se teste, lance-le et corrige ce qui échoue.",
+        "prompt": "Trouve comment ce projet lance ses tests, lance-les et corrige ce qui échoue."
+      },
+      "todos": {
+        "label": "Régler un TODO",
+        "hint": "Le premier est à {arg}.",
+        "prompt": "Regarde le commentaire TODO ou FIXME à {arg}, fais ce qu'il demande et retire le commentaire."
+      },
+      "readme": {
+        "label": "Écrire un README",
+        "hint": "Ce projet n'en a pas encore.",
+        "prompt": "Lis le projet et écris un README.md : ce qu'il fait, comment l'installer, le lancer et le tester."
+      },
+      "lint": {
+        "label": "Corriger les avertissements du lint",
+        "hint": "Lance {arg} et nettoie ce qu'il signale.",
+        "prompt": "Lance {arg} et corrige ce qu'il signale."
+      },
+      "map": {
+        "label": "Cartographier ce projet",
+        "hint": "Une visite des dossiers, points d'entrée et modules principaux.",
+        "prompt": "Lis les fichiers du workspace et explique comment ce projet est structuré : ses points d'entrée, ses modules principaux et leurs liens."
+      },
+      "improve": {
+        "label": "Proposer des améliorations",
+        "hint": "Trois changements concrets à faire ensuite.",
+        "prompt": "Lis ce projet et propose les trois améliorations les plus utiles, chacune avec les fichiers concernés."
+      }
+    }
   },
   "composer": {
     "remove": "Retirer {name}",
@@ -72,6 +169,7 @@
     "tooMany": "Jusqu'à {n} pièces jointes par message.",
     "drop": "Déposez des fichiers pour les joindre",
     "cite": "Citer un chat",
+    "commands": "Commandes",
     "placeholder": "Posez une question, déposez des fichiers ou tapez @ pour citer un chat...",
     "message": "Message",
     "attach": "Joindre un fichier",
@@ -89,7 +187,9 @@
     "reasoning": "Raisonnement",
     "more": "Gérer et télécharger des modèles…",
     "used": "{used} jetons de contexte utilisés sur {size}",
-    "autoHint": "lair choisit à chaque message : le plus grand modèle rapide en ce moment, ici ou sur vos autres machines"
+    "compact": "Compacter le contexte : résumer les anciens échanges",
+    "autoHint": "lair choisit à chaque message : le plus grand modèle rapide en ce moment, ici ou sur vos autres machines",
+    "onCloud": "{node} · cloud"
   },
   "gate": {
     "ask": "Jeton d'accès requis",
@@ -126,7 +226,13 @@
     "escalate": "Modèle plus grand",
     "escalateHint": "Relance le dernier prompt sur le plus grand modèle disponible, ici ou sur un pair",
     "privacy": "Ce qui a quitté cette machine ; ouvre Confidentialité",
-    "undoHintOne": "Annule cette modification"
+    "undoHintOne": "Annule cette modification",
+    "costHint": "{cloud} en modèles cloud pendant cette session. Les {tokens} tokens locaux auraient coûté {local} sur {ref}.",
+    "context": "ctx {pct} %",
+    "sandbox": "Les outils demandent avant de s'exécuter ; sandbox : {mode}",
+    "ask": "agent · demande",
+    "chat": "chat",
+    "offline": "hors ligne"
   },
   "modelTags": {
     "thinks": "Réfléchit",
@@ -306,7 +412,8 @@
       "web": "Web (recherche, pages)",
       "peers": "Vos machines du tailnet",
       "update": "Vérification des mises à jour",
-      "skills": "Téléchargements de skills"
+      "skills": "Téléchargements de skills",
+      "cloud": "Modèles cloud"
     },
     "requests": {
       "one": "{n} requête",
@@ -420,7 +527,13 @@
     "flags2": " pour le reste.",
     "language": "Langue",
     "languageSystem": "Valeur par défaut du système",
-    "languageHint": "S'applique immédiatement et est conservé dans ce navigateur."
+    "languageHint": "S'applique immédiatement et est conservé dans ce navigateur.",
+    "offline": "Mode avion",
+    "offlineHint": "Refuse toute requête que lair envoie hors de cette machine : modèles cloud, recherche web, Hugging Face, téléchargements de skills, mises à jour. Vos propres machines du tailnet et du LAN restent joignables.",
+    "offlineGaps": "Les serveurs MCP et les commandes de l'agent accèdent au réseau d'eux-mêmes, sauf si le sandbox est strict.",
+    "offlineOn": "Mode avion activé : rien ne quitte cette machine.",
+    "offlineOff": "Mode avion désactivé.",
+    "sent": "{size} envoyés"
   },
   "sidebar": {
     "rename": "Renommer {title}",
@@ -428,7 +541,6 @@
     "chats": "Chats",
     "newChat": "Nouveau chat",
     "search": "Rechercher des chats",
-    "older": "Plus anciens",
     "newTitle": "Nouveau titre",
     "untitled": "Sans titre",
     "confirmDelete": "Confirmer la suppression de {title}",
@@ -448,7 +560,24 @@
       "vulkan": "Vulkan",
       "metal": "Metal",
       "cpu": "CPU"
-    }
+    },
+    "mode": "Mode",
+    "chat": "Discussion",
+    "code": "Code",
+    "chatHint": "Parler avec un modèle, sans outils",
+    "newThread": "Nouveau fil",
+    "places": "Gérer",
+    "results": "Résultats",
+    "groups": {
+      "today": "Aujourd'hui",
+      "yesterday": "Hier",
+      "week": "7 derniers jours",
+      "older": "Plus anciens"
+    },
+    "emptyCode": "Vos fils de code apparaissent ici.",
+    "inMemory": "{model} en mémoire",
+    "noModel": "Aucun modèle en mémoire",
+    "codeHint": "Permet au modèle d'utiliser des outils : fichiers de l'espace de travail, shell, web et vos chats. Les actions risquées demandent votre accord."
   },
   "skillEditor": {
     "edit": "Modifier « {name} »",
@@ -516,7 +645,13 @@
       "many": "Annuler celle-ci et les {n} modifications suivantes",
       "other": "Annuler celle-ci et les {n} modifications suivantes"
     },
-    "undoOne": "Annuler cette modification"
+    "undoOne": "Annuler cette modification",
+    "lspErrors": {
+      "one": "{n} erreur",
+      "many": "{n} erreurs",
+      "other": "{n} erreurs"
+    },
+    "lspTitle": "Erreurs trouvées dans ce fichier par le serveur de langage"
   },
   "tools": {
     "list_dir": "Lister le dossier",
@@ -533,7 +668,8 @@
     "list_skills": "Lister les skills",
     "save_skill": "Enregistrer la skill",
     "update_plan": "Plan",
-    "verify": "Vérifier"
+    "verify": "Vérifier",
+    "diagnostics": "Diagnostics"
   },
   "turns": {
     "attached": "Document joint au message",
@@ -547,5 +683,162 @@
     "copy": "Copier",
     "copied": "Copié",
     "code": "code"
+  },
+  "cloud": {
+    "title": "Modèles cloud",
+    "intro": "Désactivé tant que vous n'ajoutez pas de fournisseur. Ses modèles apparaissent comme model@provider et reçoivent vos prompts et résultats d'outils, avec votre propre clé ; chaque requête apparaît dans le compteur de sortie. Le local reste la valeur par défaut : auto ne choisit jamais un modèle cloud.",
+    "none": "Aucun fournisseur cloud ajouté.",
+    "kind": "Fournisseur",
+    "kinds": {
+      "anthropic": "Anthropic",
+      "openai": "Compatible OpenAI (OpenAI, OpenRouter, Groq, Together, vLLM…)",
+      "gemini": "Google Gemini"
+    },
+    "name": "Nom",
+    "nameHint": "Ses modèles s'appellent model@nom. Vide utilise le nom du fournisseur.",
+    "base": "URL de base",
+    "baseHint": "Vide utilise celle du fournisseur. Tout /v1 compatible OpenAI fonctionne.",
+    "key": "Clé d'API",
+    "keyHint": "Envoyée à ce seul fournisseur, jamais réaffichée. Vide utilise {env}, sauf si vous indiquez une URL de base.",
+    "keySet": "clé enregistrée",
+    "keyEnv": "clé depuis {env}",
+    "models": "Modèles",
+    "modelsHint": "Identifiants de modèles séparés par des virgules. Vide propose ceux d'Anthropic.",
+    "add": "Ajouter le fournisseur",
+    "added": "Fournisseur enregistré.",
+    "remove": "Retirer",
+    "removed": "Fournisseur retiré.",
+    "router": "Routage",
+    "routerOff": "Désactivé : chaque étape sur le modèle du chat",
+    "routerHybrid": "Hybride : étapes difficiles sur le modèle de pointe",
+    "routerHint": "L'hybride envoie les étapes difficiles de l'agent (la première, et celles qui suivent un échec) au modèle de pointe et les étapes courantes au modèle du chat. Le mode avion le désactive.",
+    "frontier": "Modèle de pointe",
+    "routerSaved": "Routage enregistré.",
+    "save": "Enregistrer"
+  },
+  "diff": {
+    "same": "Aucun changement.",
+    "keep": "Garder",
+    "reject": "Annuler le bloc",
+    "kept": "Gardé",
+    "rejected": "Annulé",
+    "showAll": "Afficher tout le diff",
+    "fold": "Afficher moins",
+    "binary": "Fichier binaire ou très gros : pas de diff.",
+    "binaryShort": "binaire",
+    "fromCall": "Reconstruit depuis l'appel : lair a redémarré depuis, ce changement ne peut donc pas être annulé ici.",
+    "changes": "Fichiers modifiés",
+    "none": "Les fichiers que ce fil modifie apparaissent ici avec leur diff.",
+    "revert": "Rétablir le fichier",
+    "confirmRevert": "Remettre {path} comme avant ce fil ?"
+  },
+  "folder": {
+    "title": "Ouvrir un dossier",
+    "browse": "Choisir un dossier…",
+    "type": "Ou tapez son chemin complet",
+    "typeNoDialog": "Tapez le chemin complet du dossier",
+    "placeholder": "/home/vous/projet",
+    "open": "Ouvrir",
+    "recent": "Récents",
+    "projects": "Projets"
+  },
+  "receipt": {
+    "title": "Reçu",
+    "verified": "Vérifié",
+    "failing": "En échec",
+    "unverified": "Non vérifié",
+    "files": "Fichiers : {n}",
+    "checks": "Vérifications : {n}",
+    "exit": "code {code}",
+    "noExit": "pas de code de sortie",
+    "after": "après {path}",
+    "byLair": "lancé par lair",
+    "lsp": "Erreurs du serveur de langage encore ouvertes : {n}",
+    "answered": "contacté, a répondu",
+    "noAnswer": "contacté, pas de réponse",
+    "untouched": "jamais contacté",
+    "unrun": "Jamais exécuté depuis la modification : {paths}",
+    "ranOn": "Exécuté sur {models}",
+    "local": "local",
+    "cloud": "cloud",
+    "claim": "Non étayé par les preuves : « {said} », {but}",
+    "created": "nouveau",
+    "deleted": "supprimé",
+    "noDiff": "lair ne connaît plus la modification de ce fichier (il a redémarré depuis)."
+  },
+  "tasks": {
+    "mode": "Mode de l’agent",
+    "plan": "Planifier",
+    "agent": "Agent",
+    "auto": "Auto",
+    "planHint": "Lecture seule : l’agent explore et propose un plan à approuver",
+    "agentHint": "Demande avant de modifier des fichiers ou de lancer des commandes",
+    "autoHint": "Lance chaque outil sans demander",
+    "approve": "Approuver le plan",
+    "approveHint": "Passer en Agent et exécuter le plan",
+    "planReady": "Le plan est prêt.",
+    "background": "Lancer en arrière-plan",
+    "backgroundHint": "Lancer comme tâche d’arrière-plan dans sa propre copie du projet ; commencez par @machine pour la lancer là-bas",
+    "started": "Tâche lancée en arrière-plan.",
+    "tasks": "Tâches",
+    "none": "Pas encore de tâche. Écrivez-en une dans la zone de saisie et choisissez Lancer en arrière-plan.",
+    "on": "sur {machine}",
+    "apply": "Appliquer",
+    "discard": "Abandonner",
+    "acceptRemote": "Accepter les tâches de mes autres machines",
+    "acceptRemoteHint": "Vos machines de confiance peuvent lancer des tâches d’agent ici, chacune dans un dossier temporaire avec le bac à sable des commandes. Seule cette machine peut l’activer.",
+    "acceptSaved": "Enregistré.",
+    "status": {
+      "running": "en cours",
+      "done": "terminée",
+      "failed": "échouée",
+      "applied": "appliquée",
+      "interrupted": "interrompue"
+    },
+    "hudPlan": "agent · planifier",
+    "hudAuto": "agent · auto"
+  },
+  "voice": {
+    "mic": "Parler (ou maintenir Espace)",
+    "micStop": "Arrêter et transcrire",
+    "handsFree": "Mode vocal",
+    "handsFreeOff": "Désactiver le mode vocal",
+    "idle": "Mode vocal activé",
+    "listening": "Écoute…",
+    "transcribing": "Transcription…",
+    "thinking": "Réflexion…",
+    "speaking": "Parle — parlez pour interrompre",
+    "asking": "Dites oui, non ou toujours",
+    "askApproval": "{what} ? Dites oui, non ou toujours.",
+    "askAgain": "Pardon, oui ou non ?",
+    "notAlways": "Toujours demande un clic pour cet outil. Oui ou non ?",
+    "useCard": "Répondez à l'écran, s'il vous plaît.",
+    "onScreen": "Cela demande votre accord à l'écran.",
+    "heardNothing": "Je n'ai pas compris.",
+    "noVoice": "Ce système n'a pas de voix locale pour cette langue ; téléchargez le modèle de synthèse dans Réglages → Voix.",
+    "insecure": "Le micro a besoin d'une page sécurisée : ouvrez lair sur cette machine ou via tailscale serve --https.",
+    "denied": "L'accès au micro a été refusé. Autorisez-le dans les réglages du système, puis réessayez.",
+    "missing": "Aucun micro trouvé.",
+    "failed": "Le micro n'a pas pu démarrer.",
+    "noModel": "La voix a besoin d'un modèle de transcription sur cette machine.",
+    "get": "Télécharger les modèles vocaux",
+    "getting": "Téléchargement des modèles vocaux ; la progression est dans Réglages → Modèles.",
+    "dismiss": "Fermer",
+    "title": "Voix",
+    "hint": "La parole devient texte et le texte devient parole sur cette machine. L'audio n'est jamais conservé ni envoyé ; seule la transcription est gardée, comme du texte tapé.",
+    "stt": "Parole vers texte : {model}.",
+    "sttNone": "Pas encore de modèle de transcription.",
+    "tts": "Texte vers parole : {model}.",
+    "ttsNone": "Pas de modèle de synthèse : les réponses utilisent les voix locales du système.",
+    "getModels": "Télécharger les modèles vocaux",
+    "engine": "Lire les réponses avec",
+    "engineAuto": "Le modèle vocal avec un GPU, sinon les voix du système",
+    "engineModel": "Le modèle vocal",
+    "engineSystem": "Les voix locales du système",
+    "autoSend": "Envoyer tout de suite les messages dictés",
+    "autoSendHint": "Désactivé : la transcription arrive dans la zone de saisie pour que vous la vérifiiez.",
+    "approvals": "Approuver les outils à la voix",
+    "approvalsHint": "Désactivé par défaut. Supprimer des fichiers, les commandes et les outils MCP ne peuvent être autorisés qu'une fois à la voix ; « toujours » demande un clic.",
+    "saved": "Enregistré."
   }
 }

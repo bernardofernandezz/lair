@@ -76,7 +76,7 @@ impl Lair {
     pub fn new(p: Parts) -> Result<Self> {
         let peers = Arc::new(p.peers);
         let config = p.flags.over(&p.saved);
-        Ok(Self {
+        let lair = Self {
             models: Models::new(p.engine, peers.clone(), Bench::load(&p.store)?),
             peers,
             skills: RwLock::new(p.skills),
@@ -91,12 +91,21 @@ impl Lair {
             stopping: tokio::sync::watch::Sender::new(false),
             params: p.params,
             flags: p.flags,
-            config: RwLock::new(config),
+            config: RwLock::new(config.clone()),
             auto_name: p.auto_name,
             store: p.store,
             checkpoints: Default::default(),
             prompts: Default::default(),
-        })
+        };
+        lair.apply(&config);
+        Ok(lair)
+    }
+
+    /// Puts the settings that live outside [`Config`] readers into effect: cloud providers, airplane mode, prices.
+    fn apply(&self, config: &Config) {
+        self.models.cloud.set(config.providers.clone());
+        crate::egress::set_offline(config.offline.unwrap_or(false));
+        crate::cost::configure(&config.prices, config.cost_reference.as_deref());
     }
 
     pub fn config(&self) -> Config {
@@ -112,7 +121,9 @@ impl Lair {
     pub fn save(&self, change: Value) -> Result<()> {
         let saved = Config::saved(&self.store).patched(change)?;
         self.store.save_config(&serde_json::to_value(&saved)?)?;
-        *self.config.write().unwrap() = self.flags.over(&saved);
+        let live = self.flags.over(&saved);
+        self.apply(&live);
+        *self.config.write().unwrap() = live;
         Ok(())
     }
 

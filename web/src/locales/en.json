@@ -15,14 +15,10 @@
     "failed": "Couldn't answer: ",
     "lost": "Lost the connection to lair. What was generated is saved; waiting for the server to come back…",
     "gone": "lair stopped answering. Check that the server is running and reload the page.",
-    "workspace": "Local Workspace",
     "openSidebar": "Open sidebar",
-    "models": "Models",
     "newChat": "New chat",
-    "headline": "Your own AI, on your own metal.",
-    "agentHint": "Lets the model use tools: workspace files, the shell, the web and your chats. Risky actions ask you first.",
-    "agent": "Agent",
     "chose": "Auto chose {model}: {why}.",
+    "compacted": "Older turns were compacted into a summary.",
     "recalled": "Recalled from {source}",
     "undone": "Undid the agent's edits to {paths}.",
     "undoFailed": "Undo stopped: ",
@@ -45,21 +41,120 @@
       "metal": "Metal",
       "cpu": "CPU"
     },
-    "starters": {
-      "review": {
-        "label": "Review a file in workspace",
-        "prompt": "List the workspace files and review the most recent one for bugs or improvements."
+    "hardwareSummary": "Hardware summary",
+    "greeting": {
+      "morning": "Good morning",
+      "afternoon": "Good afternoon",
+      "evening": "Good evening"
+    },
+    "suggestionsLabel": "Suggestions",
+    "breadcrumb": "Breadcrumb",
+    "suggestions": {
+      "summarize": {
+        "label": "Summarize a document",
+        "hint": "Attach a PDF or text file and get the key points.",
+        "prompt": "Summarize the attached document in five bullet points, then list anything that needs a decision."
+      },
+      "recall": {
+        "label": "Pick up a past chat",
+        "hint": "Type @ to bring an earlier conversation in.",
+        "prompt": "Summarize what we decided in @ "
       },
       "compare": {
-        "label": "Compare models on this GPU",
+        "label": "Compare the models here",
+        "hint": "Which installed model suits coding, and which suits quick answers.",
         "prompt": "Which model installed on this machine is best for coding vs quick answers, and why?"
-      },
-      "mention": {
-        "label": "Search past chats with @",
-        "prompt": "Summarize what we decided in @ "
       }
     },
-    "hardwareSummary": "Hardware summary"
+    "routed": "{model}: {why}."
+  },
+  "code": {
+    "workspace": "Workspace",
+    "copyPath": "Copy path",
+    "copied": "Path copied",
+    "changes": "Changes",
+    "clean": "No uncommitted changes",
+    "edits": "Agent edits",
+    "noEdits": "Files the agent changes in this thread show up here, ready to undo.",
+    "show": "Show workspace",
+    "hide": "Hide workspace",
+    "newThread": "New thread",
+    "empty": "What should we build in {folder}?",
+    "emptyNoFolder": "What should we build?",
+    "placeholder": "Ask for a change, a fix or an explanation, or type @ to cite a chat...",
+    "working": "Working",
+    "workedFor": "Worked for {time}",
+    "seconds": "{s}s",
+    "minutes": "{m}m {s}s",
+    "suggestions": {
+      "map": {
+        "label": "Map this project",
+        "hint": "Get a tour of the folders, entry points and main modules.",
+        "prompt": "Read the files in the workspace and explain how this project is structured: its entry points, main modules and how they connect."
+      },
+      "review": {
+        "label": "Review the changes",
+        "hint": "Check the uncommitted edits for bugs and risky code.",
+        "prompt": "Look at the files changed in the workspace since the last commit and review them for bugs, risky code and missing tests."
+      },
+      "tests": {
+        "label": "Run the tests",
+        "hint": "Find how the project tests itself, run it and fix what fails.",
+        "prompt": "Find how this project runs its tests, run them, and fix whatever fails."
+      }
+    },
+    "diffstat": {
+      "one": "{added} lines added and {removed} removed in {n} file",
+      "other": "{added} lines added and {removed} removed in {n} files"
+    },
+    "steps": {
+      "one": "{n} step",
+      "other": "{n} steps"
+    },
+    "openFolder": "Open a folder",
+    "changeFolder": "Change folder",
+    "tasks": {
+      "review": {
+        "label": "Review the changes",
+        "hint": "Files changed since the last commit: {arg}.",
+        "prompt": "Review the {arg} files changed since the last commit for bugs, risky code and missing tests."
+      },
+      "tests": {
+        "label": "Run {arg}",
+        "hint": "Run the tests and fix whatever fails.",
+        "prompt": "Run {arg}, then fix whatever fails until it passes."
+      },
+      "testsFind": {
+        "label": "Run the tests",
+        "hint": "Find how the project tests itself, run it and fix what fails.",
+        "prompt": "Find how this project runs its tests, run them, and fix whatever fails."
+      },
+      "todos": {
+        "label": "Resolve a TODO",
+        "hint": "The first one is at {arg}.",
+        "prompt": "Look at the TODO or FIXME comment at {arg}, do what it asks, and remove the comment."
+      },
+      "readme": {
+        "label": "Write a README",
+        "hint": "This project has none yet.",
+        "prompt": "Read the project and write a README.md: what it does and how to install, run and test it."
+      },
+      "lint": {
+        "label": "Fix the lint warnings",
+        "hint": "Run {arg} and clean up what it reports.",
+        "prompt": "Run {arg} and fix what it reports."
+      },
+      "map": {
+        "label": "Map this project",
+        "hint": "Get a tour of the folders, entry points and main modules.",
+        "prompt": "Read the files in the workspace and explain how this project is structured: its entry points, main modules and how they connect."
+      },
+      "improve": {
+        "label": "Suggest improvements",
+        "hint": "Three concrete changes worth making next.",
+        "prompt": "Read this project and suggest the three most valuable improvements, each with the files it touches."
+      }
+    }
   },
   "composer": {
     "remove": "Remove {name}",
@@ -69,6 +164,7 @@
     "tooMany": "Up to {n} attachments per message.",
     "drop": "Drop files to attach",
     "cite": "Cite a chat",
+    "commands": "Commands",
     "placeholder": "Ask anything, drop files, or type @ to cite a chat...",
     "message": "Message",
     "attach": "Attach file",
@@ -86,7 +182,9 @@
     "reasoning": "Reasoning",
     "more": "Manage & download models…",
     "used": "{used} of {size} context tokens used",
-    "autoHint": "lair picks per message: the biggest model that is fast right now, here or on your other machines"
+    "compact": "Compact context: summarize older turns",
+    "autoHint": "lair picks per message: the biggest model that is fast right now, here or on your other machines",
+    "onCloud": "{node} · cloud"
   },
   "gate": {
     "ask": "Access token required",
@@ -120,7 +218,13 @@
     "escalate": "Bigger model",
     "escalateHint": "Retry the last prompt on the largest model available, here or on a peer",
     "privacy": "What left this machine; open Privacy",
-    "undoHintOne": "Reverts this edit"
+    "undoHintOne": "Reverts this edit",
+    "costHint": "{cloud} on cloud models this session. The {tokens} local tokens would have cost {local} on {ref}.",
+    "context": "ctx {pct}%",
+    "sandbox": "Tools ask before they run; sandbox: {mode}",
+    "ask": "agent · ask",
+    "chat": "chat",
+    "offline": "offline"
   },
   "modelTags": {
     "thinks": "Thinks",
@@ -298,7 +402,8 @@
       "web": "Web (search, pages)",
       "peers": "Your tailnet machines",
       "update": "Update check",
-      "skills": "Skills downloads"
+      "skills": "Skills downloads",
+      "cloud": "Cloud models"
     },
     "requests": {
       "one": "{n} request",
@@ -409,7 +514,13 @@
     "flags2": " for the rest.",
     "language": "Language",
     "languageSystem": "System default",
-    "languageHint": "Applies right away and is kept in this browser."
+    "languageHint": "Applies right away and is kept in this browser.",
+    "offline": "Airplane mode",
+    "offlineHint": "Refuses every request lair makes off this machine: cloud models, web search, Hugging Face, skill downloads, updates. Your own tailnet and LAN machines stay reachable.",
+    "offlineGaps": "MCP servers and the agent's commands reach the network on their own unless the sandbox is strict.",
+    "offlineOn": "Airplane mode on: nothing leaves this machine.",
+    "offlineOff": "Airplane mode off.",
+    "sent": "{size} sent"
   },
   "sidebar": {
     "rename": "Rename {title}",
@@ -417,7 +528,6 @@
     "chats": "Chats",
     "newChat": "New chat",
     "search": "Search chats",
-    "older": "Older",
     "newTitle": "New title",
     "untitled": "Untitled",
     "confirmDelete": "Confirm deleting {title}",
@@ -437,7 +547,24 @@
       "vulkan": "Vulkan",
       "metal": "Metal",
       "cpu": "CPU"
-    }
+    },
+    "mode": "Mode",
+    "chat": "Chat",
+    "code": "Code",
+    "chatHint": "Talk with a model, no tools",
+    "newThread": "New thread",
+    "places": "Manage",
+    "results": "Results",
+    "groups": {
+      "today": "Today",
+      "yesterday": "Yesterday",
+      "week": "Previous 7 days",
+      "older": "Older"
+    },
+    "emptyCode": "Your coding threads show up here.",
+    "inMemory": "{model} in memory",
+    "noModel": "No model in memory",
+    "codeHint": "Lets the model use tools: workspace files, the shell, the web and your chats. Risky actions ask you first."
   },
   "skillEditor": {
     "edit": "Edit “{name}”",
@@ -504,7 +631,12 @@
       "one": "Undo this and {n} later edit",
       "other": "Undo this and {n} later edits"
     },
-    "undoOne": "Undo this edit"
+    "undoOne": "Undo this edit",
+    "lspErrors": {
+      "one": "{n} error",
+      "other": "{n} errors"
+    },
+    "lspTitle": "Errors the language server found in this file"
   },
   "tools": {
     "list_dir": "List folder",
@@ -521,7 +653,8 @@
     "list_skills": "List skills",
     "save_skill": "Save skill",
     "update_plan": "Plan",
-    "verify": "Verify"
+    "verify": "Verify",
+    "diagnostics": "Diagnostics"
   },
   "turns": {
     "attached": "Document attached to the message",
@@ -535,5 +668,162 @@
     "copy": "Copy",
     "copied": "Copied",
     "code": "code"
+  },
+  "cloud": {
+    "title": "Cloud models",
+    "intro": "Off until you add a provider. Its models show as model@provider and get your prompts and tool results, with your own key; every request shows in the egress meter. Local stays the default: auto never picks a cloud model.",
+    "none": "No cloud provider added.",
+    "kind": "Provider",
+    "kinds": {
+      "anthropic": "Anthropic",
+      "openai": "OpenAI-compatible (OpenAI, OpenRouter, Groq, Together, vLLM…)",
+      "gemini": "Google Gemini"
+    },
+    "name": "Name",
+    "nameHint": "Its models are called model@name. Empty uses the provider's name.",
+    "base": "Base URL",
+    "baseHint": "Empty uses the provider's own. Any OpenAI-compatible /v1 works.",
+    "key": "API key",
+    "keyHint": "Sent only to this provider, never shown again. Empty uses {env}, unless you set a base URL.",
+    "keySet": "key saved",
+    "keyEnv": "key from {env}",
+    "models": "Models",
+    "modelsHint": "Model ids, separated by commas. Empty offers Anthropic's current ones.",
+    "add": "Add provider",
+    "added": "Provider saved.",
+    "remove": "Remove",
+    "removed": "Provider removed.",
+    "router": "Routing",
+    "routerOff": "Off: every step on the chat's model",
+    "routerHybrid": "Hybrid: hard steps on the frontier model",
+    "routerHint": "Hybrid sends the agent's hard steps (the first, and any after a failure) to the frontier model and routine ones to the chat's model. Airplane mode turns it off.",
+    "frontier": "Frontier model",
+    "routerSaved": "Routing saved.",
+    "save": "Save"
+  },
+  "diff": {
+    "same": "No changes.",
+    "keep": "Keep",
+    "reject": "Undo hunk",
+    "kept": "Kept",
+    "rejected": "Undone",
+    "showAll": "Show the whole diff",
+    "fold": "Show less",
+    "binary": "Binary or very large file: no diff shown.",
+    "binaryShort": "binary",
+    "fromCall": "Rebuilt from the tool call: lair restarted since, so this change can't be taken back here.",
+    "changes": "Changed files",
+    "none": "Files this thread changes show up here with their diffs.",
+    "revert": "Revert file",
+    "confirmRevert": "Put {path} back as it was before this thread changed it?"
+  },
+  "folder": {
+    "title": "Open a folder",
+    "browse": "Choose a folder…",
+    "type": "Or type its full path",
+    "typeNoDialog": "Type the folder's full path",
+    "placeholder": "/home/you/project",
+    "open": "Open",
+    "recent": "Recent",
+    "projects": "Projects"
+  },
+  "receipt": {
+    "title": "Receipt",
+    "verified": "Verified",
+    "failing": "Failing",
+    "unverified": "Not verified",
+    "files": "Files: {n}",
+    "checks": "Checks: {n}",
+    "exit": "exit {code}",
+    "noExit": "no exit code",
+    "after": "after {path}",
+    "byLair": "run by lair",
+    "lsp": "Language-server errors still open: {n}",
+    "answered": "contacted, answered",
+    "noAnswer": "contacted, no answer",
+    "untouched": "never contacted",
+    "unrun": "Never run since edited: {paths}",
+    "ranOn": "Ran on {models}",
+    "local": "local",
+    "cloud": "cloud",
+    "claim": "Not backed by the evidence: “{said}”, {but}",
+    "created": "new",
+    "deleted": "deleted",
+    "noDiff": "lair no longer holds this file's change (it restarted since)."
+  },
+  "tasks": {
+    "mode": "Agent mode",
+    "plan": "Plan",
+    "agent": "Agent",
+    "auto": "Auto",
+    "planHint": "Read-only: the agent looks around and proposes a plan for you to approve",
+    "agentHint": "Asks before it changes files or runs commands",
+    "autoHint": "Runs every tool without asking",
+    "approve": "Approve plan",
+    "approveHint": "Switch to Agent and carry out the plan",
+    "planReady": "The plan is ready.",
+    "background": "Run in background",
+    "backgroundHint": "Run this as a background task in its own copy of the project; start it with @machine to run it there",
+    "started": "Task started in the background.",
+    "tasks": "Tasks",
+    "none": "No tasks yet. Write one in the composer and choose Run in background.",
+    "on": "on {machine}",
+    "apply": "Apply",
+    "discard": "Discard",
+    "acceptRemote": "Accept tasks from my other machines",
+    "acceptRemoteHint": "Your trusted machines can run agent tasks here, each in a temporary folder with the command sandbox. Only this machine can turn this on.",
+    "acceptSaved": "Saved.",
+    "status": {
+      "running": "running",
+      "done": "done",
+      "failed": "failed",
+      "applied": "applied",
+      "interrupted": "interrupted"
+    },
+    "hudPlan": "agent · plan",
+    "hudAuto": "agent · auto"
+  },
+  "voice": {
+    "mic": "Talk (or hold Space)",
+    "micStop": "Stop and transcribe",
+    "handsFree": "Voice mode",
+    "handsFreeOff": "Turn voice mode off",
+    "idle": "Voice mode is on",
+    "listening": "Listening…",
+    "transcribing": "Transcribing…",
+    "thinking": "Thinking…",
+    "speaking": "Speaking — talk to interrupt",
+    "asking": "Say yes, no or always",
+    "askApproval": "{what}? Say yes, no or always.",
+    "askAgain": "Sorry, yes or no?",
+    "notAlways": "Always needs a click for this tool. Yes or no?",
+    "useCard": "Answer on screen, please.",
+    "onScreen": "It needs your approval on screen.",
+    "heardNothing": "Didn't catch that.",
+    "noVoice": "This system has no local voice for this language; download the text-to-speech model in Settings → Voice.",
+    "insecure": "The microphone needs a secure page: open lair on this machine, or through tailscale serve --https.",
+    "denied": "Microphone access was refused. Allow it in the system settings, then try again.",
+    "missing": "No microphone found.",
+    "failed": "The microphone couldn't start.",
+    "noModel": "Voice needs a speech-to-text model on this machine.",
+    "get": "Download speech models",
+    "getting": "Downloading the speech models; progress is under Settings → Models.",
+    "dismiss": "Dismiss",
+    "title": "Voice",
+    "hint": "Speech becomes text and text becomes speech on this machine. Audio is never stored or sent anywhere; only the transcript is kept, like typed text.",
+    "stt": "Speech to text: {model}.",
+    "sttNone": "No speech-to-text model yet.",
+    "tts": "Text to speech: {model}.",
+    "ttsNone": "No text-to-speech model: answers use the system's local voices.",
+    "getModels": "Download speech models",
+    "engine": "Speak answers with",
+    "engineAuto": "The speech model with a GPU, else system voices",
+    "engineModel": "The speech model",
+    "engineSystem": "The system's local voices",
+    "autoSend": "Send push-to-talk messages right away",
+    "autoSendHint": "Off: the transcript lands in the composer for you to check first.",
+    "approvals": "Approve tool calls by voice",
+    "approvalsHint": "Off by default. Deleting files, commands and MCP tools can be allowed only once by voice; \"always\" needs a click.",
+    "saved": "Saved."
   }
 }

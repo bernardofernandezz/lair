@@ -1,15 +1,19 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import type { Api, AuditEntry, Config, MemoryStatus, SandboxMode, Settings, Status } from "../api";
+import { ask } from "../ask";
 import { convPath, modelName } from "../api";
 import { BrandMark } from "../Brand";
 import { isEffort, MODES, num } from "../models";
 import { SkillsTab } from "../skills/SkillsPanel";
 import { ModelsTab } from "./ModelsTab";
 import { LanPairing } from "./LanPairing";
+import { CloudModels } from "./CloudModels";
+import { VoiceCard } from "../voice/VoiceCard";
 import { ago, bytes as size, fmt, LOCALES, messages, setLocale, type Locale } from "../i18n";
 import { langOf, loadLang, save as saveKey, type LangPref } from "../storage";
 
 const T = messages("settings");
+const K = messages("tasks");
 
 export type Tab = "general" | "models" | "tailnet" | "skills" | "privacy" | "system";
 type Props = {
@@ -24,8 +28,8 @@ type Props = {
 
 const TABS = (["general", "models", "tailnet", "skills", "privacy", "system"] as Tab[]).map((id) => ({ id, label: T.tabs[id] }));
 
-/** Saves `change` on top of everything else the UI saved, then says `what` was saved. */
-type Save = (change: Config, what: string) => Promise<void>;
+/** Saves `change` on top of everything else the UI saved, then says `what` was saved; false when it was refused. */
+export type Save = (change: Config, what: string) => Promise<boolean>;
 
 export function SettingsPanel({ api, open, onClose, tab: openOn, onModelsChanged }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -53,8 +57,10 @@ export function SettingsPanel({ api, open, onClose, tab: openOn, onModelsChanged
       await api.saveSettings(change);
       setNotice({ ok: true, text: what });
       refresh();
+      return true;
     } catch (e) {
       setNotice({ ok: false, text: (e as Error).message });
+      return false;
     }
   };
 
@@ -89,6 +95,8 @@ export function SettingsPanel({ api, open, onClose, tab: openOn, onModelsChanged
 
       {st && tab === "general" && <General st={st} save={save} />}
       {st && tab === "general" && <MemoryCard api={api} st={st} save={save} say={(text, ok = true) => setNotice({ ok, text })} />}
+      {tab === "general" && <VoiceCard api={api} say={(text, ok = true) => setNotice({ ok, text })} />}
+      {st && tab === "models" && <CloudModels st={st} save={save} />}
       {tab === "models" && (
         <ModelsTab
           api={api}
@@ -116,7 +124,7 @@ export function SettingsPanel({ api, open, onClose, tab: openOn, onModelsChanged
           <SkillsTab api={api} />
         </>
       )}
-      {st && tab === "privacy" && <Privacy api={api} st={st} />}
+      {st && tab === "privacy" && <Privacy api={api} st={st} save={save} />}
       {st && tab === "system" && <System st={st} />}
     </dialog>
   );
@@ -197,23 +205,26 @@ function General({ st, save }: { st: Settings; save: Save }) {
   return (
     <form
       className="set-grid"
-      onSubmit={(e) => {
+      onSubmit={async (e) => {
         e.preventDefault();
-        const reasoning = text(e.currentTarget, "reasoning");
-        const sandbox = text(e.currentTarget, "sandbox");
+        const form = e.currentTarget;
+        const reasoning = text(form, "reasoning");
+        const sandbox = text(form, "sandbox");
+        const verify = text(form, "verify");
         // An empty token field means "leave it as it is": the saved one is never shown to be edited.
-        const hfToken = text(e.currentTarget, "hfToken") || undefined;
-        save(
+        const hfToken = text(form, "hfToken") || undefined;
+        const saved = await save(
           {
-            searxng: text(e.currentTarget, "searxng"),
+            searxng: text(form, "searxng"),
             reasoning: reasoning && isEffort(reasoning) ? reasoning : undefined,
-            sandbox: sandbox && isSandboxMode(sandbox) ? sandbox : undefined,
-            verify: text(e.currentTarget, "verify"),
+            // Only this machine may change these two: named unchanged, they would refuse the whole form elsewhere.
+            sandbox: sandbox && isSandboxMode(sandbox) && sandbox !== sb.mode ? sandbox : undefined,
+            verify: verify === shown(st, "verify") ? undefined : verify,
             hfToken,
           },
           T.generalSaved,
         );
-        e.currentTarget.querySelector<HTMLInputElement>("#set-hf-token")!.value = "";
+        if (saved) form.querySelector<HTMLInputElement>("#set-hf-token")!.value = "";
       }}
     >
       <LanguagePick />
@@ -311,7 +322,7 @@ function MemoryCard({ api, st, save, say }: { api: Api; st: Settings; save: Save
               </button>
             )}
             {m.pieces > 0 && (
-              <button type="button" className="ghost" onClick={() => confirm(T.memoryConfirm) && run(api.clearMemory, T.memoryCleared)}>
+              <button type="button" className="ghost" onClick={async () => (await ask(T.memoryConfirm, T.memoryClear)) && run(api.clearMemory, T.memoryCleared)}>
                 {T.memoryClear}
               </button>
             )}
@@ -402,6 +413,18 @@ function Tailnet({ st, save }: { st: Settings; save: Save }) {
           </span>
         </span>
       </label>
+      <label className="set-toggle">
+        <input
+          type="checkbox"
+          checked={st.system.acceptRemoteTasks}
+          disabled={locked(st, "acceptRemoteTasks")}
+          onChange={(e) => save({ acceptRemoteTasks: e.currentTarget.checked }, K.acceptSaved)}
+        />
+        <span>
+          <strong>{K.acceptRemote}</strong>
+          <span className="hint">{K.acceptRemoteHint}</span>
+        </span>
+      </label>
       <form
         className="set-grid"
         onSubmit={(e) => {
@@ -450,7 +473,7 @@ function Tailnet({ st, save }: { st: Settings; save: Save }) {
 const bytes = (n: number) => (n < 1e6 ? size(n, "kilobyte") : n < 1e9 ? size(n, "megabyte") : size(n, "gigabyte"));
 
 /** `/privacy` and `lair audit`: what left this machine, the command sandbox, and what the agent ran. */
-function Privacy({ api, st }: { api: Api; st: Settings }) {
+function Privacy({ api, st, save }: { api: Api; st: Settings; save: Save }) {
   const [status, setStatus] = useState<Status | null>(null);
   const [log, setLog] = useState<{ path: string | null; entries: AuditEntry[] } | null>(null);
   useEffect(() => {
@@ -462,6 +485,20 @@ function Privacy({ api, st }: { api: Api; st: Settings }) {
   const now = Math.floor(Date.now() / 1000);
   return (
     <div className="set-grid">
+      <label className="set-toggle">
+        <input
+          type="checkbox"
+          checked={st.flags.offline ?? st.saved.offline ?? false}
+          disabled={locked(st, "offline")}
+          onChange={(e) => save({ offline: e.currentTarget.checked }, e.currentTarget.checked ? T.offlineOn : T.offlineOff)}
+        />
+        <span>
+          {T.offline}
+          <span className="hint">
+            {T.offlineHint} {T.offlineGaps}
+          </span>
+        </span>
+      </label>
       <h3>{T.egress}</h3>
       {status && (
         <p className="sandbox-status">
@@ -478,6 +515,16 @@ function Privacy({ api, st }: { api: Api; st: Settings }) {
                 <span className="skill-name">{(T.dest as Record<string, string | undefined>)[t.name] ?? t.name}</span>
                 <span className="badge">{fmt(T.requests, { n: t.requests })}</span>
                 <span className="badge">{fmt(T.received, { size: bytes(t.bytes) })}</span>
+              </div>
+            </li>
+          ))}
+          {status?.egress.hosts?.map((h) => (
+            <li key={h.host}>
+              <div className="skill-main">
+                <span className="skill-name">☁ {h.host}</span>
+                <span className="badge">{fmt(T.requests, { n: h.requests })}</span>
+                <span className="badge is-warn">{fmt(T.sent, { size: bytes(h.sent) })}</span>
+                <span className="badge">{fmt(T.received, { size: bytes(h.received) })}</span>
               </div>
             </li>
           ))}

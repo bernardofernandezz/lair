@@ -126,7 +126,7 @@ export default {
   agent: {
     eyebrow: "Arbeit",
     title: "Ein Agent, der fragt, bevor er handelt",
-    lede: "Der Agent-Modus bekommt Workspace-Tools, einen Plan, bis zu 20 Schritte und deine MCP-Server. Das Gedächtnis durchsucht jeden Chat und jedes Workspace-Dokument, alles auf dem Gerät.",
+    lede: "Der Agent-Modus bekommt Workspace-Tools, einen Plan, bis zu 100 Schritte und deine MCP-Server. Das Gedächtnis durchsucht jeden Chat und jedes Workspace-Dokument, alles auf dem Gerät.",
     agent: {
       title: "Agent",
       sub: "Liest frei. Schreibt, führt aus und geht ins Netz nur mit deiner Freigabe.",
@@ -135,7 +135,7 @@ export default {
         ["Freigaben", "einmal erlauben · für diesen Chat · ablehnen"],
         ["Sandbox", "bwrap unter Linux · Seatbelt unter macOS"],
         ["MCP", "mcp.json, live neu geladen"],
-        ["Schritte", "update_plan, bis zu 20 pro Antwort"],
+        ["Schritte", "update_plan, bis zu 100 pro Antwort"],
       ],
     },
     memory: {
@@ -159,7 +159,7 @@ export default {
       ["Kein versteckter Traffic", "Oberfläche und Schriften stecken im Binary. Keine CDNs, keine Analytics, kein Nach-Hause-Telefonieren."],
       ["Workspace-Käfig", "Die Datei-Tools des Agenten nehmen relative Pfade im Workspace und lehnen <code>..</code> und ausbrechende Symlinks ab."],
       ["Ausdrückliche Freigaben", "Alles, was schreibt, ausführt, ins Netz geht oder MCP aufruft, zeigt vorher die genauen Argumente."],
-      ["System-Sandbox", "Freigegebene Befehle laufen in bwrap oder sandbox-exec: Schreiben nur im Workspace und in <code>/tmp</code>, Netzwerk gesperrt."],
+      ["System-Sandbox", "Freigegebene Befehle laufen in bwrap oder sandbox-exec: Schreiben nur im Workspace, in <code>/tmp</code> und in Paket-Caches. Der Modus <code>strict</code> sperrt auch das Netzwerk."],
       ["Geprüfte Downloads", "Dateien von Hugging Face werden gegen die veröffentlichten SHA-256-Werte geprüft. Installer und <code>lair update</code> verlangen <code>SHA256SUMS</code>."],
       ["Build-Herkunft", "Releases kommen mit SLSA-Attestierungen. Prüfen mit <code>gh attestation verify</code>."],
     ],
@@ -182,7 +182,7 @@ export default {
     cols: [
       { title: "Passen", blurb: "Abgestimmt auf den Rechner, auf dem es läuft.", items: ["Erkennung von CPU, RAM und GPU", "Live-Ranking von Hugging Face", "MoE-bewusste Tempo-Schätzung", "VRAM und Kontext pro Modell", "LRU-Pool für mehrere Modelle", "Wiederverwendung des KV-Cache-Präfixes"] },
       { title: "Sprechen", blurb: "Jede API, die deine Tools erwarten.", items: ["OpenAI /v1", "Ollama /api", "Anthropic /v1/messages", "Tool-Calling mit jedem Modell", "JSON-Schema-Grammatik", "Lokale Embeddings"] },
-      { title: "Nutzen", blurb: "Wo immer du arbeitest.", items: ["Web-Chat & PWA", "Desktop-Fenster mit lair app", "lair chat im Terminal", "Autostart bei der Anmeldung", "Skill für 3D-Szenen"] },
+      { title: "Nutzen", blurb: "Wo immer du arbeitest.", items: ["Web-Chat", "Desktop-Fenster mit lair app", "lair chat im Terminal", "Autostart bei der Anmeldung", "Skill für 3D-Szenen"] },
     ],
   },
   cta: { top: "Deine Hardware. Deine Modelle.", dim: "Eine KI auf jedem Rechner.", star: "Auf GitHub mit Stern markieren" },

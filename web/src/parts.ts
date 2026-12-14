@@ -1,4 +1,4 @@
-import type { Ref, SkillInfo, StoredMessage, ToolCall, ToolResult, ToolStatus } from "./api";
+import type { Receipt, Ref, SkillInfo, StoredMessage, ToolCall, ToolResult, ToolStatus } from "./api";
 
 export type ToolStep = {
   id: string;
@@ -21,7 +21,7 @@ export type Attached = { name: string; image?: boolean; id?: string; src?: strin
 
 export type Turn =
   | { role: "user"; content: string; refs?: Ref[]; attachments?: Attached[] }
-  | { role: "assistant"; parts: Part[]; reasoning?: string; thinkMs?: number; skill?: SkillInfo | null };
+  | { role: "assistant"; parts: Part[]; reasoning?: string; thinkMs?: number; skill?: SkillInfo | null; workMs?: number; receipt?: Receipt };
 
 export type AssistantTurn = Extract<Turn, { role: "assistant" }>;
 
@@ -60,9 +60,13 @@ export function snapshot(t: AssistantTurn): AssistantTurn {
 export function fromStored(messages: StoredMessage[]): Turn[] {
   const out: Turn[] = [];
   let reply: AssistantTurn | null = null;
+  let asked = 0;
   for (const m of messages) {
+    // A summary only shortens what the model reads; the messages it stands in for are shown as they were.
+    if (m.role === "summary") continue;
     if (m.role === "user") {
       reply = null;
+      asked = m.created;
       out.push({ role: "user", content: m.content, refs: m.refs, attachments: m.attachments.map((a) => ({ name: a.name, image: !!a.image, id: a.id })) });
       continue;
     }
@@ -70,8 +74,11 @@ export function fromStored(messages: StoredMessage[]): Turn[] {
       reply = emptyReply();
       out.push(reply);
     }
+    // Whole seconds from the question to its last saved step: how long the reply worked.
+    if (asked && m.created >= asked) reply.workMs = (m.created - asked) * 1000;
     if (m.reasoning) reply.reasoning = (reply.reasoning ? reply.reasoning + "\n\n" : "") + m.reasoning;
     if (m.skill) reply.skill = m.skill;
+    if (m.receipt) reply.receipt = m.receipt;
     if (m.role === "tool" && m.tool) {
       addCall(reply, m.tool);
       setResult(reply, { id: m.tool.id, status: m.tool.status, output: m.content });

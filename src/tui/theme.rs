@@ -28,6 +28,7 @@ pub const RULE: Color = Color::Rgb(52, 54, 59); // #34363b — thin hairline div
 
 // Subtle elevated surfaces (never applied to the full canvas)
 pub const SURFACE: Color = Color::Rgb(20, 21, 23); // #141517 — code blocks & modals
+pub const RAISED: Color = Color::Rgb(26, 27, 30); // #1a1b1e — the user's turns in the transcript
 pub const SURFACE_HI: Color = Color::Rgb(35, 36, 39); // #232427 — active selection / inline code
 pub const DIFF_ADD_BG: Color = Color::Rgb(17, 42, 32); // #112a20
 pub const DIFF_DEL_BG: Color = Color::Rgb(52, 22, 24); // #341618
@@ -37,6 +38,86 @@ pub const SPINNER: &[&str] = &["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", 
 
 /// Subtle pulse glyph sequence for active streaming.
 pub const PULSE: &[&str] = &["✦", "✧", "✶", "✷", "✸", "✷", "✶", "✧"];
+
+/// What the activity line says while a reply streams; one every few seconds.
+pub const VERBS: &[&str] =
+    &["Working", "Burrowing", "Digging", "Foraging", "Tunneling", "Sifting", "Mulling", "Rummaging", "Nesting"];
+
+/// How the dark-tuned truecolor tokens reach the screen.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Palette {
+    Dark,
+    /// The brand's light values, for terminals with a light background.
+    Light,
+    /// `NO_COLOR`: modifiers only.
+    Mono,
+}
+
+impl Palette {
+    /// `NO_COLOR` wins; then `LAIR_THEME=light|dark`; then the terminal's `COLORFGBG` (bg 7 or 15 is light).
+    fn detect() -> Self {
+        let var = |k| std::env::var(k).ok().filter(|v: &String| !v.is_empty());
+        if var("NO_COLOR").is_some() {
+            return Self::Mono;
+        }
+        match var("LAIR_THEME").as_deref() {
+            Some("light") => return Self::Light,
+            Some("dark") => return Self::Dark,
+            _ => {}
+        }
+        match var("COLORFGBG").as_deref().and_then(|v| v.rsplit(';').next()) {
+            Some("7" | "15") => Self::Light,
+            _ => Self::Dark,
+        }
+    }
+
+    pub fn current() -> Self {
+        static P: std::sync::OnceLock<Palette> = std::sync::OnceLock::new();
+        *P.get_or_init(Self::detect)
+    }
+}
+
+/// The light-background value of a dark token (`docs/brand.md`, Light column); other colors pass through.
+fn light(c: Color) -> Color {
+    match c {
+        INK => Color::Rgb(19, 20, 23),
+        SUBTEXT => Color::Rgb(92, 96, 104),
+        MUTED => Color::Rgb(112, 116, 124),
+        RULE => Color::Rgb(200, 202, 207),
+        ACCENT => Color::Rgb(79, 91, 196),
+        ACCENT_BRIGHT => Color::Rgb(67, 78, 176),
+        ACCENT_DIM | ACCENT_SOFT => Color::Rgb(94, 106, 210),
+        OK => Color::Rgb(5, 104, 71),
+        WARN | WARN_BRIGHT => Color::Rgb(135, 90, 8),
+        DANGER => Color::Rgb(196, 43, 43),
+        SURFACE => Color::Rgb(240, 240, 239),
+        RAISED => Color::Rgb(236, 236, 235),
+        SURFACE_HI => Color::Rgb(226, 226, 225),
+        DIFF_ADD_BG => Color::Rgb(227, 244, 234),
+        DIFF_DEL_BG => Color::Rgb(251, 228, 228),
+        other => other,
+    }
+}
+
+/// Repaints a finished frame for the detected palette: one pass over the cells, a no-op on dark.
+pub fn adapt(buf: &mut ratatui::buffer::Buffer) {
+    adapt_with(buf, Palette::current());
+}
+
+pub fn adapt_with(buf: &mut ratatui::buffer::Buffer, palette: Palette) {
+    if palette == Palette::Dark {
+        return;
+    }
+    for cell in &mut buf.content {
+        if palette == Palette::Light {
+            cell.fg = light(cell.fg);
+            cell.bg = light(cell.bg);
+        } else {
+            cell.fg = Color::Reset;
+            cell.bg = Color::Reset;
+        }
+    }
+}
 
 pub fn ink() -> Style {
     Style::default().fg(INK)
@@ -258,6 +339,22 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn light_and_mono_palettes_repaint_tokens() {
+        use ratatui::buffer::Buffer;
+        use ratatui::layout::Rect;
+        let paint = |palette| {
+            let mut buf = Buffer::empty(Rect::new(0, 0, 2, 1));
+            buf[(0, 0)].set_fg(INK).set_bg(SURFACE);
+            buf[(1, 0)].set_fg(Color::Reset);
+            adapt_with(&mut buf, palette);
+            (buf[(0, 0)].fg, buf[(0, 0)].bg, buf[(1, 0)].fg)
+        };
+        assert_eq!(paint(Palette::Dark), (INK, SURFACE, Color::Reset));
+        assert_eq!(paint(Palette::Light), (Color::Rgb(19, 20, 23), Color::Rgb(240, 240, 239), Color::Reset));
+        assert_eq!(paint(Palette::Mono), (Color::Reset, Color::Reset, Color::Reset));
     }
 
     #[test]

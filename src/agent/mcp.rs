@@ -135,14 +135,31 @@ impl Mcp {
     }
 }
 
+/// `${VAR}` and `${VAR:-default}` replaced from the environment, as Claude Code's `.mcp.json` allows,
+/// so imported servers get their keys without lair storing them.
+fn expand_env(s: &str) -> String {
+    let mut out = String::new();
+    let mut rest = s;
+    while let Some(start) = rest.find("${") {
+        let Some(len) = rest[start..].find('}') else { break };
+        out.push_str(&rest[..start]);
+        let inner = &rest[start + 2..start + len];
+        let (name, default) = inner.split_once(":-").unwrap_or((inner, ""));
+        out.push_str(&std::env::var(name).unwrap_or_else(|_| default.to_owned()));
+        rest = &rest[start + len + 1..];
+    }
+    out.push_str(rest);
+    out
+}
+
 impl Server {
     async fn start(name: &str, launch: &Launch) -> Result<(Self, Vec<Tool>)> {
         if name.contains("__") {
             bail!("server names can't contain `__`");
         }
-        let mut child = Command::new(&launch.command)
-            .args(&launch.args)
-            .envs(&launch.env)
+        let mut child = Command::new(expand_env(&launch.command))
+            .args(launch.args.iter().map(|a| expand_env(a)))
+            .envs(launch.env.iter().map(|(k, v)| (k, expand_env(v))))
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
@@ -232,6 +249,15 @@ async fn write(stdin: &mut ChildStdin, msg: &Value) -> Result<()> {
 #[cfg(all(test, unix))]
 mod tests {
     use super::*;
+
+    #[test]
+    fn env_references_are_expanded() {
+        let home = std::env::var("HOME").unwrap_or_default();
+        assert_eq!(expand_env("${HOME}/x"), format!("{home}/x"));
+        assert_eq!(expand_env("a ${LAIR_SURELY_UNSET_VAR:-dflt} b"), "a dflt b");
+        assert_eq!(expand_env("${LAIR_SURELY_UNSET_VAR}"), "");
+        assert_eq!(expand_env("plain ${unclosed"), "plain ${unclosed");
+    }
 
     /// A server in a few lines of shell: answers by request id, and says hello first, unasked.
     const FAKE: &str = r#"

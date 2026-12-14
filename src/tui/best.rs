@@ -2,23 +2,17 @@
 //! throwaway git worktree, judged by the verify command. The smallest passing diff wins; nothing
 //! reaches the workspace until `/best apply`.
 
-use std::io::Write;
-use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::path::PathBuf;
 use std::sync::Arc;
 
-use anyhow::{Context, Result, bail};
 use tokio::sync::mpsc;
 use tokio::task::JoinSet;
 
 use super::BgEvent;
 use super::state::{App, Block};
 use super::theme::{ACCENT, DANGER, OK, WARN};
-use crate::agent::tools;
-use crate::generation::Reasoning;
 use crate::lair::Lair;
-use crate::store::Settings;
-use crate::turn::{self, Out};
+use crate::worktree::{self, Job, blocking, git};
 
 const USAGE: &str = "Usage: /best [2-4] <prompt> · /best apply · /best discard";
 
@@ -51,16 +45,6 @@ pub struct Outcome {
 pub enum Event {
     Running(usize),
     Done(usize, Result<Outcome, String>),
-}
-
-/// What an attempt is asked, the same for all.
-struct Job {
-    prompt: String,
-    verify: String,
-    model: String,
-    effort: Reasoning,
-    system: Option<String>,
-    n: usize,
 }
 
 #[derive(Debug, PartialEq)]
@@ -110,40 +94,45 @@ fn start(n: usize, prompt: &str, app: &mut App, lair: &Arc<Lair>, tx: &mpsc::Unb
         return;
     };
     // The workspace may be a folder inside the repository; attempts work in the same folder of theirs.
-    let Ok(found) = git(&lair.workspace, &["rev-parse", "--show-toplevel", "--show-prefix"], None) else {
+    let Ok((top, prefix)) = worktree::locate(&lair.workspace) else {
         app.set_toast("/best needs the workspace to be a git repository", WARN);
         return;
     };
-    let found = String::from_utf8_lossy(&found).into_owned();
-    let mut lines = found.lines();
-    let top = PathBuf::from(lines.next().unwrap_or_default());
-    let prefix = lines.next().unwrap_or_default().to_owned();
 
+    // Other machines that take tasks share the attempts, each with its own model.
+    let machines = crate::remote::machines(lair);
+    let spread = if machines.is_empty() {
+        String::new()
+    } else {
+        format!("; attempts are spread over this machine and {}", machines.join(", "))
+    };
     app.push_notice(
         "⚖",
         format!(
             "best of {n}: each attempt starts from HEAD plus your uncommitted tracked changes (untracked files are \
-             not copied), then `{verify}` judges it"
+             not copied), then `{verify}` judges it{spread}"
         ),
         ACCENT,
     );
     let id = crate::util::random_id();
     let attempts: Vec<Attempt> = (0..n)
         .map(|k| {
-            app.push_notice("◌", label(k, "preparing…"), ACCENT);
+            let on = placement(k, &machines);
+            let state = on.as_ref().map_or("preparing…".to_owned(), |m| format!("sending to {m}…"));
+            app.push_notice("◌", label(k, &state), ACCENT);
             let dir = std::env::temp_dir().join(format!("lair-best-{id}-{}", k + 1));
             Attempt { dir, block: app.blocks.len() - 1, done: None }
         })
         .collect();
     let job = Arc::new(Job {
+        title: format!("/best: {prompt}"),
         prompt: prompt.to_owned(),
-        verify,
-        model: app.model.clone(),
-        effort: app.effort,
+        model: Some(app.model.clone()),
+        effort: Some(app.effort),
         system: app.system.clone(),
-        n,
+        verify: Some(verify),
     });
-    let dirs = attempts.iter().map(|a| a.dir.clone()).collect();
+    let dirs = (0..n).map(|k| (attempts[k].dir.clone(), placement(k, &machines))).collect();
     let task = tokio::spawn(run_all(lair.clone(), top.clone(), prefix, dirs, job, tx.clone()));
     app.best = Some(Run { top, attempts, task });
 }
@@ -155,20 +144,30 @@ async fn run_all(
     lair: Arc<Lair>,
     top: PathBuf,
     prefix: String,
-    dirs: Vec<PathBuf>,
+    dirs: Vec<(PathBuf, Option<String>)>,
     job: Arc<Job>,
     tx: mpsc::UnboundedSender<BgEvent>,
 ) {
     let mut set = JoinSet::new();
     let changes = {
         let top = top.clone();
-        blocking(move || git(&top, &["diff", "--binary", "HEAD"], None)).await.map(Arc::new)
+        blocking(move || worktree::changes(&top)).await.map(Arc::new)
     };
-    for (k, dir) in dirs.into_iter().enumerate() {
+    for (k, (dir, on)) in dirs.into_iter().enumerate() {
+        if let Some(machine) = on {
+            let (lair, job, tx, top, prefix) = (lair.clone(), job.clone(), tx.clone(), top.clone(), prefix.clone());
+            set.spawn(async move {
+                let _ = tx.send(BgEvent::Best(Event::Running(k)));
+                let done = crate::remote::run(&lair, &machine, &top, &prefix, &job, drop).await;
+                let done = done.map(Outcome::from).map_err(|e| format!("{e:#}"));
+                let _ = tx.send(BgEvent::Best(Event::Done(k, done)));
+            });
+            continue;
+        }
         let prepared = match &changes {
             Ok(changes) => {
                 let (top, dir, changes) = (top.clone(), dir.clone(), changes.clone());
-                blocking(move || prepare(&top, &dir, &changes)).await
+                blocking(move || worktree::prepare(&top, &dir, &changes)).await
             }
             Err(e) => Err(anyhow::anyhow!("{e:#}")),
         };
@@ -177,7 +176,9 @@ async fn run_all(
                 let (lair, job, tx, ws) = (lair.clone(), job.clone(), tx.clone(), dir.join(&prefix));
                 set.spawn(async move {
                     let _ = tx.send(BgEvent::Best(Event::Running(k)));
-                    let done = attempt(&lair, k, dir, ws, base, &job).await.map_err(|e| format!("{e:#}"));
+                    let job = Job { title: format!("/best {}: {}", k + 1, job.prompt), ..(*job).clone() };
+                    let done = worktree::run(&lair, dir, ws, base, &job, drop).await;
+                    let done = done.map(Outcome::from).map_err(|e| format!("{e:#}"));
                     let _ = tx.send(BgEvent::Best(Event::Done(k, done)));
                 });
             }
@@ -187,86 +188,10 @@ async fn run_all(
     while set.join_next().await.is_some() {}
 }
 
-async fn blocking<T: Send + 'static>(f: impl FnOnce() -> Result<T> + Send + 'static) -> Result<T> {
-    tokio::task::spawn_blocking(f).await?
-}
-
-/// A worktree at HEAD with the user's uncommitted tracked changes, committed there as the base the
-/// attempt's own diff is taken from. Returns that commit.
-fn prepare(top: &Path, dir: &Path, changes: &[u8]) -> Result<String> {
-    git(top, &["worktree", "add", "--detach", "-q", &dir.to_string_lossy(), "HEAD"], None)?;
-    if !changes.is_empty() {
-        git(dir, &["apply", "-"], Some(changes)).context("copying your uncommitted changes")?;
+impl From<worktree::Done> for Outcome {
+    fn from(d: worktree::Done) -> Self {
+        Outcome { passed: d.passed == Some(true), added: d.added, removed: d.removed, patch: d.patch, answer: d.answer }
     }
-    git(dir, &["add", "-A"], None)?;
-    let who = ["-c", "user.name=lair", "-c", "user.email=lair@localhost", "-c", "commit.gpgsign=false"];
-    let commit = ["commit", "-q", "--no-verify", "--allow-empty", "-m", "lair /best base"];
-    git(dir, &[&who[..], &commit[..]].concat(), None)?;
-    Ok(String::from_utf8_lossy(&git(dir, &["rev-parse", "HEAD"], None)?).trim().to_owned())
-}
-
-/// One agent turn in the worktree, its diff, and the verify command's verdict.
-async fn attempt(lair: &Arc<Lair>, k: usize, dir: PathBuf, ws: PathBuf, base: String, job: &Job) -> Result<Outcome> {
-    let title = format!("/best {}/{}: {}", k + 1, job.n, job.prompt);
-    let conv = lair.store.create(Settings {
-        title: Some(title),
-        model: Some(job.model.clone()),
-        effort: Some(job.effort),
-        agent: Some(true),
-    })?;
-    // A throwaway worktree with nobody watching: every tool runs unasked, like `/mode auto`.
-    let mcp = lair.mcp.get().await;
-    for name in tools::SPECS.iter().map(|s| s.name).chain(mcp.tools().iter().map(|t| t.name.as_str())) {
-        lair.approvals.allow(&conv.id, name);
-    }
-    let input = turn::Input {
-        content: job.prompt.clone(),
-        refs: Vec::new(),
-        model: Some(job.model.clone()),
-        effort: Some(job.effort),
-        agent: Some(true),
-        attachments: Vec::new(),
-        system: job.system.clone(),
-        workspace: Some(ws.clone()),
-    };
-    let (tx, mut rx) = mpsc::unbounded_channel();
-    let (mut answer, mut error) = (String::new(), None);
-    let read = async {
-        while let Some(out) = rx.recv().await {
-            match out {
-                Out::Answer { text } => answer.push_str(&text),
-                // What it said before a tool call isn't the final answer.
-                Out::ToolCall { .. } => answer.clear(),
-                Out::Error { message } => error = Some(message),
-                _ => {}
-            }
-        }
-    };
-    // Same task as the reader, so aborting the run drops the turn and stops its generation.
-    tokio::join!(turn::run(lair.clone(), conv.id, input, tx), read);
-    if let Some(e) = error {
-        bail!(e);
-    }
-    // The diff is taken before verifying, so build output doesn't count.
-    let (patch, added, removed) = blocking(move || diff(&dir, &base)).await?;
-    let verdict = tools::run_command_with(&ws, &job.verify, lair.config().sandbox()).await?;
-    Ok(Outcome { passed: verdict.starts_with("[exit code 0]"), added, removed, patch, answer })
-}
-
-/// Everything the attempt changed since `base`, new files included, and its lines added and removed.
-fn diff(dir: &Path, base: &str) -> Result<(Vec<u8>, usize, usize)> {
-    git(dir, &["add", "-A"], None)?;
-    let patch = git(dir, &["diff", "--cached", "--binary", base], None)?;
-    let (added, removed) = stat(&String::from_utf8_lossy(&git(dir, &["diff", "--cached", "--numstat", base], None)?));
-    Ok((patch, added, removed))
-}
-
-/// Lines added and removed in `git diff --numstat` output; binary files count as none.
-fn stat(numstat: &str) -> (usize, usize) {
-    numstat.lines().fold((0, 0), |(a, r), line| {
-        let mut f = line.split('\t').map(|n| n.parse::<usize>().unwrap_or(0));
-        (a + f.next().unwrap_or(0), r + f.next().unwrap_or(0))
-    })
 }
 
 /// The passing attempt with the smallest diff, the earliest on a tie. One that changed nothing
@@ -282,6 +207,11 @@ fn winner(outcomes: &[Option<&Outcome>]) -> Option<usize> {
 
 fn outcomes(run: &Run) -> Vec<Option<&Outcome>> {
     run.attempts.iter().map(|a| a.done.as_ref().and_then(|d| d.as_ref().ok())).collect()
+}
+
+/// Where attempt `k` runs: in turn this machine and each of `machines`; `None` is this one.
+fn placement(k: usize, machines: &[String]) -> Option<String> {
+    (k % (machines.len() + 1)).checked_sub(1).map(|i| machines[i].clone())
 }
 
 fn label(k: usize, state: &str) -> String {
@@ -392,32 +322,9 @@ impl Run {
     pub fn close(self) {
         self.task.abort();
         for a in &self.attempts {
-            let _ = git(&self.top, &["worktree", "remove", "--force", &a.dir.to_string_lossy()], None);
-            let _ = std::fs::remove_dir_all(&a.dir);
+            worktree::remove(&self.top, &a.dir);
         }
-        let _ = git(&self.top, &["worktree", "prune"], None);
     }
-}
-
-fn git(dir: &Path, args: &[&str], stdin: Option<&[u8]>) -> Result<Vec<u8>> {
-    let mut child = Command::new("git")
-        .arg("-C")
-        .arg(dir)
-        .args(args)
-        .stdin(if stdin.is_some() { Stdio::piped() } else { Stdio::null() })
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .context("running git")?;
-    if let Some(input) = stdin {
-        // git reads all of a patch before writing, so this can't deadlock on a full pipe.
-        child.stdin.take().expect("piped").write_all(input)?;
-    }
-    let out = child.wait_with_output()?;
-    if !out.status.success() {
-        bail!("{}", String::from_utf8_lossy(&out.stderr).trim());
-    }
-    Ok(out.stdout)
 }
 
 #[cfg(test)]
@@ -449,34 +356,19 @@ mod tests {
         assert_eq!(winner(&[Some(&nothing), Some(&a)]), Some(1), "changing nothing proves nothing");
     }
 
+    #[test]
+    fn attempts_take_turns_between_this_machine_and_the_others() {
+        let machines = ["desk".to_owned(), "doom".to_owned()];
+        let at: Vec<_> = (0..4).map(|k| placement(k, &machines)).collect();
+        assert_eq!(at, [None, Some("desk".into()), Some("doom".into()), None]);
+        assert!((0..3).all(|k| placement(k, &[]).is_none()), "alone, all run here");
+    }
+
     #[tokio::test]
-    async fn an_attempt_starts_from_uncommitted_changes_and_only_its_own_diff_is_applied() {
-        let root = std::env::temp_dir().join(format!("lair-best-test-{}", std::process::id()));
-        let (top, dir) = (root.join("repo"), root.join("attempt"));
-        let _ = std::fs::remove_dir_all(&root);
-        std::fs::create_dir_all(&top).unwrap();
-        let who = ["-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false"];
-        git(&top, &["init", "-q"], None).unwrap();
-        // Windows runners set autocrlf=true, which would check the worktree out with CRLF.
-        git(&top, &["config", "core.autocrlf", "false"], None).unwrap();
-        std::fs::write(top.join("a.txt"), "one\n").unwrap();
-        git(&top, &["add", "."], None).unwrap();
-        git(&top, &[&who[..], &["commit", "-qm", "init"]].concat(), None).unwrap();
-        std::fs::write(top.join("a.txt"), "one\ntwo\n").unwrap();
-        std::fs::write(top.join("untracked.txt"), "x").unwrap();
-
-        let changes = git(&top, &["diff", "--binary", "HEAD"], None).unwrap();
-        let base = prepare(&top, &dir, &changes).unwrap();
-        assert_eq!(std::fs::read_to_string(dir.join("a.txt")).unwrap(), "one\ntwo\n", "uncommitted changes come along");
-        assert!(!dir.join("untracked.txt").exists(), "untracked files don't");
-        std::fs::write(dir.join("a.txt"), "one\n2\n").unwrap();
-        std::fs::write(dir.join("new.txt"), "new\n").unwrap();
-        let (patch, added, removed) = diff(&dir, &base).unwrap();
-        assert_eq!((added, removed), (2, 1), "only the attempt's own changes count");
-
-        git(&top, &["apply", "-"], Some(&patch)).unwrap();
-        assert_eq!(std::fs::read_to_string(top.join("a.txt")).unwrap(), "one\n2\n");
-        assert_eq!(std::fs::read_to_string(top.join("new.txt")).unwrap(), "new\n");
+    async fn closing_a_run_removes_its_worktrees() {
+        let top = worktree::tests::repo("best");
+        let dir = top.with_extension("attempt");
+        worktree::prepare(&top, &dir, b"").unwrap();
         let run = Run {
             top: top.clone(),
             attempts: vec![Attempt { dir: dir.clone(), block: 0, done: None }],
@@ -485,12 +377,6 @@ mod tests {
         run.close();
         let listed = String::from_utf8(git(&top, &["worktree", "list"], None).unwrap()).unwrap();
         assert!(!dir.exists() && listed.lines().count() == 1, "closing removes the worktrees: {listed}");
-        let _ = std::fs::remove_dir_all(&root);
-    }
-
-    #[test]
-    fn numstat_adds_up_and_binary_files_count_as_none() {
-        assert_eq!(stat("3\t1\tsrc/a.rs\n10\t0\tb.txt\n-\t-\tlogo.png\n"), (13, 1));
-        assert_eq!(stat(""), (0, 0));
+        let _ = std::fs::remove_dir_all(&top);
     }
 }

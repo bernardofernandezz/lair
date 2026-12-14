@@ -126,7 +126,7 @@ export default {
   agent: {
     eyebrow: "Travail",
     title: "Un agent qui demande avant d’agir",
-    lede: "Le mode agent dispose d’outils de workspace, d’un plan, de 20 étapes maximum et de vos serveurs MCP. La mémoire cherche dans tous les chats et documents du workspace, le tout sur votre appareil.",
+    lede: "Le mode agent dispose d’outils de workspace, d’un plan, de 100 étapes maximum et de vos serveurs MCP. La mémoire cherche dans tous les chats et documents du workspace, le tout sur votre appareil.",
     agent: {
       title: "Agent",
       sub: "Lit librement. N’écrit, n’exécute et n’accède au réseau qu’avec votre accord.",
@@ -135,7 +135,7 @@ export default {
         ["Approbations", "autoriser une fois · pour ce chat · refuser"],
         ["Sandbox", "bwrap sous Linux · Seatbelt sous macOS"],
         ["MCP", "mcp.json, rechargé à chaud"],
-        ["Étapes", "update_plan, jusqu’à 20 par réponse"],
+        ["Étapes", "update_plan, jusqu’à 100 par réponse"],
       ],
     },
     memory: {
@@ -159,7 +159,7 @@ export default {
       ["Aucun trafic caché", "L’interface et les polices sont intégrées au binaire. Pas de CDN, pas d’analytics, aucun appel vers l’extérieur."],
       ["Workspace cloisonné", "Les outils de fichiers de l’agent prennent des chemins relatifs dans le workspace et refusent <code>..</code> et les liens symboliques qui en sortent."],
       ["Approbations explicites", "Tout ce qui écrit, exécute, accède au réseau ou appelle MCP affiche d’abord les arguments exacts."],
-      ["Sandbox du système", "Les commandes approuvées tournent dans bwrap ou sandbox-exec : écriture limitée au workspace et à <code>/tmp</code>, réseau bloqué."],
+      ["Sandbox du système", "Les commandes approuvées tournent dans bwrap ou sandbox-exec : écriture limitée au workspace, à <code>/tmp</code> et aux caches de paquets. Le mode <code>strict</code> bloque aussi le réseau."],
       ["Téléchargements vérifiés", "Les fichiers Hugging Face sont contrôlés avec le SHA-256 publié. Les installateurs et <code>lair update</code> exigent <code>SHA256SUMS</code>."],
       ["Provenance des builds", "Les releases sont livrées avec des attestations SLSA. Vérifiez-les avec <code>gh attestation verify</code>."],
     ],
@@ -182,7 +182,7 @@ export default {
     cols: [
       { title: "Ajuster", blurb: "Réglé pour la machine qui l’exécute.", items: ["Détection du CPU, de la RAM et du GPU", "Classement Hugging Face en direct", "Estimations de vitesse adaptées au MoE", "VRAM et contexte ajustés par modèle", "Pool LRU multi-modèles", "Réutilisation du préfixe du cache KV"] },
       { title: "Parler", blurb: "Toutes les API qu’attendent vos outils.", items: ["OpenAI /v1", "Ollama /api", "Anthropic /v1/messages", "Appel d’outils sur tout modèle", "Grammaire JSON schema", "Embeddings locaux"] },
-      { title: "Utiliser", blurb: "Partout où vous travaillez.", items: ["Chat web et PWA", "Fenêtre de bureau avec lair app", "lair chat dans le terminal", "Démarrage à l’ouverture de session", "Skill de scènes 3D"] },
+      { title: "Utiliser", blurb: "Partout où vous travaillez.", items: ["Chat web", "Fenêtre de bureau avec lair app", "lair chat dans le terminal", "Démarrage à l’ouverture de session", "Skill de scènes 3D"] },
     ],
   },
   cta: { top: "Votre matériel. Vos modèles.", dim: "Une seule IA sur toutes vos machines.", star: "Mettre une étoile sur GitHub" },

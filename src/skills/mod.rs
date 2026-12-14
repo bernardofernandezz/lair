@@ -70,6 +70,8 @@ pub struct Catalog {
     /// The 3D assets a skill's `{{assets}}` lists.
     assets: Vec<String>,
     extra: Option<PathBuf>,
+    /// Other agents' skill folders, read in place like `extra` (`lair import claude-code`).
+    linked: Vec<PathBuf>,
     /// Writable folder; `None` when skills are turned off.
     own: Option<PathBuf>,
 }
@@ -77,13 +79,22 @@ pub struct Catalog {
 impl Catalog {
     /// No skills at all, and none can be added (`--no-skills`).
     pub fn off() -> Self {
-        Self { skills: Vec::new(), assets: Vec::new(), extra: None, own: None }
+        Self { skills: Vec::new(), assets: Vec::new(), extra: None, linked: Vec::new(), own: None }
     }
 
     pub fn load(extra: Option<PathBuf>, own: PathBuf, assets: Vec<String>) -> Self {
-        let mut c = Self { skills: Vec::new(), assets, extra, own: Some(own) };
+        let mut c = Self { skills: Vec::new(), assets, extra, linked: Vec::new(), own: Some(own) };
         c.reload();
         c
+    }
+
+    /// Also reads the skills in `dirs`, below `--skills-dir` and lair's own folder.
+    pub fn linked(mut self, dirs: Vec<PathBuf>) -> Self {
+        if self.own.is_some() && !dirs.is_empty() {
+            self.linked = dirs;
+            self.reload();
+        }
+        self
     }
 
     fn reload(&mut self) {
@@ -95,7 +106,8 @@ impl Catalog {
                 Skill::parse(id, manifest, &prompt, Origin::Builtin).expect("built-in skills are valid")
             })
             .collect();
-        let folders = [(self.extra.as_deref(), Origin::Extra), (self.own.as_deref(), Origin::Created)];
+        let linked = self.linked.iter().map(|d| (Some(d.as_path()), Origin::Extra));
+        let folders = linked.chain([(self.extra.as_deref(), Origin::Extra), (self.own.as_deref(), Origin::Created)]);
         for (dir, origin) in folders {
             for skill in dir.map(|d| load_dir(d, origin)).unwrap_or_default() {
                 match skills.iter().position(|s| s.id == skill.id) {
@@ -429,6 +441,25 @@ mod tests {
         let _ = std::fs::remove_dir_all(&p);
         std::fs::create_dir_all(&p).unwrap();
         p
+    }
+
+    #[test]
+    fn linked_folders_are_read_in_place_below_lairs_own() {
+        let (claude, own) = (temp("linked"), temp("linked-own"));
+        let skill = |dir: &Path, id: &str, body: &str| {
+            std::fs::create_dir_all(dir.join(id)).unwrap();
+            std::fs::write(dir.join(id).join(SKILL_MD), format!("---\nname: {id}\n---\n{body}\n")).unwrap();
+        };
+        skill(&claude, "pdf-tools", "from claude");
+        skill(&claude, "shared-one", "from claude");
+        skill(&own, "shared-one", "mine");
+        let c = Catalog::load(None, own.clone(), vec![]).linked(vec![claude.clone()]);
+        let got = |id: &str| c.list().iter().find(|s| s.id == id).map(|s| (s.prompt.trim().to_owned(), s.origin));
+        assert_eq!(got("pdf-tools"), Some(("from claude".into(), Origin::Extra)));
+        assert_eq!(got("shared-one"), Some(("mine".into(), Origin::Created)));
+        assert!(Catalog::off().linked(vec![claude.clone()]).list().is_empty());
+        std::fs::remove_dir_all(&claude).unwrap();
+        std::fs::remove_dir_all(&own).unwrap();
     }
 
     fn user(text: &str) -> Vec<Msg> {

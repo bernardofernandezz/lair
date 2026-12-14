@@ -123,7 +123,7 @@ pub fn from_zip_bytes(bytes: &[u8], file_name: &str) -> Result<Fetched> {
 }
 
 async fn download(http: &reqwest::Client, url: &str, limit: usize) -> Result<Vec<u8>> {
-    crate::egress::request(crate::egress::Kind::Skills);
+    crate::egress::request(crate::egress::Kind::Skills)?;
     let (_, body, cut) = crate::net::get_capped(http, url, limit).await?;
     crate::egress::received(crate::egress::Kind::Skills, body.len());
     if cut {

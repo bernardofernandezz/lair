@@ -126,7 +126,7 @@ export default {
   agent: {
     eyebrow: "작업",
     title: "행동 전에 묻는 에이전트",
-    lede: "에이전트 모드는 워크스페이스 도구, 계획, 최대 20단계, 그리고 당신의 MCP 서버를 갖습니다. 기억은 모든 채팅과 워크스페이스 문서를 검색하며, 전부 기기 안에서 이뤄집니다.",
+    lede: "에이전트 모드는 워크스페이스 도구, 계획, 최대 100단계, 그리고 당신의 MCP 서버를 갖습니다. 기억은 모든 채팅과 워크스페이스 문서를 검색하며, 전부 기기 안에서 이뤄집니다.",
     agent: {
       title: "에이전트",
       sub: "읽기는 자유롭게. 쓰기, 실행, 네트워크 접근은 승인해야만.",
@@ -135,7 +135,7 @@ export default {
         ["승인", "한 번 허용 · 이 채팅 · 거부"],
         ["샌드박스", "Linux는 bwrap · macOS는 Seatbelt"],
         ["MCP", "mcp.json, 실시간 다시 로드"],
-        ["단계", "update_plan, 답변당 최대 20"],
+        ["단계", "update_plan, 답변당 최대 100"],
       ],
     },
     memory: {
@@ -159,7 +159,7 @@ export default {
       ["숨은 트래픽 없음", "UI와 폰트는 바이너리에 내장되어 있습니다. CDN도, 분석도, 몰래 보내는 것도 없습니다."],
       ["워크스페이스 격리", "에이전트의 파일 도구는 워크스페이스 안의 상대 경로만 받고 <code>..</code>와 밖으로 빠져나가는 심볼릭 링크를 거부합니다."],
       ["명시적 승인", "쓰기, 실행, 네트워크 접근, MCP 호출은 무엇이든 먼저 정확한 인자를 보여줍니다."],
-      ["OS 샌드박스", "승인된 명령은 bwrap 또는 sandbox-exec에서 실행됩니다. 쓰기는 워크스페이스와 <code>/tmp</code>에만, 네트워크는 차단됩니다."],
+      ["OS 샌드박스", "승인된 명령은 bwrap 또는 sandbox-exec에서 실행됩니다. 쓰기는 워크스페이스, <code>/tmp</code>, 패키지 캐시에만 허용됩니다. <code>strict</code> 모드에서는 네트워크도 차단됩니다."],
       ["검증된 다운로드", "Hugging Face 파일은 공개된 SHA-256과 대조합니다. 설치 프로그램과 <code>lair update</code>는 <code>SHA256SUMS</code>를 요구합니다."],
       ["빌드 출처", "릴리스에는 SLSA 증명이 함께 제공됩니다. <code>gh attestation verify</code>로 확인하세요."],
     ],
@@ -182,7 +182,7 @@ export default {
     cols: [
       { title: "최적화", blurb: "실행되는 기기에 맞춰 조정합니다.", items: ["CPU, RAM, GPU 탐지", "Hugging Face 실시간 순위", "MoE를 고려한 속도 추정", "모델별 VRAM 및 컨텍스트 맞춤", "다중 모델 LRU 풀", "KV 캐시 프리픽스 재사용"] },
       { title: "API", blurb: "도구가 기대하는 모든 API.", items: ["OpenAI /v1", "Ollama /api", "Anthropic /v1/messages", "모든 모델의 도구 호출", "JSON 스키마 문법", "로컬 임베딩"] },
-      { title: "사용", blurb: "어디서 일하든.", items: ["웹 채팅과 PWA", "lair app 데스크톱 창", "터미널의 lair chat", "로그인 시 자동 시작", "3D 장면 스킬"] },
+      { title: "사용", blurb: "어디서 일하든.", items: ["웹 채팅", "lair app 데스크톱 창", "터미널의 lair chat", "로그인 시 자동 시작", "3D 장면 스킬"] },
     ],
   },
   cta: { top: "내 하드웨어. 내 모델.", dim: "모든 기기에서 하나의 AI.", star: "GitHub에서 스타 주기" },

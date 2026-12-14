@@ -100,7 +100,7 @@ async fn pair(State(s): S, Json(r): Json<Pair>) -> ApiResult<Json<Value>> {
         return Err(bad(anyhow::anyhow!("{node:?} is neither a node seen on the LAN nor a host:port")));
     }
     let base = peers.base(&addr);
-    crate::egress::request(crate::egress::Kind::Peers);
+    let _ = crate::egress::request(crate::egress::Kind::Peers); // never refused
     let answer = s
         .lair
         .http

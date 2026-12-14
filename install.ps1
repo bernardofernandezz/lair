@@ -64,10 +64,20 @@
         $env:Path = "$env:Path;$dir"
         Write-Host "Added it to your PATH (new terminals pick it up)."
     }
+    # Start menu entry for the desktop app. It starts minimized, so the console lair.exe gets never
+    # flashes up before lair hides it.
+    $lnk = (New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path ([Environment]::GetFolderPath('Programs')) 'lair.lnk'))
+    $lnk.TargetPath = Join-Path $dir 'lair.exe'
+    $lnk.Arguments = 'app'
+    $lnk.WindowStyle = 7
+    $lnk.Description = 'Your own AI on your own hardware'
+    $lnk.Save()
+    Write-Host 'Added lair to the Start menu.'
+
     Write-Host ''
-    Write-Host '  lair serve            web UI and API on http://localhost:8080 (downloads a starter model the first time)'
-    Write-Host '  lair app              start lair and open it as a desktop app'
-    Write-Host '  lair chat             chat in the terminal'
+    Write-Host '  lair                  chat in the terminal (downloads a starter model the first time)'
+    Write-Host '  lair app              open the desktop app (also in the Start menu)'
+    Write-Host '  lair serve            headless API server for integrations on http://localhost:8080'
     Write-Host '  lair pull <model>     download a model (Hugging Face, Ollama name, or .gguf URL)'
     Write-Host '  lair list             show your models'
     Write-Host '  lair service install  start lair automatically in the background'

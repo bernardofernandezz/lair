@@ -126,6 +126,8 @@ async fn show(State(s): State<Arc<AppState>>, body: Bytes) -> Response {
     };
     let caps: Vec<&str> = if m.embedding {
         vec!["embedding"]
+    } else if m.speech.is_some() {
+        vec![] // a speech model, for /v1/audio: nothing an Ollama client can call
     } else {
         // Tool calls are understood for every chat model: lair parses them out of plain text.
         let mut caps = vec!["completion", "tools"];

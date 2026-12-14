@@ -10,12 +10,23 @@ use crate::generation::Msg;
 /// Put before the first message kept when older ones were dropped, so the model knows.
 const DROPPED: &str = "[Earlier messages were left out to fit the context.]\n\n";
 
-fn chars(msgs: &[Msg]) -> usize {
+pub fn chars(msgs: &[Msg]) -> usize {
     msgs.iter().map(|m| m.content.chars().count()).sum()
 }
 
+/// A tool result that may be shortened. The plan is not: it is short, and it is what keeps a long task on
+/// course.
 fn is_result(m: &Msg) -> bool {
-    m.role == "user" && m.content.starts_with("<tool_response")
+    m.role == "user"
+        && m.content.starts_with("<tool_response")
+        && !m.content.starts_with("<tool_response name=\"update_plan\"")
+}
+
+/// How many messages at the start of `history` (its system messages left out) are never dropped: a
+/// summary's opening exchange ([`crate::compact::opening`]), which holds the user's requests. With only
+/// one message after it, that message comes first.
+fn pinned(history: &[Msg]) -> usize {
+    if history.len() > 3 && history[0].content.starts_with("<summary>") { 2 } else { 0 }
 }
 
 /// `m` with its output left out, if it is a tool result long enough to be worth it.
@@ -44,18 +55,20 @@ pub fn elide(prompt: &mut [Msg], max_chars: usize) {
 }
 
 /// Drops the oldest messages (never the last one) until the history fits in `max_chars`, and never
-/// starts on an assistant message, which many chat templates reject.
+/// starts on an assistant message, which many chat templates reject. A summary's opening exchange stays.
 pub fn trim(history: &mut Vec<Msg>, max_chars: usize) {
     let mut size = chars(history);
-    while history.len() > 1 && (size > max_chars || history[0].role != "user") {
-        size -= history.remove(0).content.chars().count();
+    let from = pinned(history);
+    while history.len() > from + 1 && (size > max_chars || history[from].role != "user") {
+        size -= history.remove(from).content.chars().count();
     }
 }
 
 /// `msgs` cut to about `max_chars` characters: the oldest messages dropped behind a note saying so, then
 /// the oldest tool results shortened ([`elide`]), and as a last resort the middle of the longest message
 /// left cut out. The system messages at the start (the client's instructions and tools) are never
-/// touched, so a prompt whose system part alone is too long stays too long.
+/// touched, so a prompt whose system part alone is too long stays too long. A summary's opening exchange
+/// is never dropped, only cut when it is the longest message left.
 ///
 /// What is removed is quantized, for the KV cache. Clients resend the whole growing history every turn
 /// and the fit is worked out again each time; cutting just the excess would move the cut every turn,
@@ -69,8 +82,9 @@ pub fn fit(msgs: &[Msg], max_chars: usize, step: usize) -> Vec<Msg> {
     let least = |m: &Msg| elided(m).map_or(m.content.chars().count(), |s| s.chars().count());
     let instructions = msgs.iter().take_while(|m| m.role == "system").count();
     let excess = |size: usize| size.saturating_sub(max_chars).div_ceil(step) * step;
-    let mut out = msgs[..instructions].to_vec();
-    let mut rest = msgs[instructions..].to_vec();
+    let kept = instructions + pinned(&msgs[instructions..]);
+    let mut out = msgs[..kept].to_vec();
+    let mut rest = msgs[kept..].to_vec();
     // Room for the last two results whole: the most any two in a row take, which only grows with the
     // history, but at least a step and at most two.
     let extra: Vec<usize> =
@@ -91,7 +105,7 @@ pub fn fit(msgs: &[Msg], max_chars: usize, step: usize) -> Vec<Msg> {
     // The rounded excess can pass the whole size when the budget is far below a step.
     elide(&mut out, size.saturating_sub(excess(size)).saturating_sub(note));
     if note > 0 {
-        out[instructions].content.insert_str(0, DROPPED);
+        out[kept].content.insert_str(0, DROPPED);
     }
     let size = chars(&out);
     if size > max_chars
@@ -189,6 +203,28 @@ mod tests {
         let mut h = vec![msg("user", "x".repeat(100).as_str())];
         trim(&mut h, 6);
         assert_eq!(h.len(), 1);
+        let mut h = crate::compact::opening("asked: x").to_vec();
+        h.extend([msg("user", "old"), msg("assistant", "b".repeat(50).as_str()), msg("user", "new")]);
+        trim(&mut h, 100);
+        let kept: Vec<&str> = h.iter().map(|m| m.content.as_str()).collect();
+        assert!(kept[0].contains("asked: x") && kept[2] == "new" && h.len() == 3, "the summary stays: {kept:?}");
+    }
+
+    #[test]
+    fn fitting_keeps_the_plan_and_the_summary() {
+        let plan = msg("user", &agent::render_result("update_plan", &"[ ] step\n".repeat(60)));
+        let mut h = vec![msg("user", "go"), plan.clone(), result("a"), result("b"), result("c"), result("d")];
+        elide(&mut h, 0);
+        assert_eq!(h[1].content, plan.content, "the plan stays whole");
+        assert!(h[2].content.contains("left out") && !h[4].content.contains("left out"));
+
+        let mut h = vec![msg("system", "s")];
+        h.extend(crate::compact::opening("asked: x"));
+        h.extend(agent_task(30).split_off(1));
+        let f = fit(&h, 5000, 1250);
+        assert!(f.len() < h.len() && chars(&f) <= 5000, "{} messages kept", f.len());
+        assert!(f[1].content.contains("asked: x"), "the summary is not dropped");
+        assert!(f[3].role == "user" && f[3].content.starts_with(DROPPED), "the note goes after it");
     }
 
     /// A system prompt, a task, and `steps` tool calls with 1000-character results.

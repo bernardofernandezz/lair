@@ -26,8 +26,10 @@ mod ollama;
 mod openai;
 mod pair;
 mod settings;
+mod tasks;
 #[cfg(test)]
 pub(crate) mod tests;
+mod voice;
 
 /// Chat API requests carry images inline as base64, so they get more room than axum's 2 MB default.
 const API_BODY: usize = 32 * 1024 * 1024;
@@ -60,6 +62,7 @@ fn router(state: Arc<AppState>) -> Router {
         .route("/messages/count_tokens", post(anthropic::count_tokens))
         .route("/assets/{*id}", get(asset_file))
         .route("/session", post(create_session))
+        .merge(voice::openai())
         .route_layer(auth.clone())
         .fallback(no_route)
         .layer(DefaultBodyLimit::max(API_BODY))
@@ -125,17 +128,21 @@ pub async fn run(lair: Lair, token: Option<String>, addr: String, lan: bool) -> 
     Ok(())
 }
 
-/// Resolves on Ctrl+C or SIGTERM, which is what `docker stop` sends.
+/// Lets the desktop window stop the server the same way Ctrl+C does when it closes.
+pub static STOP: tokio::sync::Notify = tokio::sync::Notify::const_new();
+
+/// Resolves on Ctrl+C, SIGTERM (what `docker stop` sends) or [`STOP`].
 async fn shutdown() {
     tokio::select! {
         _ = tokio::signal::ctrl_c() => {}
         _ = terminated() => {}
+        _ = STOP.notified() => {}
     }
     println!("shutting down");
 }
 
 #[cfg(unix)]
-async fn terminated() {
+pub(crate) async fn terminated() {
     let mut term =
         tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate()).expect("SIGTERM handler installs");
     term.recv().await;
@@ -143,7 +150,7 @@ async fn terminated() {
 
 /// Windows has no SIGTERM: Ctrl+C is the only way to ask it to stop.
 #[cfg(not(unix))]
-async fn terminated() {
+pub(crate) async fn terminated() {
     std::future::pending().await
 }
 
@@ -190,9 +197,9 @@ fn own_name(host: &str) -> bool {
     ip(host).is_some() || !host.contains('.') || PRIVATE.iter().any(|s| host.ends_with(s))
 }
 
-/// Without a token, a website the user visits could ask their browser to call lair: to read chats or run
-/// the models. Runs outside `cors`, so the page can't even read the refusal. With a token there is nothing
-/// to check here, as a page doesn't know it; see [`require_token`].
+/// Without a token, a website the user visits could ask their browser to call lair: to read chats, run
+/// the models, or spend a cloud key. Runs outside `cors`, so the page can't even read the refusal. With a
+/// token there is nothing to check here, as a page doesn't know it; see [`require_token`].
 async fn no_websites(State(s): State<Arc<AppState>>, req: Request, next: Next) -> Response {
     if s.token.is_none() && from_website(req.headers()) {
         return Dialect::of(req.uri().path()).error(
@@ -222,13 +229,17 @@ async fn cors(req: Request, next: Next) -> Response {
 
 /// With a token set, a request needs it, unless it comes from a machine in this node's tailnet or a
 /// node paired with this one. With `--lan`, every request from another machine needs one of those.
+///
+/// The user's cloud keys take more than that: only this machine and token holders reach cloud models.
 async fn require_token(
     State(s): State<Arc<AppState>>,
     ConnectInfo(from): ConnectInfo<SocketAddr>,
     req: Request,
     next: Next,
 ) -> Response {
-    if s.token.is_some() || (s.lan && !from.ip().to_canonical().is_loopback()) {
+    let here = from.ip().to_canonical().is_loopback();
+    let mut holds_token = false;
+    if s.token.is_some() || (s.lan && !here) {
         let want = s.token.as_deref().unwrap_or_default().as_bytes();
         let bearer = req
             .headers()
@@ -241,9 +252,10 @@ async fn require_token(
         // GLTF textures are fetched by <img>, which cannot send Authorization, so the UI also holds
         // the token in an HttpOnly cookie; its Path=/v1/assets keeps browsers from sending it elsewhere.
         let cookie = cookie_value(&req, "lair_asset").unwrap_or_default();
-        let ok = (!want.is_empty()
-            && (constant_time_eq(bearer.as_bytes(), want) || constant_time_eq(cookie.as_bytes(), want)))
-            // A website open on a trusted machine is not that machine.
+        holds_token = !want.is_empty()
+            && (constant_time_eq(bearer.as_bytes(), want) || constant_time_eq(cookie.as_bytes(), want));
+        // A website open on a trusted machine is not that machine.
+        let ok = holds_token
             || (!from_website(req.headers())
                 && (s.lair.peers.pairs.trusts(bearer, from.ip())
                     || (s.lair.config().trust_tailnet() && s.lair.peers.trusts(from.ip()).await)));
@@ -253,7 +265,7 @@ async fn require_token(
             return Dialect::of(path).error(StatusCode::UNAUTHORIZED, "invalid or missing token".into());
         }
     }
-    next.run(req).await
+    if here || holds_token { next.run(req).await } else { crate::models::without_cloud(next.run(req)).await }
 }
 
 fn cookie_value(req: &Request, name: &str) -> Option<String> {
@@ -419,6 +431,6 @@ fn missing(what: impl ToString) -> ApiError {
     ApiError(StatusCode::NOT_FOUND, what.to_string())
 }
 
-fn now() -> u64 {
+pub(crate) fn now() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs())
 }

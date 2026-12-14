@@ -126,7 +126,7 @@ export default {
   agent: {
     eyebrow: "Kerja",
     title: "Agen yang bertanya sebelum bertindak",
-    lede: "Mode agen mendapat alat ruang kerja, rencana, hingga 20 langkah, dan server MCP Anda. Memori mencari di setiap chat dan dokumen ruang kerja, semuanya di perangkat.",
+    lede: "Mode agen mendapat alat ruang kerja, rencana, hingga 100 langkah, dan server MCP Anda. Memori mencari di setiap chat dan dokumen ruang kerja, semuanya di perangkat.",
     agent: {
       title: "Agen",
       sub: "Membaca dengan bebas. Menulis, menjalankan, dan mengakses jaringan hanya dengan persetujuan Anda.",
@@ -135,7 +135,7 @@ export default {
         ["Persetujuan", "izinkan sekali · chat ini · tolak"],
         ["Sandbox", "bwrap di Linux · Seatbelt di macOS"],
         ["MCP", "mcp.json, dimuat ulang langsung"],
-        ["Langkah", "update_plan, hingga 20 per balasan"],
+        ["Langkah", "update_plan, hingga 100 per balasan"],
       ],
     },
     memory: {
@@ -159,7 +159,7 @@ export default {
       ["Tanpa lalu lintas tersembunyi", "UI dan font tertanam di dalam biner. Tanpa CDN, tanpa analitik, tanpa phone-home."],
       ["Kurungan ruang kerja", "Alat berkas agen hanya menerima path relatif di dalam ruang kerja dan menolak <code>..</code> serta symlink yang keluar."],
       ["Persetujuan eksplisit", "Segala yang menulis, menjalankan, mengakses jaringan, atau memanggil MCP menampilkan argumen persisnya lebih dulu."],
-      ["Sandbox OS", "Perintah yang disetujui berjalan di bwrap atau sandbox-exec: menulis hanya ke ruang kerja dan <code>/tmp</code>, jaringan diblokir."],
+      ["Sandbox OS", "Perintah yang disetujui berjalan di bwrap atau sandbox-exec: menulis hanya ke ruang kerja, <code>/tmp</code>, dan cache paket. Mode <code>strict</code> juga memblokir jaringan."],
       ["Unduhan terverifikasi", "Berkas Hugging Face dicocokkan dengan SHA-256 yang dipublikasikan. Installer dan <code>lair update</code> mewajibkan <code>SHA256SUMS</code>."],
       ["Provenans build", "Rilis menyertakan atestasi SLSA. Verifikasi dengan <code>gh attestation verify</code>."],
     ],
@@ -182,7 +182,7 @@ export default {
     cols: [
       { title: "Penyetelan", blurb: "Ditala untuk mesin tempatnya berjalan.", items: ["Deteksi CPU, RAM, dan GPU", "Peringkat Hugging Face langsung", "Perkiraan kecepatan sadar MoE", "VRAM dan konteks per model", "Pool LRU multi-model", "Penggunaan ulang prefiks cache KV"] },
       { title: "Bicara", blurb: "Setiap API yang diharapkan alat Anda.", items: ["OpenAI /v1", "Ollama /api", "Anthropic /v1/messages", "Pemanggilan alat di model mana pun", "Tata bahasa JSON schema", "Embedding lokal"] },
-      { title: "Pakai", blurb: "Di mana pun Anda bekerja.", items: ["Chat web dan PWA", "Jendela desktop lair app", "lair chat di terminal", "Mulai otomatis saat login", "Skill adegan 3D"] },
+      { title: "Pakai", blurb: "Di mana pun Anda bekerja.", items: ["Chat web", "Jendela desktop lair app", "lair chat di terminal", "Mulai otomatis saat login", "Skill adegan 3D"] },
     ],
   },
   cta: { top: "Perangkat Anda. Model Anda.", dim: "Satu AI di semua mesin.", star: "Beri bintang di GitHub" },

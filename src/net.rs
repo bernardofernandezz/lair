@@ -24,6 +24,23 @@ pub fn download_client() -> reqwest::Client {
         .expect("an HTTP client with default settings builds")
 }
 
+/// For cloud providers: a redirect to another host isn't followed but returned. reqwest would take the
+/// prompt there, and the key too when it isn't in `Authorization` (Anthropic's `x-api-key`).
+pub fn provider_client() -> reqwest::Client {
+    use reqwest::redirect::Policy;
+    let limited = Policy::limited(5);
+    let same_host = Policy::custom(move |to| match to.previous().first() {
+        Some(from) if from.origin() == to.url().origin() => limited.redirect(to),
+        _ => to.stop(),
+    });
+    reqwest::Client::builder()
+        .connect_timeout(Duration::from_secs(20))
+        .user_agent(USER_AGENT)
+        .redirect(same_host)
+        .build()
+        .expect("an HTTP client with default settings builds")
+}
+
 /// The body of `url`, up to `limit` bytes; `true` when it was longer and got cut there.
 pub async fn get_capped(
     http: &reqwest::Client,
