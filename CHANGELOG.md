@@ -94,6 +94,10 @@
 - The TUI was redone in the same spirit: a welcome box that scrolls away, `● tool(args)` lines with `⎿` results (`ctrl+o` expands the latest), numbered approvals (`1` `2` `3`, arrows, Enter), a rounded input that collapses long pastes to `[Pasted N lines]`, a status line with mode, model, context and sandbox, and `?` for shortcuts. `NO_COLOR` is honoured, and `LAIR_THEME=light|dark` (or a light `COLORFGBG`) picks the palette.
 - `lair serve --open` is gone, and so is the PWA: `lair serve` is the headless API server for integrations, and `lair app` is how you open the UI.
 
+### Install anywhere
+
+- Releases carry the Windows Vulkan build as a `.zip` too, which Winget needs: it refused v1.0.1 over its `.tar.gz`.
+
 ## 1.0.1
 
 ### Install anywhere

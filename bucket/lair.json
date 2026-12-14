@@ -1,0 +1,28 @@
+{
+    "version": "1.0.1",
+    "description": "Your own AI on your own hardware: local GGUF models, web chat, agent and APIs",
+    "homepage": "https://github.com/bernardofernandezz/lair",
+    "license": "MIT",
+    "architecture": {
+        "64bit": {
+            "url": "https://github.com/bernardofernandezz/lair/releases/download/v1.0.1/lair-windows-x86_64-vulkan.tar.gz",
+            "hash": "3596b59d31d4aa8a0e3b34030f276652eba3360329e79aeff91beb2c3cd8fe3c"
+        }
+    },
+    "bin": "lair.exe",
+    "checkver": "github",
+    "autoupdate": {
+        "architecture": {
+            "64bit": {
+                "url": "https://github.com/bernardofernandezz/lair/releases/download/v$version/lair-windows-x86_64-vulkan.tar.gz"
+            }
+        },
+        "hash": {
+            "url": "$baseurl/SHA256SUMS"
+        }
+    },
+    "notes": [
+        "lair requires the Visual C++ Redistributable (https://aka.ms/vs/17/release/vc_redist.x64.exe) if VCRUNTIME140.dll, MSVCP140.dll, or VCOMP140.dll is missing.",
+        "This is the Vulkan GPU build (NVIDIA, AMD, and Intel). On machines without a Vulkan driver, install lair-cpu instead."
+    ]
+}

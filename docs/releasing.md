@@ -52,8 +52,8 @@ Pushing any `v*` tag triggers `.github/workflows/release.yml`, which automatical
    - `lair-windows-x86_64-cpu.tar.gz` (Windows x86_64; Authenticode-signed if secrets are configured)
    - `lair-windows-x86_64-vulkan.tar.gz` (Windows x86_64 + Vulkan SDK; Authenticode-signed if secrets are configured)
    - `lair-windows-x86_64-cuda.tar.gz` (Windows x86_64 + CUDA 12.8; `lair.exe` plus `cudart64_12.dll`, `cublas64_12.dll`, `cublasLt64_12.dll`)
-4. **Generates `SHA256SUMS` and packaging manifests:** hashes all binary tarballs into `SHA256SUMS`, then generates Scoop (`lair.json`, `lair-cpu.json`), Winget (`winget/*.yaml`), and AUR (`aur/PKGBUILD`) manifests and uploads them as `lair-packaging-manifests.tar.gz`.
-5. **Attests SLSA build provenance:** runs `actions/attest-build-provenance@v2` over every `.tar.gz` artifact and `SHA256SUMS`.
+4. **Generates `SHA256SUMS` and packaging manifests:** repacks the Windows Vulkan build as `lair-windows-x86_64-vulkan.zip` (Winget opens no `.tar.gz`), hashes every archive into `SHA256SUMS`, then generates Scoop (`lair.json`, `lair-cpu.json`), Winget (`winget/*.yaml`), and AUR (`aur/PKGBUILD`) manifests and uploads them as `lair-packaging-manifests.tar.gz`.
+5. **Attests SLSA build provenance:** runs `actions/attest-build-provenance@v4` over every `.tar.gz` and `.zip` artifact and `SHA256SUMS`.
 6. **Publishes the release** (`--draft=false`).
 7. **Updates Homebrew:** commits the regenerated `Formula/lair.rb` to `main` using `scripts/brew-formula.sh`.
 8. **Submits the package-manager manifests:** `packages.yml` commits the Scoop bucket and, when their secrets are set, opens the Winget pull request and pushes `lair-bin` to the AUR (see section 5).

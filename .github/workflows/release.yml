@@ -86,8 +86,9 @@ jobs:
             os: windows-latest
             features: vulkan
           # NVIDIA ships the CUDA runtime and cuBLAS for Windows only as DLLs; they go next to lair.exe.
+          # windows-latest has Visual Studio 2026, and CUDA 12.8 takes no newer than 2022.
           - asset: lair-windows-x86_64-cuda
-            os: windows-latest
+            os: windows-2022
             features: cuda
             dlls: cudart64_12.dll cublas64_12.dll cublasLt64_12.dll
     runs-on: ${{ matrix.os }}
@@ -285,8 +286,11 @@ jobs:
           gh release download "$GITHUB_REF_NAME" --dir dist --pattern '*.tar.gz'
           # Exclude any manifest bundle from a re-run so SHA256SUMS only lists binary tarballs.
           rm -f dist/lair-packaging-manifests.tar.gz
-          (cd dist && sha256sum *.tar.gz) | tee dist/SHA256SUMS
-          gh release upload "$GITHUB_REF_NAME" dist/SHA256SUMS --clobber
+          # Winget opens no .tar.gz: the same lair.exe as a .zip, for its manifest.
+          tar -xzf dist/lair-windows-x86_64-vulkan.tar.gz -C dist lair.exe
+          (cd dist && zip -qm lair-windows-x86_64-vulkan.zip lair.exe)
+          (cd dist && sha256sum *.tar.gz *.zip) | tee dist/SHA256SUMS
+          gh release upload "$GITHUB_REF_NAME" dist/lair-windows-x86_64-vulkan.zip dist/SHA256SUMS --clobber
       - name: Generate packaging manifests (Scoop, Winget, AUR)
         run: |
           set -euo pipefail
@@ -304,6 +308,7 @@ jobs:
         with:
           subject-path: |
             dist/*.tar.gz
+            dist/*.zip
             dist/SHA256SUMS
       - name: Publish release
         run: gh release edit "$GITHUB_REF_NAME" --draft=false
