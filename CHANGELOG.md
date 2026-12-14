@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 1.0.2
+
 ### Switch from Claude Code
 
 - `lair import claude-code` shows what it would bring and `--yes` applies it: skills, slash commands, `~/.claude/CLAUDE.md` and hooks are read in place, MCP servers are merged into `mcp.json`. `lair import codex` brings `AGENTS.md` and `[mcp_servers]`. See docs/migrate-from-claude-code.md.
@@ -58,7 +60,7 @@
 
 ### Autonomous agent
 
-- **The agent builds instead of answering with code.** Agent mode knows it works on real files and a real shell, and gets the machine and project up front: OS, working folder, git state, installed toolchains, package.json scripts, top-level files, running processes, and `AGENTS.md` / `LAIR.md` / `CLAUDE.md`. It is sent back when it pastes code instead of writing files, stops mid-reply, or ends on "Let me…" without doing it.
+- **The agent builds instead of answering with code.** Agent mode knows it works on real files and a real shell, and gets the machine and project up front: OS, working folder, git state, installed toolchains, package.json scripts, top-level files, running processes, and `AGENTS.md` / `LAIR.md` / `CLAUDE.md`. It is sent back when it pastes code instead of writing files (stopped as soon as the paste starts, so a small model doesn't spend a whole file's tokens first), stops mid-reply, or ends on "Let me…" without doing it.
 - **Answers rest on evidence, not on the model's word.**
   - When a test or check command fails (the model's own `pytest`, `npm test`, `cargo check`…), lair re-runs it after every code change and attaches the result to that change. The model sees at once whether its fix worked, and which failure it still has.
   - Before a turn that changed code ends, lair checks it with the project's own check (`--verify`, or what it detects: `npm test`, `tsc`, `cargo check`, `go test`, pytest or unittest), or else with the test command that failed. After a failure, an answer is checked again even with no new edits: a claim is not a fix.
