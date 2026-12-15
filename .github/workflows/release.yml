@@ -132,7 +132,7 @@ jobs:
           echo "LIBRARY_PATH=/usr/local/cuda-12.8/lib64/stubs" >> "$GITHUB_ENV"
       - name: CUDA toolkit (Windows)
         if: runner.os == 'Windows' && matrix.features == 'cuda'
-        uses: Jimver/cuda-toolkit@v0.2.24
+        uses: Jimver/cuda-toolkit@v0.2.36
         with:
           cuda: 12.8.1
           method: network
