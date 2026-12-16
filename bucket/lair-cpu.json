@@ -1,15 +1,18 @@
 {
-    "version": "1.0.1",
-    "description": "Your own AI on your own hardware: local GGUF models, web chat, agent and APIs",
+    "version": "1.0.2",
+    "description": "Your own AI on your own hardware: local GGUF models, desktop app, agent and APIs",
     "homepage": "https://github.com/bernardofernandezz/lair",
     "license": "MIT",
     "architecture": {
         "64bit": {
-            "url": "https://github.com/bernardofernandezz/lair/releases/download/v1.0.1/lair-windows-x86_64-cpu.tar.gz",
-            "hash": "fd572bad00827c07a20a02034b6cbee77bd57e26959404c537a2099df3b49f45"
+            "url": "https://github.com/bernardofernandezz/lair/releases/download/v1.0.2/lair-windows-x86_64-cpu.tar.gz",
+            "hash": "99f662c3b5ecf74ede77b243411be0f869c2933268c3151bfb9e7d588465fd4d"
         }
     },
     "bin": "lair.exe",
+    "shortcuts": [
+        ["lair.exe", "lair", "app"]
+    ],
     "checkver": "github",
     "autoupdate": {
         "architecture": {
